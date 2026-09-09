@@ -1,0 +1,52 @@
+{
+  "_": "HAND-DECODED TRUTH the solver is validated against. Sources: .analysis/rop6/audit/LX1-4000-wall.md (sections 1-2) + tests/rop6-play.test.js 'H-LX1 — the 4000 wall walks' (map 4); LX2-map7-wall.md (sections 1-4) + tests/rop6-play.test.js 'THE MAP-7 EXIT BY TOUCH' (map 7). Macro actions are the solver's own vocabulary (tap/use/merge/qte); uids, items and the expected cross logs are the hand walks' numbers, not solver output.",
+  "map4": {
+    "start": { "setup": [{ "loadField": 4 }, { "startBlock": 4000 }] },
+    "truthMacro": [
+      { "k": "tap", "uid": 3 },
+      { "k": "tap", "uid": 3 },
+      { "k": "tap", "uid": 4 },
+      { "k": "tap", "uid": 12 },
+      { "k": "use", "item": 1, "uid": 3 },
+      { "k": "use", "item": 2, "uid": 3 },
+      { "k": "qte", "outcome": "win" },
+      { "k": "tap", "uid": 3 }
+    ],
+    "crossPathPrefix": [
+      "field-tap:3:4030", "field-tap:3:4030", "field-tap:4:4040", "field-tap:12:4120",
+      "field-tap:3:4030", "field-tap:3:4030", "verdict:qte:4039", "field-tap:3:4030"
+    ],
+    "executedTail": [4030, 4036, 4037, 4039, 4030, 4034],
+    "necessaryBits": [2, 3, 507, 508, 509],
+    "endItems": [2],
+    "endMap": 5,
+    "sole_link_chain_blocks": [4040, 4120, 4035, 4036, 4037, 4039, 4034]
+  },
+  "map7": {
+    "start": { "setup": [{ "loadField": 7 }, { "mapFirst": true }, { "drain": true }, { "startBlock": 6053 }, { "drain": true }] },
+    "truthMacro": [
+      { "k": "tap", "uid": 10 },
+      { "k": "tap", "uid": 19 },
+      { "k": "merge", "x": 13, "y": 12 },
+      { "k": "use", "item": 11, "uid": 2 },
+      { "k": "use", "item": 11, "uid": 3 },
+      { "k": "use", "item": 11, "uid": 7 },
+      { "k": "merge", "x": 6, "y": 7 },
+      { "k": "merge", "x": 6, "y": 9 },
+      { "k": "use", "item": 5, "uid": 6 },
+      { "k": "use", "item": 10, "uid": 15 },
+      { "k": "tap", "uid": 6 }
+    ],
+    "crossPathPrefix": [
+      "field-tap:10:7100", "field-tap:19:7050", "inven-merge-pop:7015",
+      "field-tap:2:7020", "field-tap:3:7030", "field-tap:7:7070",
+      "inven-merge-pop:7012", "inven-merge-pop:7013",
+      "field-tap:6:7060", "field-tap:15:7150", "field-tap:6:7060"
+    ],
+    "necessaryBits": [31, 37, 38, 41],
+    "endItems": [5],
+    "endMap": 8,
+    "endBand": 8000,
+    "itemChain": [13, 12, 11, 6, 7, 9, 10]
+  }
+}

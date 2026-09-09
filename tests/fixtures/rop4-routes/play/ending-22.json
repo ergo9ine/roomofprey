@@ -1,0 +1,13 @@
+{
+  "ending": 22,
+  "source": "ending-22.json",
+  "status": "NOT-DERIVED",
+  "corpusStatus": "NOT-DERIVED",
+  "steps": [],
+  "guards": [],
+  "terminal": null,
+  "alternatives": [],
+  "unresolved": [
+    "sole site s161/F1 op111[22]@129 (raw 6f16) stands in dark scene 161; spec-reach/ending22.md settled ending 22 has NO path (MISSING DISPATCH: no producer of evt 10 in scene 86, then evts 3/25 in scene 159). Not derived; do not fabricate."
+  ]
+}

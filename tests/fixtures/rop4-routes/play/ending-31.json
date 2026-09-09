@@ -1,0 +1,98 @@
+{
+  "ending": 31,
+  "source": "ending-31.json",
+  "status": "GUARD-HELD",
+  "corpusStatus": "VERIFIED-STATIC",
+  "steps": [
+    {
+      "at": "title",
+      "act": "newgame",
+      "target": { "control": "newgame" },
+      "expect": { "scene": 0 },
+      "evidence": "same boot funnel as ending 30 (titleflow ROP4_GAMESTART_BUTTONS; scene 0 C0 purchase arm -> 48, default -> 163)"
+    },
+    {
+      "at": "scene:48",
+      "act": "tap",
+      "target": { "site": "scene:48", "wantCond": 5, "producingCell": "NONE" },
+      "expect": { "blocked": "NO-PRODUCER" },
+      "evidence": "blocking guard G-HUB (identical to ending 30): map 26 zero placement rows, no op35[5]/op38/op41/op34/timer supplier on scene 48; the ONLY walk into bank 349 (the episode hub) and thus into scenes 150..154"
+    },
+    {
+      "at": "scene:150",
+      "act": "qte",
+      "target": { "site": "scene:150", "ladder": [[38, "F0@97", "win->C25"], [38, "F27@100", "win->C26"], [38, "F28@82", "win->C27"], [38, "F29@64", "win->C28"]], "verdict": "WIN x4" },
+      "expect": { "scene": 151 },
+      "evidence": "the WIN leg of the 150 QTE ladder: C28 (BARE) -> F30 -> op120 camera + op80[151]@69. This is the 'QTE verdict cascade s150 -> ... -> s154' reachPath in the frozen fixture (lastmile-measure pins s154 reachable+draining from it). A LOSE at any rung ends on ending 30 instead (db=29 -> F31 death)."
+    },
+    {
+      "at": "scene:151",
+      "act": "tap",
+      "target": { "site": "scene:151", "kind": "door", "evtIdx": 15, "mapFile": 129, "arm": "C15 arm4 [defaultSwTriple(54,4)=event switch 1078] -> F46 -> op80[152]@100" },
+      "expect": { "scene": 152 },
+      "evidence": "door row measured (df129_0 door evt 15). evt 1078 writers: S151 F44@67, F45@28, F63@32 (the 151 room puzzle: C15 useItem arms 113/119 + op38@F43 [50,40,3,1,32,33]; items 108..120 granted by 151's own room funcs F5/F13/F16/F23/F26/F29/F30/F37/F39/F61)"
+    },
+    {
+      "at": "scene:152",
+      "act": "tap",
+      "target": { "site": "scene:152", "kind": "door", "evtIdx": 10, "mapFile": 130, "arm": "C10 [BARE] -> F7 -> op80[153]@12" },
+      "expect": { "scene": 153 },
+      "evidence": "door row measured (df130_0 door evt 10 ∈ {8,9,10}); C10 arm0 is the item-cursor skip (cursorTypeEq(1) -> F10 dead), arm1 BARE -> F7 navigates"
+    },
+    {
+      "at": "scene:153",
+      "act": "tap",
+      "target": { "site": "scene:153", "kind": "door", "evtIdx": 9, "mapFile": 131, "arm": "C9 [BARE] -> F6 -> op80[154]@12" },
+      "expect": { "scene": 154 },
+      "evidence": "door row measured (df131_0 door evt 9 ∈ {8,9,10})"
+    },
+    {
+      "at": "scene:154",
+      "act": "walk",
+      "target": { "site": "scene:154", "via": "chapter clock expiry", "arm": "entry C0 [BARE] -> F0 -> op44[180,0,1]@235 arms the 180 s show=1 countdown; at zero @0x92854 TimerGameOver @0x921d8 defers CheckAndDoEvent(-1, 3)" },
+      "expect": { "wait": "gameover", "queuedFunc": 2 },
+      "evidence": "evt 3 = the hard-coded zero-handoff id (ROP4_TIMER4.expiryEvent; H1 chapter-timer + H5-clock records). C3 (BARE) -> F2: op108/op109 run then op26@106 -> LoadGameOver park -> op111[31]@107. The frozen fixture's 'tap C3' verb is wrong for real input: map 132 (df132_0) carries NO evt-3 row (doors {12,13}, zones {6,14..27}); the clock (or 372/373's own bare-evt-3 twins) is the native supplier. Corpus correction filed."
+    },
+    {
+      "at": "scene:154",
+      "act": "dismiss",
+      "target": { "hold": "op26 gameover @106", "release": "resolveGameOver = FreeGameOver @0x809a0 (+0x141:=0xFF @0x809b8)" },
+      "expect": { "ending": 31, "endBit": 1, "scene": 154 },
+      "evidence": "VM proof: tests/rop4-play-routes-E4.test.js case 'E31' (loadMap(154) boundary, host clock injected from arm time, idle-pump past 181 s -> timerExpiry effect -> evt-3 handoff -> F2 -> gameover release -> ending effect id 31 + profile bit 1, map stays 154)"
+    }
+  ],
+  "guards": [
+    {
+      "kind": "switch",
+      "id": "buyItems[1] slot 2 + G-HUB (48 C5 dispatcher)",
+      "satisfiedBy": "NOT-SATISFIABLE in-port (identical to ending 30; see guards there)",
+      "evidence": "cond-0 @0x8bbc4/@0x8bbe0 + map-26 zero rows + op-scan on 48"
+    },
+    {
+      "kind": "item",
+      "id": "event switch 1078 (151 door C15 arm4 -> 152)",
+      "satisfiedBy": "151 room puzzle: op38@F43 verdict + useItem arms (items granted in-scene, op48 F5@39 [108] etc.)",
+      "evidence": "writers S151:F44@67, F45@28, F63@32"
+    }
+  ],
+  "terminal": {
+    "site": {
+      "bank": "scene",
+      "scene": 154,
+      "asset": 326,
+      "funcChunk": 2,
+      "byteOffset": 107,
+      "rawHex": "6f1f"
+    },
+    "presentation": "gameover",
+    "returnBy": "state"
+  },
+  "alternatives": [
+    "the 150 QTE ladder may be survived differently per rung (each op38 stacks its own window); every LOSE diverts into ending 30, so ending 31 requires the all-WIN run",
+    "154's clear-exit (C28 -> F43: op112[182,0,1] + op80 v177 back to the hub with switch 182) is the minigame-win leg (F21/F22 op34[1,79,28,29]: win event 28) — taking it instead walks on toward ending 32's chain"
+  ],
+  "unresolved": [
+    "the 151 room's evt-1078 puzzle solution order (which item on which hotspot) is the corridor job's live-discovery layer; the door row + writers are measured here",
+    "154's C6/C7 puzzle arms feed F21/F22 (the op34 clear-minigame) — their exact tap sequence not enumerated here"
+  ]
+}

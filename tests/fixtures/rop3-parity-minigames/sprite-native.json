@@ -1,0 +1,151 @@
+{
+"binary_sha256": "292825e159251b23598ae2b76326b798a9760453956a7f69600c3e6eb8323eb3",
+"seed": 62,
+"results": [
+{
+"sha256": "b73be5b7af1495950a68bb3754a97b09147fc7c7679da05e6d91e0b0d4e84d65",
+"ret": 0,
+"changed": 602
+},
+{
+"sha256": "b73be5b7af1495950a68bb3754a97b09147fc7c7679da05e6d91e0b0d4e84d65",
+"ret": 1,
+"changed": 602
+},
+{
+"sha256": "39826da698b606ce7fe287e16ffda2c49c63a16095de797e513d893d8f781f97",
+"ret": 2,
+"changed": 674
+},
+{
+"sha256": "47d768b02553f6f5d214b26d8b54280deac0677c686798a3313c20fcbe184146",
+"ret": 3,
+"changed": 739
+},
+{
+"sha256": "b73be5b7af1495950a68bb3754a97b09147fc7c7679da05e6d91e0b0d4e84d65",
+"ret": 0,
+"changed": 602
+},
+{
+"sha256": "b73be5b7af1495950a68bb3754a97b09147fc7c7679da05e6d91e0b0d4e84d65",
+"ret": 1,
+"changed": 602
+},
+{
+"sha256": "b73be5b7af1495950a68bb3754a97b09147fc7c7679da05e6d91e0b0d4e84d65",
+"ret": 2,
+"changed": 602
+},
+{
+"sha256": "ce49591fbd9a23e2703e8e799cf5da801c21104a0a5b0693d83b94c94dfa8cf8",
+"ret": 3,
+"changed": 656
+},
+{
+"sha256": "49ba8051332dee257ac64b58d50a84e5010ad089cc8e5966701a7633dfbd402d",
+"ret": 4,
+"changed": 682
+},
+{
+"sha256": "c29ba6ed2718d9decd96c452ae75ea801cac336dec1f1709fabe3802b1564a0d",
+"ret": 5,
+"changed": 750
+},
+{
+"sha256": "49ba8051332dee257ac64b58d50a84e5010ad089cc8e5966701a7633dfbd402d",
+"ret": 6,
+"changed": 682
+},
+{
+"sha256": "ce49591fbd9a23e2703e8e799cf5da801c21104a0a5b0693d83b94c94dfa8cf8",
+"ret": 7,
+"changed": 656
+},
+{
+"sha256": "49ba8051332dee257ac64b58d50a84e5010ad089cc8e5966701a7633dfbd402d",
+"ret": 8,
+"changed": 682
+},
+{
+"sha256": "c29ba6ed2718d9decd96c452ae75ea801cac336dec1f1709fabe3802b1564a0d",
+"ret": 9,
+"changed": 750
+},
+{
+"sha256": "49ba8051332dee257ac64b58d50a84e5010ad089cc8e5966701a7633dfbd402d",
+"ret": 10,
+"changed": 682
+},
+{
+"sha256": "ce49591fbd9a23e2703e8e799cf5da801c21104a0a5b0693d83b94c94dfa8cf8",
+"ret": 11,
+"changed": 656
+},
+{
+"sha256": "49ba8051332dee257ac64b58d50a84e5010ad089cc8e5966701a7633dfbd402d",
+"ret": 12,
+"changed": 682
+},
+{
+"sha256": "c29ba6ed2718d9decd96c452ae75ea801cac336dec1f1709fabe3802b1564a0d",
+"ret": 13,
+"changed": 750
+},
+{
+"sha256": "766fa9b7b0b7bdc3ee8480fc0fb6c90e124c200309b30ca2184195e86ea775ac",
+"ret": 14,
+"changed": 682
+},
+{
+"sha256": "083c8481de7303a4f18cc18b611da152e4cf54d4483519c3d0a58a51717e05e7",
+"ret": 15,
+"changed": 656
+},
+{
+"sha256": "49ba8051332dee257ac64b58d50a84e5010ad089cc8e5966701a7633dfbd402d",
+"ret": 16,
+"changed": 682
+},
+{
+"sha256": "c29ba6ed2718d9decd96c452ae75ea801cac336dec1f1709fabe3802b1564a0d",
+"ret": 17,
+"changed": 750
+},
+{
+"sha256": "766fa9b7b0b7bdc3ee8480fc0fb6c90e124c200309b30ca2184195e86ea775ac",
+"ret": 18,
+"changed": 682
+},
+{
+"sha256": "083c8481de7303a4f18cc18b611da152e4cf54d4483519c3d0a58a51717e05e7",
+"ret": 19,
+"changed": 656
+},
+{
+"sha256": "49ba8051332dee257ac64b58d50a84e5010ad089cc8e5966701a7633dfbd402d",
+"ret": 20,
+"changed": 682
+},
+{
+"sha256": "c29ba6ed2718d9decd96c452ae75ea801cac336dec1f1709fabe3802b1564a0d",
+"ret": 21,
+"changed": 750
+},
+{
+"sha256": "766fa9b7b0b7bdc3ee8480fc0fb6c90e124c200309b30ca2184195e86ea775ac",
+"ret": 22,
+"changed": 682
+},
+{
+"sha256": "ce49591fbd9a23e2703e8e799cf5da801c21104a0a5b0693d83b94c94dfa8cf8",
+"ret": 23,
+"changed": 656
+},
+{
+"sha256": "49ba8051332dee257ac64b58d50a84e5010ad089cc8e5966701a7633dfbd402d",
+"ret": 24,
+"changed": 682
+}
+]
+}

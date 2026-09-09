@@ -1,0 +1,35 @@
+{
+  "_note": "RoP4 glyphmap goldens. ASCII cells are guest-proven (GetEIMFEx @0x3761c: cell = code-0x21). Hangul triples are guest-proven (GetEIMFEx @0x377d4 arithmetic); triple->sheet-cell placement is UNKNOWN and NOT pinned here. Grid geometry is HYPOTHESIS (pitch 10 is guest; tiling is not).",
+  "gridHypothesis": { "cols": 10, "rows": 10, "cellW": 10, "cellH": 10, "status": "HYPOTHESIS" },
+  "ascii": {
+    "P": 47,
+    "a": 64,
+    "g": 70,
+    "e": 68,
+    "?": 30,
+    "!": 0,
+    "0": 15,
+    "A": 32
+  },
+  "hangulTriples": {
+    "너": [2, 4, 0],
+    "는": [2, 18, 4],
+    "스": [9, 18, 0],
+    "크": [15, 18, 0],
+    "립": [5, 20, 17],
+    "아": [11, 0, 0],
+    "이": [11, 20, 0],
+    "템": [16, 5, 16],
+    "입": [11, 20, 17],
+    "수": [9, 13, 0]
+  },
+  "special": { "·": 94, "…": 95 },
+  "asset1685": {
+    "record": 1685,
+    "asset": "0x695",
+    "name": "df535_0",
+    "size": 10518,
+    "header8": "88ff64006400ff00",
+    "paletteIdx3": "20e4"
+  }
+}

@@ -1,0 +1,134 @@
+{
+  "comment": "Pack-4 named-only chrome pinned words, addresses, and classifications. PC+8 applied to all jump tables.",
+  "binary": ".analysis/rop4/native/libroomofprey4.arm32",
+  "dispatchTables": [
+    {
+      "name": "Keyword::KW_TabInit @0xa59c0",
+      "cmp": "0x000a59d8",
+      "cmpWord": "0xe3530003",
+      "addls": "0x000a59dc",
+      "addlsWord": "0x908ff103",
+      "base": "0x000a59e4",
+      "default": "0x000a59e0",
+      "cases": [
+        { "tab": 9, "slot": "0x000a59e4", "target": "0x000a5b04" },
+        { "tab": 10, "slot": "0x000a59e8", "target": "0x000a5aec" },
+        { "tab": 11, "slot": "0x000a59ec", "target": "0x000a5ad4" },
+        { "tab": 12, "slot": "0x000a59f0", "target": "0x000a59f4" }
+      ]
+    },
+    {
+      "name": "Inventory::onReleasedComponent @0xa31e4",
+      "sub": "0x000a327c",
+      "subWord": "0xe2477001",
+      "cmp": "0x000a3280",
+      "cmpWord": "0xe357001a",
+      "addls": "0x000a3284",
+      "addlsWord": "0x908ff107",
+      "base": "0x000a328c",
+      "default": "0x000a3220",
+      "cases": [
+        { "comp": 1, "name": "03_i_3btn", "slot": "0x000a328c", "target": "0x000a3364" },
+        { "comp": 2, "name": "03_i_item_all", "slot": "0x000a3290", "target": "0x000a3398" },
+        { "comp": 14, "name": "01_m_menu_close", "slot": "0x000a32c0", "target": "0x000a3334" },
+        { "comp": 26, "name": "03_i_btn_next", "slot": "0x000a32f0", "target": "0x000a3354" },
+        { "comp": 27, "name": "03_i_btn_pre", "slot": "0x000a32f4", "target": "0x000a3344" }
+      ]
+    },
+    {
+      "name": "GameFrame::DrawCollectPopup @0x9544c",
+      "cmp": "0x00095590",
+      "cmpWord": "0xe3510003",
+      "addls": "0x00095594",
+      "addlsWord": "0x908ff101",
+      "base": "0x0009559c",
+      "default": "0x00095618",
+      "cases": [
+        { "kind": 0, "name": "item", "slot": "0x0009559c", "target": "0x000958f0" },
+        { "kind": 1, "name": "keyword", "slot": "0x000955a0", "target": "0x00095968" },
+        { "kind": 2, "name": "profile", "slot": "0x000955a4", "target": "0x00095a3c" },
+        { "kind": 3, "name": "device", "slot": "0x000955a8", "target": "0x000955ac" }
+      ]
+    }
+  ],
+  "keyword": {
+    "arrows": {
+      "nextComp": 13,
+      "nextArt": 46,
+      "nextActivate": "0x000a5484",
+      "prevComp": 14,
+      "prevArt": 47,
+      "prevActivate": "0x000a54a8"
+    },
+    "more": {
+      "comp": 16,
+      "art": 49,
+      "staged": "df1902_0"
+    },
+    "cells": {
+      "comps": [17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28],
+      "art": 51,
+      "staged": "df1918_0"
+    },
+    "detail": {
+      "textColor": "0x00645a4e",
+      "outColor": "0x00222222",
+      "numOffset": { "dx": -86, "dy": 91 },
+      "nameOffset": { "dx": -69, "dy": 90 },
+      "pageOffset": { "dx": 114, "dy": 90, "anchor": 2 }
+    }
+  },
+  "inventory": {
+    "verbs": {
+      "comp": 1,
+      "art": 104,
+      "staged": "df1901_0",
+      "actions": {
+        "disassemble": { "button": 0, "branch": "0x000a311c", "target": "0x000a3144" },
+        "merge": { "button": 1, "branch": "0x000a310c", "target": "0x000a3190" },
+        "pass": { "button": 2, "branch": "0x000a3114", "target": "0x000a317c" }
+      }
+    },
+    "close": {
+      "comp14": { "slot": "0x000a32c0", "target": "0x000a3334" },
+      "comp25": { "cmp": "0x000a323c", "fastPath": "0x000a32fc", "target": "0x000a3334" },
+      "comp28": { "cmp": "0x000a3274", "target": "0x000a3664" },
+      "setCloseInvenMot": "0x000a1a4c"
+    }
+  },
+  "popup": {
+    "icon": {
+      "pos": { "x": 20, "y": 55 },
+      "addX": "0x000955fc",
+      "addY": "0x000955f8"
+    },
+    "text": {
+      "first": { "x": 90, "y": 40, "addX": "0x000956c4", "addY": "0x000956c0" },
+      "second": { "x": 90, "y": 58, "addX": "0x00095774", "addY": "0x00095760" }
+    },
+    "deviceBox": {
+      "addr": "0x00095b18",
+      "image": 4
+    }
+  },
+  "minimap": {
+    "preRender": {
+      "bgColor": "0xff6e685c",
+      "bgWordAddr": "0x000b473c",
+      "submenuComps": [0, 1, 2, 3, 4, 5, 6, 7]
+    },
+    "postRender": {
+      "actionCheck": "0x000b4374",
+      "fontColor": "0x00222222",
+      "fontOutColor": "0x00cbc4ba",
+      "titlePos": { "dx": -98, "dy": 72 },
+      "descPos": { "dx": -98, "dy": 89 },
+      "marker": {
+        "pos": { "dx": -59, "dy": -63 },
+        "frame": 4,
+        "frameWordAddr": "0x000b45f0"
+      },
+      "saveByteAddr": "0x000b4468"
+    }
+  }
+}

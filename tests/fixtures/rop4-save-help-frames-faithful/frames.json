@@ -1,0 +1,133 @@
+{
+  "_note": "Pack 4 Save frame (2,28), Help frame (2,25), and QuickSave frame (2,13) native specification.",
+  "binary": ".analysis/rop4/native/libroomofprey4.arm32",
+  "blob": "df1882_0",
+  "saveFrame": {
+    "frameId": 28,
+    "frameIdHex": "0x1c",
+    "className": "SelSaveSlotFrame",
+    "ctor": "0xc8ff0",
+    "init": "0xc8cf8",
+    "free": "0xc8bd8",
+    "preRender": "0xc8ba4",
+    "postRender": "0xc8660",
+    "onPressedComponent": "0xc8280",
+    "onReleasedComponent": "0xc8538",
+    "doSaveSlot": "0xc8160",
+    "closePop": "0xc818c",
+    "setWarnPop": "0xc8390",
+    "isSaveAbleSlot": "0xc84d8",
+    "scene": {
+      "index": 14,
+      "name": "14_NEW_LOAD",
+      "offsetHex": "0x31c1",
+      "compCount": 12,
+      "comps": {
+        "bg": { "id": 0, "name": "01_m_bg" },
+        "timeBg": { "id": 1, "name": "05_time_bg" },
+        "timeChain": { "id": 2, "name": "05_time_chain" },
+        "back": { "id": 3, "name": "04_c_back" },
+        "slot0": { "id": 4, "name": "newload_01" },
+        "slot1": { "id": 5, "name": "newload_02" },
+        "slot2": { "id": 6, "name": "newload_03" },
+        "popupBg": { "id": 7, "name": "00_c_popb" },
+        "popupClose": { "id": 8, "name": "00_c_popclos" },
+        "popupOk": { "id": 9, "name": "btn_ok" },
+        "popupNo": { "id": 10, "name": "btn_no" },
+        "close": { "id": 11, "name": "00_c_close" }
+      }
+    },
+    "slots": {
+      "count": 3,
+      "slot0Free": true,
+      "slots12BuyCheck": "0x91404"
+    },
+    "slotReader": {
+      "func": "NewLoad::NL_DrawSlotData",
+      "addr": "0xb9448",
+      "mapIdOffset": 4,
+      "playTimeOffset": 8,
+      "dayOffset": 16,
+      "emptyTextId": "0x23"
+    },
+    "colors": {
+      "text": "0x00cbc4ba",
+      "shadow": "0x00222222"
+    },
+    "handoffQuickSave": {
+      "frame": 13,
+      "mode": 1,
+      "callSite": "0xc8174"
+    }
+  },
+  "helpFrame": {
+    "frameId": 25,
+    "frameIdHex": "0x19",
+    "className": "Help",
+    "ctor": "0x9f8f8",
+    "init": "0x9f700",
+    "free": "0x9f69c",
+    "preRender": "0x9f5f4",
+    "postRender": "0x9f210",
+    "onPressedComponent": "0x9eb08",
+    "onReleasedComponent": "0x9ee34",
+    "changePage": "0x9ed70",
+    "setViewList": "0x9eb4c",
+    "setComponentList": "0x9f104",
+    "scene": {
+      "index": 21,
+      "name": "21_HELP_CONTACT",
+      "offsetHex": "0x4696",
+      "compCount": 17,
+      "comps": {
+        "bg": { "id": 0, "name": "01_m_bg" },
+        "timeBg": { "id": 1, "name": "05_time_bg" },
+        "timeChain": { "id": 2, "name": "05_time_chain" },
+        "back": { "id": 3, "name": "04_c_back" },
+        "listBg": { "id": 4, "name": "listbg" },
+        "btnNext": { "id": 5, "name": "btn_next" },
+        "btnPre": { "id": 6, "name": "btn_pre" },
+        "tabNext": { "id": 7, "name": "04_c_tnextp" },
+        "tabPre": { "id": 8, "name": "04_c_tprep" },
+        "tab0": { "id": 9, "name": "list01" },
+        "tab1": { "id": 10, "name": "list02" },
+        "tab2": { "id": 11, "name": "list03" },
+        "tab3": { "id": 12, "name": "list04" },
+        "tab4": { "id": 13, "name": "list05" },
+        "close": { "id": 14, "name": "00_c_close" },
+        "btnPre02": { "id": 15, "name": "btn_pre02" },
+        "btnPre03": { "id": 16, "name": "btn_pre03" }
+      }
+    },
+    "pageCount": 17,
+    "tabsPerPage": 5,
+    "imageContainer": {
+      "assetId": 2131,
+      "assetIdHex": "0x853",
+      "assetName": "df2131_0"
+    },
+    "textSource": {
+      "headerBase": "0x6a",
+      "bodyBase": "0x7c"
+    },
+    "colors": {
+      "text": "0x00948b7f",
+      "shadow": "0x00222222",
+      "header": "0x00645a4e",
+      "highlight": "0xffff5838"
+    }
+  },
+  "quickSaveFrame": {
+    "frameId": 13,
+    "frameIdHex": "0x0d",
+    "className": "QuickSave",
+    "ctor": "0xc62d0",
+    "init": "0xc6058",
+    "free": "0xc5ff8",
+    "process": "0xc5fac",
+    "processSave": "0xc5da8",
+    "preRender": "0xc5d98",
+    "postRender": "0xc5b6c",
+    "quickQuit": "0xc59ac"
+  }
+}

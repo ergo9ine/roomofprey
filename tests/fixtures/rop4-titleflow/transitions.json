@@ -1,0 +1,398 @@
+{
+  "format": "roomofprey4-titleflow-transitions-v1",
+  "changeFrame": "GameImpl::ChangeFrame @0x97bc8 ([_cVar+5] := frame, [_cVar+6] := sub)",
+  "dynamicSubSites": [
+    {
+      "site": "0x895f0",
+      "in": "EventMgr::TickEvent",
+      "frame": 1,
+      "sub": "r8=[evmgr+0xd6] script token byte",
+      "note": "UNIDENTIFIED sub, never an immediate"
+    },
+    {
+      "site": "0x4970c",
+      "in": "BaseFrame::onPageMove",
+      "frame": 1,
+      "sub": "register"
+    }
+  ],
+  "registerArgSites": "BuyCollection::ChangeTab/ClosePage/UI_OnSpriteEndFrame, CharMenu::ClosePage/UI_OnSpriteEndFrame, Mission::UI_OnSpriteEndFrame, CollectDetail, Community, Contact::UI_OnSpriteEndFrame, CostumePageBase::ClosePage, CostumePage*::UI_OnSpriteEndFrame, CostumePageBuy::SelectPop, CPL_ChangeCostume, GotoCharacterMenu, SetSwitch, CurScrCheck@0x88e94, SelectEpBuyPop, GameFrame::UI_OnSpriteEndFrame, NewLoad::NL_UseSlot (pinned (1,2) @0x9b9b5c), Help/MiniGamePage/MiniMap/Option::SelectPop/PopupFrame::SelectPop/QuickSave::QuickQuit — same verbs, sub from registers",
+  "unobservedSubs": "verb1: 3..9,11..30 except 10; verb2: 0,1,2,5,7,8,9,10,16,21,24,29,30 — never pushed as modal in the observed scan",
+  "frameRange": "no frame id outside 0..30 observed at any of the 158 call sites",
+  "transitions": [
+    {
+      "frame": 1,
+      "sub": 0,
+      "sites": [
+        "0x88ea0",
+        "0x97244",
+        "0x99b74",
+        "0x99cbc",
+        "0xba0c8",
+        "0xcd844"
+      ],
+      "screen": "MenuFrame",
+      "note": "title/menu root (boot splash exit, quit-to-title, backs)"
+    },
+    {
+      "frame": 1,
+      "sub": 1,
+      "sites": [
+        "0x98b94"
+      ],
+      "screen": "TitleFrame",
+      "note": "process boot (dynamic_ctor)"
+    },
+    {
+      "frame": 1,
+      "sub": 2,
+      "sites": [
+        "0xb9b58",
+        "0xba110"
+      ],
+      "screen": "GameFrame",
+      "note": "enter game: New Game AND Continue converge here"
+    },
+    {
+      "frame": 1,
+      "sub": 10,
+      "sites": [
+        "0xac0f8"
+      ],
+      "screen": "GameStart",
+      "note": "MenuFrame entry 0"
+    },
+    {
+      "frame": 2,
+      "sub": 3,
+      "sites": [
+        "0x97498"
+      ],
+      "screen": "Inventory"
+    },
+    {
+      "frame": 2,
+      "sub": 4,
+      "sites": [
+        "0x97358",
+        "0xac144"
+      ],
+      "screen": "CharMenu",
+      "note": "collection hub (MenuFrame entry 1, save-gated)"
+    },
+    {
+      "frame": 2,
+      "sub": 6,
+      "sites": [
+        "0x523b0",
+        "0x52404",
+        "0xa5f04",
+        "0xa6214",
+        "0xc3e28",
+        "0xc3ed8",
+        "0xd475c",
+        "0xd4904"
+      ],
+      "screen": "CollectDetail"
+    },
+    {
+      "frame": 2,
+      "sub": 11,
+      "sites": [
+        "0x999f8",
+        "0x99ae4"
+      ],
+      "screen": "NewLoad",
+      "note": "NEW-GAME slot screen (MoveSceneCheck(0))"
+    },
+    {
+      "frame": 2,
+      "sub": 12,
+      "sites": [
+        "0x999d4",
+        "0x99b84"
+      ],
+      "screen": "NewLoad",
+      "note": "LOAD slot screen (MoveSceneCheck(1))"
+    },
+    {
+      "frame": 2,
+      "sub": 13,
+      "sites": [
+        "0x8b17c",
+        "0x8b6b0",
+        "0xc8180"
+      ],
+      "screen": "QuickSave",
+      "note": "op23 + op42 ChangeFrame(2,0xd) + DoSaveSlot"
+    },
+    {
+      "frame": 2,
+      "sub": 14,
+      "sites": [
+        "0x97444"
+      ],
+      "screen": "Timeline"
+    },
+    {
+      "frame": 2,
+      "sub": 15,
+      "sites": [
+        "0x973b8"
+      ],
+      "screen": "MiniMap"
+    },
+    {
+      "frame": 2,
+      "sub": 17,
+      "sites": [
+        "0x58e64"
+      ],
+      "screen": "CostumePageList"
+    },
+    {
+      "frame": 2,
+      "sub": 18,
+      "sites": [
+        "0x5d7a0",
+        "0x5d7d0"
+      ],
+      "screen": "CostumePageList"
+    },
+    {
+      "frame": 2,
+      "sub": 19,
+      "sites": [
+        "0x5c7a8",
+        "0x5d948"
+      ],
+      "screen": "CostumePageIndividually"
+    },
+    {
+      "frame": 2,
+      "sub": 20,
+      "sites": [
+        "0xac174",
+        "0xba160",
+        "0xc85f4"
+      ],
+      "screen": "BuyCollection",
+      "note": "shop (EXCLUDED); locked-slot redirect"
+    },
+    {
+      "frame": 2,
+      "sub": 22,
+      "sites": [
+        "0xabfec"
+      ],
+      "screen": "BuyCollection",
+      "note": "episode shop via GoEpisode (EXCLUDED)"
+    },
+    {
+      "frame": 2,
+      "sub": 23,
+      "sites": [
+        "0xb8e0c"
+      ],
+      "screen": "Community",
+      "note": "EXCLUDED"
+    },
+    {
+      "frame": 2,
+      "sub": 26,
+      "sites": [
+        "0x999b0",
+        "0x99b78"
+      ],
+      "screen": "Redeem",
+      "note": "gift path MoveSceneCheck(2) (EXCLUDED surface)"
+    },
+    {
+      "frame": 2,
+      "sub": 27,
+      "sites": [
+        "0x97204",
+        "0xac150"
+      ],
+      "screen": "Option"
+    },
+    {
+      "frame": 2,
+      "sub": 28,
+      "sites": [
+        "0x97258"
+      ],
+      "screen": "SelSaveSlotFrame",
+      "note": "system-menu save slots (pinned by pre-pop movs)"
+    },
+    {
+      "frame": 2,
+      "sub": 25,
+      "sites": [
+        "0x97228"
+      ],
+      "screen": "Help",
+      "note": "system-menu help (pinned by pre-pop movs)"
+    },
+    {
+      "frame": 3,
+      "sub": 0,
+      "sites": [
+        "0x578ec",
+        "0x9ef58",
+        "0xc671c"
+      ],
+      "screen": null,
+      "note": "POP (sub ignored)"
+    },
+    {
+      "frame": 3,
+      "sub": 2,
+      "sites": [
+        "0xa1984",
+        "0xbf070",
+        "0xbf5b0",
+        "0xc862c"
+      ],
+      "screen": null,
+      "note": "POP (sub ignored)"
+    },
+    {
+      "frame": 3,
+      "sub": 10,
+      "sites": [
+        "0xb3224",
+        "0xba080"
+      ],
+      "screen": null,
+      "note": "POP (sub ignored)"
+    },
+    {
+      "frame": 3,
+      "sub": 6,
+      "sites": [
+        "0x895e0"
+      ],
+      "screen": null,
+      "note": "POP: TickEvent op39 aftermath ChangeFrame(3,6)"
+    },
+    {
+      "frame": 4,
+      "sub": 2,
+      "sites": [
+        "0x5138c",
+        "0x51f60",
+        "0x52394",
+        "0x542ac",
+        "0x58530",
+        "0x5d644",
+        "0x5c55c",
+        "0x5d8c0",
+        "0x5b574",
+        "0xa4f00",
+        "0xa5bec",
+        "0xc3e5c",
+        "0xc6138",
+        "0xd2dbc",
+        "0xd4548",
+        "0xd48a8",
+        "0x4fd18",
+        "0x4fd38",
+        "0x4fd48",
+        "0x4fd70"
+      ],
+      "screen": null,
+      "note": "POP-TO-ROOT (sub ignored; some sites register-arg, same verb)"
+    },
+    {
+      "frame": 5,
+      "sub": 4,
+      "sites": [
+        "0x51fe4",
+        "0x541e0",
+        "0xa4f24",
+        "0xa6138",
+        "0xd4588"
+      ],
+      "screen": "CharMenu"
+    },
+    {
+      "frame": 5,
+      "sub": 7,
+      "sites": [
+        "0x508a8",
+        "0x52024",
+        "0x541f4",
+        "0xc3c2c",
+        "0xd4598"
+      ],
+      "screen": "Keyword"
+    },
+    {
+      "frame": 5,
+      "sub": 8,
+      "sites": [
+        "0x52034",
+        "0x54298",
+        "0xa4f18",
+        "0xc3c48",
+        "0xd45a8"
+      ],
+      "screen": "ColEnd",
+      "note": "gallery sibling path"
+    },
+    {
+      "frame": 5,
+      "sub": 9,
+      "sites": [
+        "0x542d8",
+        "0xa4f0c",
+        "0xc3c58"
+      ],
+      "screen": "Mission"
+    },
+    {
+      "frame": 5,
+      "sub": 16,
+      "sites": [
+        "0xc740c"
+      ],
+      "screen": "CostumePageBase"
+    },
+    {
+      "frame": 5,
+      "sub": 20,
+      "sites": [
+        "0x58e44",
+        "0xc73bc"
+      ],
+      "screen": "BuyCollection"
+    },
+    {
+      "frame": 5,
+      "sub": 21,
+      "sites": [
+        "0x58e54",
+        "0xc73d4"
+      ],
+      "screen": "BuyCollection"
+    },
+    {
+      "frame": 5,
+      "sub": 22,
+      "sites": [
+        "0x58e94",
+        "0xc74b4"
+      ],
+      "screen": "BuyCollection"
+    },
+    {
+      "frame": 5,
+      "sub": 29,
+      "sites": [
+        "0x58ea4"
+      ],
+      "screen": "Redeem"
+    }
+  ]
+}

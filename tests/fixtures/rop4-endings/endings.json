@@ -1,0 +1,9099 @@
+{
+ "note": "VM-INDEPENDENT static ending map (native scenario bytes + parsers only, NEVER a VM replay). Regenerate: node tests/fixtures/rop4-endings/extract-endings.mjs",
+ "op": 111,
+ "opHex": "6f",
+ "siteTotal": 124,
+ "endings": {
+  "0": {
+   "ending": 0,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 6,
+     "asset": 178,
+     "funcChunk": 52,
+     "byteOffset": 113,
+     "op": 111,
+     "ending": 0,
+     "rawHex": "6f00"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 6,
+     "asset": 178,
+     "funcs": [
+      52
+     ],
+     "gates": [
+      {
+       "condChunk": 31,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "1": {
+   "ending": 1,
+   "siteCount": 3,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 7,
+     "asset": 179,
+     "funcChunk": 10,
+     "byteOffset": 94,
+     "op": 111,
+     "ending": 1,
+     "rawHex": "6f01"
+    },
+    {
+     "bank": "scene",
+     "scene": 7,
+     "asset": 179,
+     "funcChunk": 17,
+     "byteOffset": 94,
+     "op": 111,
+     "ending": 1,
+     "rawHex": "6f01"
+    },
+    {
+     "bank": "scene",
+     "scene": 7,
+     "asset": 179,
+     "funcChunk": 23,
+     "byteOffset": 94,
+     "op": 111,
+     "ending": 1,
+     "rawHex": "6f01"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 7,
+     "asset": 179,
+     "funcs": [
+      10,
+      17,
+      23
+     ],
+     "gates": [
+      {
+       "condChunk": 6,
+       "refs": [
+        {
+         "offset": 63,
+         "preds": [
+          {
+           "code": 14,
+           "name": "useItemEq",
+           "operands": [
+            24
+           ]
+          }
+         ]
+        },
+        {
+         "offset": 66,
+         "preds": [
+          {
+           "code": 14,
+           "name": "useItemEq",
+           "operands": [
+            23
+           ]
+          }
+         ]
+        },
+        {
+         "offset": 69,
+         "preds": [
+          {
+           "code": 14,
+           "name": "useItemEq",
+           "operands": [
+            22
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "condChunk": 7,
+       "refs": [
+        {
+         "offset": 41,
+         "preds": [
+          {
+           "code": 14,
+           "name": "useItemEq",
+           "operands": [
+            22
+           ]
+          }
+         ]
+        },
+        {
+         "offset": 44,
+         "preds": [
+          {
+           "code": 14,
+           "name": "useItemEq",
+           "operands": [
+            24
+           ]
+          }
+         ]
+        },
+        {
+         "offset": 57,
+         "preds": [
+          {
+           "code": 14,
+           "name": "useItemEq",
+           "operands": [
+            23
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "condChunk": 8,
+       "refs": [
+        {
+         "offset": 41,
+         "preds": [
+          {
+           "code": 14,
+           "name": "useItemEq",
+           "operands": [
+            23
+           ]
+          }
+         ]
+        },
+        {
+         "offset": 44,
+         "preds": [
+          {
+           "code": 14,
+           "name": "useItemEq",
+           "operands": [
+            24
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 6,
+       "headFunc": 7,
+       "headOffset": 85,
+       "headPreds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          210,
+          1,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 7,
+         "op35Offset": 28,
+         "chunk": 6
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 6,
+       "innerOffset": 63,
+       "preds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          210,
+          1,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          24
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 6,
+       "headFunc": 7,
+       "headOffset": 85,
+       "headPreds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          210,
+          1,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 7,
+         "op35Offset": 28,
+         "chunk": 6
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 6,
+       "innerOffset": 66,
+       "preds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          210,
+          1,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          23
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 6,
+       "headFunc": 7,
+       "headOffset": 85,
+       "headPreds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          210,
+          1,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 7,
+         "op35Offset": 28,
+         "chunk": 6
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 6,
+       "innerOffset": 69,
+       "preds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          210,
+          1,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          22
+         ]
+        }
+       ]
+      }
+     ],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 3
+  },
+  "2": {
+   "ending": 2,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 7,
+     "asset": 179,
+     "funcChunk": 55,
+     "byteOffset": 215,
+     "op": 111,
+     "ending": 2,
+     "rawHex": "6f02"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 7,
+     "asset": 179,
+     "funcs": [
+      55
+     ],
+     "gates": [
+      {
+       "condChunk": 31,
+       "refs": [
+        {
+         "offset": 7,
+         "preds": [
+          {
+           "code": 10,
+           "name": "selectSwitchEq",
+           "operands": [
+            55,
+            0
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 6,
+       "headFunc": 7,
+       "headOffset": 85,
+       "headPreds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          210,
+          1,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 7,
+         "op35Offset": 28,
+         "chunk": 6
+        },
+        {
+         "func": 54,
+         "op35Offset": 18,
+         "chunk": 31
+        }
+       ],
+       "depth": 2,
+       "innerCondChunk": 31,
+       "innerOffset": 7,
+       "preds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          210,
+          1,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          216,
+          1,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          55,
+          0
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 6,
+       "headFunc": 54,
+       "headOffset": 101,
+       "headPreds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          216,
+          1,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 54,
+         "op35Offset": 18,
+         "chunk": 31
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 31,
+       "innerOffset": 7,
+       "preds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          216,
+          1,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          55,
+          0
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 7,
+       "headFunc": 54,
+       "headOffset": 73,
+       "headPreds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          216,
+          1,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 54,
+         "op35Offset": 18,
+         "chunk": 31
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 31,
+       "innerOffset": 7,
+       "preds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          216,
+          1,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          55,
+          0
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 8,
+       "headFunc": 54,
+       "headOffset": 71,
+       "headPreds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          216,
+          1,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 54,
+         "op35Offset": 18,
+         "chunk": 31
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 31,
+       "innerOffset": 7,
+       "preds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          216,
+          1,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          55,
+          0
+         ]
+        }
+       ]
+      }
+     ],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 4
+  },
+  "3": {
+   "ending": 3,
+   "siteCount": 2,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 7,
+     "asset": 179,
+     "funcChunk": 3,
+     "byteOffset": 45,
+     "op": 111,
+     "ending": 3,
+     "rawHex": "6f03"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 356,
+     "funcChunk": 3,
+     "byteOffset": 45,
+     "op": 111,
+     "ending": 3,
+     "rawHex": "6f03"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 7,
+     "asset": 179,
+     "funcs": [
+      3
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 356,
+     "funcs": [
+      3
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "4": {
+   "ending": 4,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 7,
+     "asset": 179,
+     "funcChunk": 49,
+     "byteOffset": 94,
+     "op": 111,
+     "ending": 4,
+     "rawHex": "6f04"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 7,
+     "asset": 179,
+     "funcs": [
+      49
+     ],
+     "gates": [
+      {
+       "condChunk": 26,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "5": {
+   "ending": 5,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 8,
+     "asset": 180,
+     "funcChunk": 2,
+     "byteOffset": 40,
+     "op": 111,
+     "ending": 5,
+     "rawHex": "6f05"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 8,
+     "asset": 180,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 2,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "6": {
+   "ending": 6,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 23,
+     "asset": 195,
+     "funcChunk": 1,
+     "byteOffset": 21,
+     "op": 111,
+     "ending": 6,
+     "rawHex": "6f06"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 23,
+     "asset": 195,
+     "funcs": [
+      1
+     ],
+     "gates": [
+      {
+       "condChunk": 1,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 0,
+       "headFunc": 0,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 0,
+         "op35Offset": 344,
+         "chunk": 1
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 1,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": 23,
+   "catalogAgreement": "agree-scene-idx",
+   "chainGates": 1
+  },
+  "7": {
+   "ending": 7,
+   "siteCount": 2,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 33,
+     "asset": 205,
+     "funcChunk": 6,
+     "byteOffset": 93,
+     "op": 111,
+     "ending": 7,
+     "rawHex": "6f07"
+    },
+    {
+     "bank": "scene",
+     "scene": 103,
+     "asset": 275,
+     "funcChunk": 2,
+     "byteOffset": 93,
+     "op": 111,
+     "ending": 7,
+     "rawHex": "6f07"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 33,
+     "asset": 205,
+     "funcs": [
+      6
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 13,
+         "preds": [
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            244,
+            1,
+            255,
+            255,
+            255,
+            255
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "scene",
+     "scene": 103,
+     "asset": 275,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "8": {
+   "ending": 8,
+   "siteCount": 2,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 33,
+     "asset": 205,
+     "funcChunk": 44,
+     "byteOffset": 98,
+     "op": 111,
+     "ending": 8,
+     "rawHex": "6f08"
+    },
+    {
+     "bank": "scene",
+     "scene": 103,
+     "asset": 275,
+     "funcChunk": 27,
+     "byteOffset": 98,
+     "op": 111,
+     "ending": 8,
+     "rawHex": "6f08"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 33,
+     "asset": 205,
+     "funcs": [
+      44
+     ],
+     "gates": [
+      {
+       "condChunk": 28,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "scene",
+     "scene": 103,
+     "asset": 275,
+     "funcs": [
+      27
+     ],
+     "gates": [
+      {
+       "condChunk": 19,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "9": {
+   "ending": 9,
+   "siteCount": 2,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 34,
+     "asset": 206,
+     "funcChunk": 5,
+     "byteOffset": 91,
+     "op": 111,
+     "ending": 9,
+     "rawHex": "6f09"
+    },
+    {
+     "bank": "scene",
+     "scene": 104,
+     "asset": 276,
+     "funcChunk": 4,
+     "byteOffset": 91,
+     "op": 111,
+     "ending": 9,
+     "rawHex": "6f09"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 34,
+     "asset": 206,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 13,
+         "preds": [
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            14,
+            2,
+            255,
+            255,
+            255,
+            255
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "scene",
+     "scene": 104,
+     "asset": 276,
+     "funcs": [
+      4
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 12,
+         "preds": [
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            89,
+            3,
+            255,
+            255,
+            255,
+            255
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "10": {
+   "ending": 10,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 67,
+     "asset": 239,
+     "funcChunk": 38,
+     "byteOffset": 76,
+     "op": 111,
+     "ending": 10,
+     "rawHex": "6f0a"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 67,
+     "asset": 239,
+     "funcs": [
+      38
+     ],
+     "gates": [
+      {
+       "condChunk": 27,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "11": {
+   "ending": 11,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 70,
+     "asset": 242,
+     "funcChunk": 14,
+     "byteOffset": 71,
+     "op": 111,
+     "ending": 11,
+     "rawHex": "6f0b"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 70,
+     "asset": 242,
+     "funcs": [
+      14
+     ],
+     "gates": [
+      {
+       "condChunk": 6,
+       "refs": [
+        {
+         "offset": 48,
+         "preds": [
+          {
+           "code": 14,
+           "name": "useItemEq",
+           "operands": [
+            49
+           ]
+          },
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            139,
+            2,
+            144,
+            2,
+            255,
+            255
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "12": {
+   "ending": 12,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 51,
+     "asset": 223,
+     "funcChunk": 6,
+     "byteOffset": 103,
+     "op": 111,
+     "ending": 12,
+     "rawHex": "6f0c"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 51,
+     "asset": 223,
+     "funcs": [
+      6
+     ],
+     "gates": [
+      {
+       "condChunk": 6,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "13": {
+   "ending": 13,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 60,
+     "asset": 232,
+     "funcChunk": 12,
+     "byteOffset": 106,
+     "op": 111,
+     "ending": 13,
+     "rawHex": "6f0d"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 60,
+     "asset": 232,
+     "funcs": [
+      12
+     ],
+     "gates": [
+      {
+       "condChunk": 12,
+       "refs": [
+        {
+         "offset": 11,
+         "preds": [
+          {
+           "code": 10,
+           "name": "selectSwitchEq",
+           "operands": [
+            8,
+            1
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 0,
+       "headFunc": 0,
+       "headOffset": 17,
+       "headPreds": [
+        {
+         "code": 18,
+         "name": "setEdgeMap",
+         "operands": [
+          1,
+          1
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 0,
+         "op35Offset": 112,
+         "chunk": 12
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 12,
+       "innerOffset": 11,
+       "preds": [
+        {
+         "code": 18,
+         "name": "setEdgeMap",
+         "operands": [
+          1,
+          1
+         ]
+        },
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          8,
+          1
+         ]
+        }
+       ]
+      }
+     ],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 1
+  },
+  "14": {
+   "ending": 14,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 71,
+     "asset": 243,
+     "funcChunk": 20,
+     "byteOffset": 83,
+     "op": 111,
+     "ending": 14,
+     "rawHex": "6f0e"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 71,
+     "asset": 243,
+     "funcs": [
+      20
+     ],
+     "gates": [
+      {
+       "condChunk": 6,
+       "refs": [
+        {
+         "offset": 37,
+         "preds": [
+          {
+           "code": 14,
+           "name": "useItemEq",
+           "operands": [
+            68
+           ]
+          },
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            175,
+            2,
+            255,
+            255,
+            255,
+            255
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "15": {
+   "ending": 15,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 75,
+     "asset": 247,
+     "funcChunk": 44,
+     "byteOffset": 126,
+     "op": 111,
+     "ending": 15,
+     "rawHex": "6f0f"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 75,
+     "asset": 247,
+     "funcs": [
+      44
+     ],
+     "gates": [
+      {
+       "condChunk": 26,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "16": {
+   "ending": 16,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 77,
+     "asset": 249,
+     "funcChunk": 2,
+     "byteOffset": 168,
+     "op": 111,
+     "ending": 16,
+     "rawHex": "6f10"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 77,
+     "asset": 249,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 0,
+       "refs": [
+        {
+         "offset": 15,
+         "preds": [
+          {
+           "code": 18,
+           "name": "setEdgeMap",
+           "operands": [
+            1,
+            1
+           ]
+          },
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            132,
+            0,
+            255,
+            255,
+            255,
+            255
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "17": {
+   "ending": 17,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 79,
+     "asset": 251,
+     "funcChunk": 5,
+     "byteOffset": 153,
+     "op": 111,
+     "ending": 17,
+     "rawHex": "6f11"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 79,
+     "asset": 251,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 24,
+       "refs": [
+        {
+         "offset": 11,
+         "preds": [
+          {
+           "code": 10,
+           "name": "selectSwitchEq",
+           "operands": [
+            11,
+            0
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 0,
+       "headFunc": 1,
+       "headOffset": 32,
+       "headPreds": [
+        {
+         "code": 18,
+         "name": "setEdgeMap",
+         "operands": [
+          1,
+          1
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          222,
+          2,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 1,
+         "op35Offset": 276,
+         "chunk": 24
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 24,
+       "innerOffset": 11,
+       "preds": [
+        {
+         "code": 18,
+         "name": "setEdgeMap",
+         "operands": [
+          1,
+          1
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          222,
+          2,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          11,
+          0
+         ]
+        }
+       ]
+      }
+     ],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 1
+  },
+  "18": {
+   "ending": 18,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 58,
+     "asset": 230,
+     "funcChunk": 1,
+     "byteOffset": 7,
+     "op": 111,
+     "ending": 18,
+     "rawHex": "6f12"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 58,
+     "asset": 230,
+     "funcs": [
+      1
+     ],
+     "gates": [
+      {
+       "condChunk": 1,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 0,
+       "headFunc": 0,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 0,
+         "op35Offset": 672,
+         "chunk": 1
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 1,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": 58,
+   "catalogAgreement": "agree-scene-idx",
+   "chainGates": 1
+  },
+  "19": {
+   "ending": 19,
+   "siteCount": 20,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 83,
+     "asset": 255,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "op": 111,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 358,
+     "funcChunk": 3,
+     "byteOffset": 44,
+     "op": 111,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 359,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "op": 111,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 360,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "op": 111,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 361,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "op": 111,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 362,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "op": 111,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 363,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "op": 111,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 364,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "op": 111,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 365,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "op": 111,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 366,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "op": 111,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 367,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "op": 111,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 471,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "op": 111,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 472,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "op": 111,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 473,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "op": 111,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 474,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "op": 111,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 476,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "op": 111,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 477,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "op": 111,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 478,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "op": 111,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 479,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "op": 111,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 480,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "op": 111,
+     "ending": 19,
+     "rawHex": "6f13"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 83,
+     "asset": 255,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 358,
+     "funcs": [
+      3
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 359,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 360,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 361,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 362,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 363,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 364,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 365,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 366,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 367,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 471,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 472,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 473,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 474,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 476,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 477,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 478,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 479,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 480,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "20": {
+   "ending": 20,
+   "siteCount": 4,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 86,
+     "asset": 258,
+     "funcChunk": 2,
+     "byteOffset": 112,
+     "op": 111,
+     "ending": 20,
+     "rawHex": "6f14"
+    },
+    {
+     "bank": "scene",
+     "scene": 157,
+     "asset": 329,
+     "funcChunk": 0,
+     "byteOffset": 118,
+     "op": 111,
+     "ending": 20,
+     "rawHex": "6f14"
+    },
+    {
+     "bank": "scene",
+     "scene": 157,
+     "asset": 329,
+     "funcChunk": 6,
+     "byteOffset": 112,
+     "op": 111,
+     "ending": 20,
+     "rawHex": "6f14"
+    },
+    {
+     "bank": "scene",
+     "scene": 161,
+     "asset": 333,
+     "funcChunk": 0,
+     "byteOffset": 114,
+     "op": 111,
+     "ending": 20,
+     "rawHex": "6f14"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 86,
+     "asset": 258,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 20,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "scene",
+     "scene": 157,
+     "asset": 329,
+     "funcs": [
+      0,
+      6
+     ],
+     "gates": [
+      {
+       "condChunk": 0,
+       "refs": [
+        {
+         "offset": 30,
+         "preds": []
+        }
+       ]
+      },
+      {
+       "condChunk": 20,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "scene",
+     "scene": 161,
+     "asset": 333,
+     "funcs": [
+      0
+     ],
+     "gates": [
+      {
+       "condChunk": 0,
+       "refs": [
+        {
+         "offset": 21,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "21": {
+   "ending": 21,
+   "siteCount": 2,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 86,
+     "asset": 258,
+     "funcChunk": 1,
+     "byteOffset": 281,
+     "op": 111,
+     "ending": 21,
+     "rawHex": "6f15"
+    },
+    {
+     "bank": "scene",
+     "scene": 157,
+     "asset": 329,
+     "funcChunk": 23,
+     "byteOffset": 273,
+     "op": 111,
+     "ending": 21,
+     "rawHex": "6f15"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 86,
+     "asset": 258,
+     "funcs": [
+      1
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "scene",
+     "scene": 157,
+     "asset": 329,
+     "funcs": [
+      23
+     ],
+     "gates": [
+      {
+       "condChunk": 4,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "22": {
+   "ending": 22,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 161,
+     "asset": 333,
+     "funcChunk": 1,
+     "byteOffset": 129,
+     "op": 111,
+     "ending": 22,
+     "rawHex": "6f16"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 161,
+     "asset": 333,
+     "funcs": [
+      1
+     ],
+     "gates": [
+      {
+       "condChunk": 0,
+       "refs": [
+        {
+         "offset": 20,
+         "preds": [
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            163,
+            0,
+            255,
+            255,
+            255,
+            255
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "23": {
+   "ending": 23,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 88,
+     "asset": 260,
+     "funcChunk": 7,
+     "byteOffset": 202,
+     "op": 111,
+     "ending": 23,
+     "rawHex": "6f17"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 88,
+     "asset": 260,
+     "funcs": [
+      7
+     ],
+     "gates": [
+      {
+       "condChunk": 1,
+       "refs": [
+        {
+         "offset": 12,
+         "preds": [
+          {
+           "code": 10,
+           "name": "selectSwitchEq",
+           "operands": [
+            27,
+            1
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 0,
+       "headFunc": 0,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 0,
+         "op35Offset": 169,
+         "chunk": 4
+        },
+        {
+         "func": 9,
+         "op35Offset": 11,
+         "chunk": 1
+        }
+       ],
+       "depth": 2,
+       "innerCondChunk": 1,
+       "innerOffset": 12,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          27,
+          1
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 4,
+         "chunk": 1
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 1,
+       "innerOffset": 12,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          27,
+          1
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 4,
+       "headFunc": 9,
+       "headOffset": 6,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 9,
+         "op35Offset": 11,
+         "chunk": 1
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 1,
+       "innerOffset": 12,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          27,
+          1
+         ]
+        }
+       ]
+      }
+     ],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 3
+  },
+  "24": {
+   "ending": 24,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 88,
+     "asset": 260,
+     "funcChunk": 8,
+     "byteOffset": 143,
+     "op": 111,
+     "ending": 24,
+     "rawHex": "6f18"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 88,
+     "asset": 260,
+     "funcs": [
+      8
+     ],
+     "gates": [
+      {
+       "condChunk": 1,
+       "refs": [
+        {
+         "offset": 8,
+         "preds": [
+          {
+           "code": 10,
+           "name": "selectSwitchEq",
+           "operands": [
+            27,
+            2
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 0,
+       "headFunc": 0,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 0,
+         "op35Offset": 169,
+         "chunk": 4
+        },
+        {
+         "func": 9,
+         "op35Offset": 11,
+         "chunk": 1
+        }
+       ],
+       "depth": 2,
+       "innerCondChunk": 1,
+       "innerOffset": 8,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          27,
+          2
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 4,
+         "chunk": 1
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 1,
+       "innerOffset": 8,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          27,
+          2
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 4,
+       "headFunc": 9,
+       "headOffset": 6,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 9,
+         "op35Offset": 11,
+         "chunk": 1
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 1,
+       "innerOffset": 8,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          27,
+          2
+         ]
+        }
+       ]
+      }
+     ],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 3
+  },
+  "25": {
+   "ending": 25,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 88,
+     "asset": 260,
+     "funcChunk": 4,
+     "byteOffset": 13,
+     "op": 111,
+     "ending": 25,
+     "rawHex": "6f19"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 88,
+     "asset": 260,
+     "funcs": [
+      4
+     ],
+     "gates": [
+      {
+       "condChunk": 6,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 0,
+       "headFunc": 0,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 0,
+         "op35Offset": 169,
+         "chunk": 4
+        },
+        {
+         "func": 6,
+         "op35Offset": 34,
+         "chunk": 5
+        },
+        {
+         "func": 1,
+         "op35Offset": 309,
+         "chunk": 6
+        }
+       ],
+       "depth": 3,
+       "innerCondChunk": 6,
+       "innerOffset": 6,
+       "preds": [
+        {
+         "code": 4,
+         "name": "contextFlag",
+         "operands": []
+        },
+        {
+         "code": 4,
+         "name": "contextFlag",
+         "operands": []
+        }
+       ]
+      },
+      {
+       "headCondChunk": 0,
+       "headFunc": 0,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 0,
+         "op35Offset": 169,
+         "chunk": 4
+        },
+        {
+         "func": 9,
+         "op35Offset": 11,
+         "chunk": 1
+        },
+        {
+         "func": 6,
+         "op35Offset": 34,
+         "chunk": 5
+        },
+        {
+         "func": 1,
+         "op35Offset": 309,
+         "chunk": 6
+        }
+       ],
+       "depth": 4,
+       "innerCondChunk": 6,
+       "innerOffset": 6,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          27,
+          0
+         ]
+        },
+        {
+         "code": 4,
+         "name": "contextFlag",
+         "operands": []
+        }
+       ]
+      },
+      {
+       "headCondChunk": 1,
+       "headFunc": 6,
+       "headOffset": 16,
+       "headPreds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          27,
+          0
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 6,
+         "op35Offset": 34,
+         "chunk": 5
+        },
+        {
+         "func": 1,
+         "op35Offset": 309,
+         "chunk": 6
+        }
+       ],
+       "depth": 2,
+       "innerCondChunk": 6,
+       "innerOffset": 6,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          27,
+          0
+         ]
+        },
+        {
+         "code": 4,
+         "name": "contextFlag",
+         "operands": []
+        }
+       ]
+      },
+      {
+       "headCondChunk": 2,
+       "headFunc": 1,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 1,
+         "op35Offset": 309,
+         "chunk": 6
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 6,
+       "innerOffset": 6,
+       "preds": []
+      },
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 4,
+         "chunk": 1
+        },
+        {
+         "func": 6,
+         "op35Offset": 34,
+         "chunk": 5
+        },
+        {
+         "func": 1,
+         "op35Offset": 309,
+         "chunk": 6
+        }
+       ],
+       "depth": 3,
+       "innerCondChunk": 6,
+       "innerOffset": 6,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          27,
+          0
+         ]
+        },
+        {
+         "code": 4,
+         "name": "contextFlag",
+         "operands": []
+        }
+       ]
+      },
+      {
+       "headCondChunk": 4,
+       "headFunc": 6,
+       "headOffset": 5,
+       "headPreds": [
+        {
+         "code": 4,
+         "name": "contextFlag",
+         "operands": []
+        }
+       ],
+       "hops": [
+        {
+         "func": 6,
+         "op35Offset": 34,
+         "chunk": 5
+        },
+        {
+         "func": 1,
+         "op35Offset": 309,
+         "chunk": 6
+        }
+       ],
+       "depth": 2,
+       "innerCondChunk": 6,
+       "innerOffset": 6,
+       "preds": [
+        {
+         "code": 4,
+         "name": "contextFlag",
+         "operands": []
+        },
+        {
+         "code": 4,
+         "name": "contextFlag",
+         "operands": []
+        }
+       ]
+      },
+      {
+       "headCondChunk": 4,
+       "headFunc": 9,
+       "headOffset": 6,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 9,
+         "op35Offset": 11,
+         "chunk": 1
+        },
+        {
+         "func": 6,
+         "op35Offset": 34,
+         "chunk": 5
+        },
+        {
+         "func": 1,
+         "op35Offset": 309,
+         "chunk": 6
+        }
+       ],
+       "depth": 3,
+       "innerCondChunk": 6,
+       "innerOffset": 6,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          27,
+          0
+         ]
+        },
+        {
+         "code": 4,
+         "name": "contextFlag",
+         "operands": []
+        }
+       ]
+      },
+      {
+       "headCondChunk": 5,
+       "headFunc": 1,
+       "headOffset": 5,
+       "headPreds": [
+        {
+         "code": 4,
+         "name": "contextFlag",
+         "operands": []
+        }
+       ],
+       "hops": [
+        {
+         "func": 1,
+         "op35Offset": 309,
+         "chunk": 6
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 6,
+       "innerOffset": 6,
+       "preds": [
+        {
+         "code": 4,
+         "name": "contextFlag",
+         "operands": []
+        }
+       ]
+      }
+     ],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": 88,
+   "catalogAgreement": "agree-scene-idx",
+   "chainGates": 8
+  },
+  "26": {
+   "ending": 26,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 91,
+     "asset": 263,
+     "funcChunk": 66,
+     "byteOffset": 83,
+     "op": 111,
+     "ending": 26,
+     "rawHex": "6f1a"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 91,
+     "asset": 263,
+     "funcs": [
+      66
+     ],
+     "gates": [
+      {
+       "condChunk": 30,
+       "refs": [
+        {
+         "offset": 22,
+         "preds": [
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            21,
+            3,
+            22,
+            3,
+            23,
+            3
+           ]
+          }
+         ]
+        },
+        {
+         "offset": 30,
+         "preds": [
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            22,
+            3,
+            23,
+            3,
+            24,
+            3
+           ]
+          }
+         ]
+        },
+        {
+         "offset": 38,
+         "preds": [
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            21,
+            3,
+            22,
+            3,
+            24,
+            3
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "condChunk": 31,
+       "refs": [
+        {
+         "offset": 9,
+         "preds": [
+          {
+           "code": 8,
+           "name": "checkParamValue",
+           "operands": [
+            1,
+            7,
+            1
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 11,
+       "headFunc": 15,
+       "headOffset": 17,
+       "headPreds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          18,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 15,
+         "op35Offset": 31,
+         "chunk": 30
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 30,
+       "innerOffset": 22,
+       "preds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          18,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          21,
+          3,
+          22,
+          3,
+          23,
+          3
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 11,
+       "headFunc": 15,
+       "headOffset": 17,
+       "headPreds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          18,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 15,
+         "op35Offset": 31,
+         "chunk": 30
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 30,
+       "innerOffset": 30,
+       "preds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          18,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          22,
+          3,
+          23,
+          3,
+          24,
+          3
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 11,
+       "headFunc": 15,
+       "headOffset": 17,
+       "headPreds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          18,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 15,
+         "op35Offset": 31,
+         "chunk": 30
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 30,
+       "innerOffset": 38,
+       "preds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          18,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          21,
+          3,
+          22,
+          3,
+          24,
+          3
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 11,
+       "headFunc": 15,
+       "headOffset": 17,
+       "headPreds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          18,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 15,
+         "op35Offset": 31,
+         "chunk": 30
+        },
+        {
+         "func": 61,
+         "op35Offset": 50,
+         "chunk": 31
+        }
+       ],
+       "depth": 2,
+       "innerCondChunk": 31,
+       "innerOffset": 9,
+       "preds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          18,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          21,
+          3,
+          22,
+          3,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 8,
+         "name": "checkParamValue",
+         "operands": [
+          1,
+          7,
+          1
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 11,
+       "headFunc": 15,
+       "headOffset": 17,
+       "headPreds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          18,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 15,
+         "op35Offset": 31,
+         "chunk": 30
+        },
+        {
+         "func": 63,
+         "op35Offset": 53,
+         "chunk": 31
+        }
+       ],
+       "depth": 2,
+       "innerCondChunk": 31,
+       "innerOffset": 9,
+       "preds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          18,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          22,
+          3,
+          23,
+          3,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 8,
+         "name": "checkParamValue",
+         "operands": [
+          1,
+          7,
+          1
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 11,
+       "headFunc": 15,
+       "headOffset": 17,
+       "headPreds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          18,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 15,
+         "op35Offset": 31,
+         "chunk": 30
+        },
+        {
+         "func": 65,
+         "op35Offset": 53,
+         "chunk": 31
+        }
+       ],
+       "depth": 2,
+       "innerCondChunk": 31,
+       "innerOffset": 9,
+       "preds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          18,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          21,
+          3,
+          24,
+          3,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 8,
+         "name": "checkParamValue",
+         "operands": [
+          1,
+          7,
+          1
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 11,
+       "headFunc": 15,
+       "headOffset": 17,
+       "headPreds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          18,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 15,
+         "op35Offset": 31,
+         "chunk": 30
+        },
+        {
+         "func": 62,
+         "op35Offset": 53,
+         "chunk": 31
+        }
+       ],
+       "depth": 2,
+       "innerCondChunk": 31,
+       "innerOffset": 9,
+       "preds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          18,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          22,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 8,
+         "name": "checkParamValue",
+         "operands": [
+          1,
+          7,
+          1
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 11,
+       "headFunc": 15,
+       "headOffset": 17,
+       "headPreds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          18,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 15,
+         "op35Offset": 31,
+         "chunk": 30
+        },
+        {
+         "func": 64,
+         "op35Offset": 53,
+         "chunk": 31
+        }
+       ],
+       "depth": 2,
+       "innerCondChunk": 31,
+       "innerOffset": 9,
+       "preds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          18,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          21,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 8,
+         "name": "checkParamValue",
+         "operands": [
+          1,
+          7,
+          1
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 11,
+       "headFunc": 14,
+       "headOffset": 27,
+       "headPreds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          17,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 14,
+         "op35Offset": 48,
+         "chunk": 30
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 30,
+       "innerOffset": 22,
+       "preds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          17,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          21,
+          3,
+          22,
+          3,
+          23,
+          3
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 11,
+       "headFunc": 14,
+       "headOffset": 27,
+       "headPreds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          17,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 14,
+         "op35Offset": 48,
+         "chunk": 30
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 30,
+       "innerOffset": 30,
+       "preds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          17,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          22,
+          3,
+          23,
+          3,
+          24,
+          3
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 11,
+       "headFunc": 14,
+       "headOffset": 27,
+       "headPreds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          17,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 14,
+         "op35Offset": 48,
+         "chunk": 30
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 30,
+       "innerOffset": 38,
+       "preds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          17,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          21,
+          3,
+          22,
+          3,
+          24,
+          3
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 11,
+       "headFunc": 14,
+       "headOffset": 27,
+       "headPreds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          17,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 14,
+         "op35Offset": 48,
+         "chunk": 30
+        },
+        {
+         "func": 61,
+         "op35Offset": 50,
+         "chunk": 31
+        }
+       ],
+       "depth": 2,
+       "innerCondChunk": 31,
+       "innerOffset": 9,
+       "preds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          17,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          21,
+          3,
+          22,
+          3,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 8,
+         "name": "checkParamValue",
+         "operands": [
+          1,
+          7,
+          1
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 11,
+       "headFunc": 14,
+       "headOffset": 27,
+       "headPreds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          17,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 14,
+         "op35Offset": 48,
+         "chunk": 30
+        },
+        {
+         "func": 63,
+         "op35Offset": 53,
+         "chunk": 31
+        }
+       ],
+       "depth": 2,
+       "innerCondChunk": 31,
+       "innerOffset": 9,
+       "preds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          17,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          22,
+          3,
+          23,
+          3,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 8,
+         "name": "checkParamValue",
+         "operands": [
+          1,
+          7,
+          1
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 11,
+       "headFunc": 14,
+       "headOffset": 27,
+       "headPreds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          17,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 14,
+         "op35Offset": 48,
+         "chunk": 30
+        },
+        {
+         "func": 65,
+         "op35Offset": 53,
+         "chunk": 31
+        }
+       ],
+       "depth": 2,
+       "innerCondChunk": 31,
+       "innerOffset": 9,
+       "preds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          17,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          21,
+          3,
+          24,
+          3,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 8,
+         "name": "checkParamValue",
+         "operands": [
+          1,
+          7,
+          1
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 11,
+       "headFunc": 14,
+       "headOffset": 27,
+       "headPreds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          17,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 14,
+         "op35Offset": 48,
+         "chunk": 30
+        },
+        {
+         "func": 62,
+         "op35Offset": 53,
+         "chunk": 31
+        }
+       ],
+       "depth": 2,
+       "innerCondChunk": 31,
+       "innerOffset": 9,
+       "preds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          17,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          22,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 8,
+         "name": "checkParamValue",
+         "operands": [
+          1,
+          7,
+          1
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 11,
+       "headFunc": 14,
+       "headOffset": 27,
+       "headPreds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          17,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 14,
+         "op35Offset": 48,
+         "chunk": 30
+        },
+        {
+         "func": 64,
+         "op35Offset": 53,
+         "chunk": 31
+        }
+       ],
+       "depth": 2,
+       "innerCondChunk": 31,
+       "innerOffset": 9,
+       "preds": [
+        {
+         "code": 14,
+         "name": "useItemEq",
+         "operands": [
+          85
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          17,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          21,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 8,
+         "name": "checkParamValue",
+         "operands": [
+          1,
+          7,
+          1
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 30,
+       "headFunc": 61,
+       "headOffset": 46,
+       "headPreds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          21,
+          3,
+          22,
+          3,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 61,
+         "op35Offset": 50,
+         "chunk": 31
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 31,
+       "innerOffset": 9,
+       "preds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          21,
+          3,
+          22,
+          3,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 8,
+         "name": "checkParamValue",
+         "operands": [
+          1,
+          7,
+          1
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 30,
+       "headFunc": 61,
+       "headOffset": 54,
+       "headPreds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          22,
+          3,
+          24,
+          3,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 61,
+         "op35Offset": 50,
+         "chunk": 31
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 31,
+       "innerOffset": 9,
+       "preds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          22,
+          3,
+          24,
+          3,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 8,
+         "name": "checkParamValue",
+         "operands": [
+          1,
+          7,
+          1
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 30,
+       "headFunc": 61,
+       "headOffset": 62,
+       "headPreds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          23,
+          3,
+          24,
+          3,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 61,
+         "op35Offset": 50,
+         "chunk": 31
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 31,
+       "innerOffset": 9,
+       "preds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          23,
+          3,
+          24,
+          3,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 8,
+         "name": "checkParamValue",
+         "operands": [
+          1,
+          7,
+          1
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 30,
+       "headFunc": 63,
+       "headOffset": 70,
+       "headPreds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          22,
+          3,
+          23,
+          3,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 63,
+         "op35Offset": 53,
+         "chunk": 31
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 31,
+       "innerOffset": 9,
+       "preds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          22,
+          3,
+          23,
+          3,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 8,
+         "name": "checkParamValue",
+         "operands": [
+          1,
+          7,
+          1
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 30,
+       "headFunc": 65,
+       "headOffset": 78,
+       "headPreds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          21,
+          3,
+          24,
+          3,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 65,
+         "op35Offset": 53,
+         "chunk": 31
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 31,
+       "innerOffset": 9,
+       "preds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          21,
+          3,
+          24,
+          3,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 8,
+         "name": "checkParamValue",
+         "operands": [
+          1,
+          7,
+          1
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 30,
+       "headFunc": 62,
+       "headOffset": 86,
+       "headPreds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          22,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 62,
+         "op35Offset": 53,
+         "chunk": 31
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 31,
+       "innerOffset": 9,
+       "preds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          22,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 8,
+         "name": "checkParamValue",
+         "operands": [
+          1,
+          7,
+          1
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 30,
+       "headFunc": 62,
+       "headOffset": 94,
+       "headPreds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          23,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 62,
+         "op35Offset": 53,
+         "chunk": 31
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 31,
+       "innerOffset": 9,
+       "preds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          23,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 8,
+         "name": "checkParamValue",
+         "operands": [
+          1,
+          7,
+          1
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 30,
+       "headFunc": 64,
+       "headOffset": 102,
+       "headPreds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          21,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 64,
+         "op35Offset": 53,
+         "chunk": 31
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 31,
+       "innerOffset": 9,
+       "preds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          21,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 8,
+         "name": "checkParamValue",
+         "operands": [
+          1,
+          7,
+          1
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 30,
+       "headFunc": 64,
+       "headOffset": 110,
+       "headPreds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          24,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 64,
+         "op35Offset": 53,
+         "chunk": 31
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 31,
+       "innerOffset": 9,
+       "preds": [
+        {
+         "code": 3,
+         "name": "defaultSwTriple",
+         "operands": [
+          24,
+          3,
+          255,
+          255,
+          255,
+          255
+         ]
+        },
+        {
+         "code": 8,
+         "name": "checkParamValue",
+         "operands": [
+          1,
+          7,
+          1
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 30,
+       "headFunc": 61,
+       "headOffset": 111,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 61,
+         "op35Offset": 50,
+         "chunk": 31
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 31,
+       "innerOffset": 9,
+       "preds": [
+        {
+         "code": 8,
+         "name": "checkParamValue",
+         "operands": [
+          1,
+          7,
+          1
+         ]
+        }
+       ]
+      }
+     ],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 26
+  },
+  "27": {
+   "ending": 27,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 112,
+     "asset": 284,
+     "funcChunk": 28,
+     "byteOffset": 168,
+     "op": 111,
+     "ending": 27,
+     "rawHex": "6f1b"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 112,
+     "asset": 284,
+     "funcs": [
+      28
+     ],
+     "gates": [
+      {
+       "condChunk": 27,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 9,
+       "headFunc": 10,
+       "headOffset": 16,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 10,
+         "op35Offset": 801,
+         "chunk": 26
+        },
+        {
+         "func": 32,
+         "op35Offset": 57,
+         "chunk": 29
+        },
+        {
+         "func": 34,
+         "op35Offset": 57,
+         "chunk": 30
+        },
+        {
+         "func": 37,
+         "op35Offset": 4,
+         "chunk": 27
+        }
+       ],
+       "depth": 4,
+       "innerCondChunk": 27,
+       "innerOffset": 0,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          28,
+          1
+         ]
+        },
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          29,
+          1
+         ]
+        },
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          30,
+          2
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 9,
+       "headFunc": 10,
+       "headOffset": 16,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 10,
+         "op35Offset": 801,
+         "chunk": 26
+        },
+        {
+         "func": 32,
+         "op35Offset": 57,
+         "chunk": 29
+        },
+        {
+         "func": 34,
+         "op35Offset": 57,
+         "chunk": 30
+        },
+        {
+         "func": 35,
+         "op35Offset": 4,
+         "chunk": 27
+        }
+       ],
+       "depth": 4,
+       "innerCondChunk": 27,
+       "innerOffset": 0,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          28,
+          1
+         ]
+        },
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          29,
+          1
+         ]
+        },
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          30,
+          0
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 9,
+       "headFunc": 10,
+       "headOffset": 16,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 10,
+         "op35Offset": 801,
+         "chunk": 26
+        },
+        {
+         "func": 32,
+         "op35Offset": 57,
+         "chunk": 29
+        },
+        {
+         "func": 33,
+         "op35Offset": 4,
+         "chunk": 27
+        }
+       ],
+       "depth": 3,
+       "innerCondChunk": 27,
+       "innerOffset": 0,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          28,
+          1
+         ]
+        },
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          29,
+          0
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 9,
+       "headFunc": 10,
+       "headOffset": 16,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 10,
+         "op35Offset": 801,
+         "chunk": 26
+        },
+        {
+         "func": 31,
+         "op35Offset": 16,
+         "chunk": 27
+        }
+       ],
+       "depth": 2,
+       "innerCondChunk": 27,
+       "innerOffset": 0,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          28,
+          0
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 26,
+       "headFunc": 32,
+       "headOffset": 7,
+       "headPreds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          28,
+          1
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 32,
+         "op35Offset": 57,
+         "chunk": 29
+        },
+        {
+         "func": 34,
+         "op35Offset": 57,
+         "chunk": 30
+        },
+        {
+         "func": 37,
+         "op35Offset": 4,
+         "chunk": 27
+        }
+       ],
+       "depth": 3,
+       "innerCondChunk": 27,
+       "innerOffset": 0,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          28,
+          1
+         ]
+        },
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          29,
+          1
+         ]
+        },
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          30,
+          2
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 26,
+       "headFunc": 32,
+       "headOffset": 7,
+       "headPreds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          28,
+          1
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 32,
+         "op35Offset": 57,
+         "chunk": 29
+        },
+        {
+         "func": 34,
+         "op35Offset": 57,
+         "chunk": 30
+        },
+        {
+         "func": 35,
+         "op35Offset": 4,
+         "chunk": 27
+        }
+       ],
+       "depth": 3,
+       "innerCondChunk": 27,
+       "innerOffset": 0,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          28,
+          1
+         ]
+        },
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          29,
+          1
+         ]
+        },
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          30,
+          0
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 26,
+       "headFunc": 32,
+       "headOffset": 7,
+       "headPreds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          28,
+          1
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 32,
+         "op35Offset": 57,
+         "chunk": 29
+        },
+        {
+         "func": 33,
+         "op35Offset": 4,
+         "chunk": 27
+        }
+       ],
+       "depth": 2,
+       "innerCondChunk": 27,
+       "innerOffset": 0,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          28,
+          1
+         ]
+        },
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          29,
+          0
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 26,
+       "headFunc": 31,
+       "headOffset": 11,
+       "headPreds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          28,
+          0
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 31,
+         "op35Offset": 16,
+         "chunk": 27
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 27,
+       "innerOffset": 0,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          28,
+          0
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 29,
+       "headFunc": 34,
+       "headOffset": 7,
+       "headPreds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          29,
+          1
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 34,
+         "op35Offset": 57,
+         "chunk": 30
+        },
+        {
+         "func": 37,
+         "op35Offset": 4,
+         "chunk": 27
+        }
+       ],
+       "depth": 2,
+       "innerCondChunk": 27,
+       "innerOffset": 0,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          29,
+          1
+         ]
+        },
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          30,
+          2
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 29,
+       "headFunc": 34,
+       "headOffset": 7,
+       "headPreds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          29,
+          1
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 34,
+         "op35Offset": 57,
+         "chunk": 30
+        },
+        {
+         "func": 35,
+         "op35Offset": 4,
+         "chunk": 27
+        }
+       ],
+       "depth": 2,
+       "innerCondChunk": 27,
+       "innerOffset": 0,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          29,
+          1
+         ]
+        },
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          30,
+          0
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 29,
+       "headFunc": 33,
+       "headOffset": 11,
+       "headPreds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          29,
+          0
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 33,
+         "op35Offset": 4,
+         "chunk": 27
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 27,
+       "innerOffset": 0,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          29,
+          0
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 30,
+       "headFunc": 37,
+       "headOffset": 8,
+       "headPreds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          30,
+          2
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 37,
+         "op35Offset": 4,
+         "chunk": 27
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 27,
+       "innerOffset": 0,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          30,
+          2
+         ]
+        }
+       ]
+      },
+      {
+       "headCondChunk": 30,
+       "headFunc": 35,
+       "headOffset": 16,
+       "headPreds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          30,
+          0
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 35,
+         "op35Offset": 4,
+         "chunk": 27
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 27,
+       "innerOffset": 0,
+       "preds": [
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          30,
+          0
+         ]
+        }
+       ]
+      }
+     ],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 13
+  },
+  "28": {
+   "ending": 28,
+   "siteCount": 8,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 113,
+     "asset": 285,
+     "funcChunk": 5,
+     "byteOffset": 134,
+     "op": 111,
+     "ending": 28,
+     "rawHex": "6f1c"
+    },
+    {
+     "bank": "scene",
+     "scene": 114,
+     "asset": 286,
+     "funcChunk": 6,
+     "byteOffset": 134,
+     "op": 111,
+     "ending": 28,
+     "rawHex": "6f1c"
+    },
+    {
+     "bank": "scene",
+     "scene": 115,
+     "asset": 287,
+     "funcChunk": 6,
+     "byteOffset": 134,
+     "op": 111,
+     "ending": 28,
+     "rawHex": "6f1c"
+    },
+    {
+     "bank": "scene",
+     "scene": 116,
+     "asset": 288,
+     "funcChunk": 6,
+     "byteOffset": 134,
+     "op": 111,
+     "ending": 28,
+     "rawHex": "6f1c"
+    },
+    {
+     "bank": "scene",
+     "scene": 117,
+     "asset": 289,
+     "funcChunk": 6,
+     "byteOffset": 134,
+     "op": 111,
+     "ending": 28,
+     "rawHex": "6f1c"
+    },
+    {
+     "bank": "scene",
+     "scene": 118,
+     "asset": 290,
+     "funcChunk": 6,
+     "byteOffset": 134,
+     "op": 111,
+     "ending": 28,
+     "rawHex": "6f1c"
+    },
+    {
+     "bank": "scene",
+     "scene": 119,
+     "asset": 291,
+     "funcChunk": 6,
+     "byteOffset": 134,
+     "op": 111,
+     "ending": 28,
+     "rawHex": "6f1c"
+    },
+    {
+     "bank": "scene",
+     "scene": 120,
+     "asset": 292,
+     "funcChunk": 6,
+     "byteOffset": 134,
+     "op": 111,
+     "ending": 28,
+     "rawHex": "6f1c"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 113,
+     "asset": 285,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 12,
+         "preds": [
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            123,
+            3,
+            255,
+            255,
+            255,
+            255
+           ]
+          }
+         ]
+        },
+        {
+         "offset": 21,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "scene",
+     "scene": 114,
+     "asset": 286,
+     "funcs": [
+      6
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 12,
+         "preds": [
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            123,
+            3,
+            255,
+            255,
+            255,
+            255
+           ]
+          }
+         ]
+        },
+        {
+         "offset": 21,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "scene",
+     "scene": 115,
+     "asset": 287,
+     "funcs": [
+      6
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 12,
+         "preds": [
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            123,
+            3,
+            255,
+            255,
+            255,
+            255
+           ]
+          }
+         ]
+        },
+        {
+         "offset": 21,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "scene",
+     "scene": 116,
+     "asset": 288,
+     "funcs": [
+      6
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 12,
+         "preds": [
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            123,
+            3,
+            255,
+            255,
+            255,
+            255
+           ]
+          }
+         ]
+        },
+        {
+         "offset": 21,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "scene",
+     "scene": 117,
+     "asset": 289,
+     "funcs": [
+      6
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 12,
+         "preds": [
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            123,
+            3,
+            255,
+            255,
+            255,
+            255
+           ]
+          }
+         ]
+        },
+        {
+         "offset": 21,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "scene",
+     "scene": 118,
+     "asset": 290,
+     "funcs": [
+      6
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 12,
+         "preds": [
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            123,
+            3,
+            255,
+            255,
+            255,
+            255
+           ]
+          }
+         ]
+        },
+        {
+         "offset": 21,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "scene",
+     "scene": 119,
+     "asset": 291,
+     "funcs": [
+      6
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 12,
+         "preds": [
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            123,
+            3,
+            255,
+            255,
+            255,
+            255
+           ]
+          }
+         ]
+        },
+        {
+         "offset": 21,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "scene",
+     "scene": 120,
+     "asset": 292,
+     "funcs": [
+      6
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 12,
+         "preds": [
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            123,
+            3,
+            255,
+            255,
+            255,
+            255
+           ]
+          }
+         ]
+        },
+        {
+         "offset": 21,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "29": {
+   "ending": 29,
+   "siteCount": 3,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 132,
+     "asset": 304,
+     "funcChunk": 22,
+     "byteOffset": 75,
+     "op": 111,
+     "ending": 29,
+     "rawHex": "6f1d"
+    },
+    {
+     "bank": "scene",
+     "scene": 132,
+     "asset": 304,
+     "funcChunk": 29,
+     "byteOffset": 75,
+     "op": 111,
+     "ending": 29,
+     "rawHex": "6f1d"
+    },
+    {
+     "bank": "scene",
+     "scene": 132,
+     "asset": 304,
+     "funcChunk": 36,
+     "byteOffset": 75,
+     "op": 111,
+     "ending": 29,
+     "rawHex": "6f1d"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 132,
+     "asset": 304,
+     "funcs": [
+      22,
+      29,
+      36
+     ],
+     "gates": [
+      {
+       "condChunk": 11,
+       "refs": [
+        {
+         "offset": 22,
+         "preds": [
+          {
+           "code": 14,
+           "name": "useItemEq",
+           "operands": [
+            97
+           ]
+          },
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            219,
+            3,
+            255,
+            255,
+            255,
+            255
+           ]
+          }
+         ]
+        },
+        {
+         "offset": 32,
+         "preds": [
+          {
+           "code": 14,
+           "name": "useItemEq",
+           "operands": [
+            94
+           ]
+          },
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            219,
+            3,
+            255,
+            255,
+            255,
+            255
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "condChunk": 12,
+       "refs": [
+        {
+         "offset": 22,
+         "preds": [
+          {
+           "code": 14,
+           "name": "useItemEq",
+           "operands": [
+            97
+           ]
+          },
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            219,
+            3,
+            255,
+            255,
+            255,
+            255
+           ]
+          }
+         ]
+        },
+        {
+         "offset": 42,
+         "preds": [
+          {
+           "code": 14,
+           "name": "useItemEq",
+           "operands": [
+            95
+           ]
+          },
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            219,
+            3,
+            255,
+            255,
+            255,
+            255
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      {
+       "condChunk": 13,
+       "refs": [
+        {
+         "offset": 32,
+         "preds": [
+          {
+           "code": 14,
+           "name": "useItemEq",
+           "operands": [
+            94
+           ]
+          },
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            219,
+            3,
+            255,
+            255,
+            255,
+            255
+           ]
+          }
+         ]
+        },
+        {
+         "offset": 42,
+         "preds": [
+          {
+           "code": 14,
+           "name": "useItemEq",
+           "operands": [
+            95
+           ]
+          },
+          {
+           "code": 3,
+           "name": "defaultSwTriple",
+           "operands": [
+            219,
+            3,
+            255,
+            255,
+            255,
+            255
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "30": {
+   "ending": 30,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 150,
+     "asset": 322,
+     "funcChunk": 31,
+     "byteOffset": 128,
+     "op": 111,
+     "ending": 30,
+     "rawHex": "6f1e"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 150,
+     "asset": 322,
+     "funcs": [
+      31
+     ],
+     "gates": [
+      {
+       "condChunk": 29,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "31": {
+   "ending": 31,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 154,
+     "asset": 326,
+     "funcChunk": 2,
+     "byteOffset": 107,
+     "op": 111,
+     "ending": 31,
+     "rawHex": "6f1f"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "scene",
+     "scene": 154,
+     "asset": 326,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "32": {
+   "ending": 32,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 350,
+     "funcChunk": 25,
+     "byteOffset": 178,
+     "op": 111,
+     "ending": 32,
+     "rawHex": "6f20"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 350,
+     "funcs": [
+      25
+     ],
+     "gates": [
+      {
+       "condChunk": 24,
+       "refs": [
+        {
+         "offset": 7,
+         "preds": [
+          {
+           "code": 10,
+           "name": "selectSwitchEq",
+           "operands": [
+            31,
+            1
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 0,
+       "headFunc": 0,
+       "headOffset": 15,
+       "headPreds": [
+        {
+         "code": 18,
+         "name": "setEdgeMap",
+         "operands": [
+          1,
+          1
+         ]
+        }
+       ],
+       "hops": [
+        {
+         "func": 0,
+         "op35Offset": 173,
+         "chunk": 24
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 24,
+       "innerOffset": 7,
+       "preds": [
+        {
+         "code": 18,
+         "name": "setEdgeMap",
+         "operands": [
+          1,
+          1
+         ]
+        },
+        {
+         "code": 10,
+         "name": "selectSwitchEq",
+         "operands": [
+          31,
+          1
+         ]
+        }
+       ]
+      }
+     ],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 1
+  },
+  "33": {
+   "ending": 33,
+   "siteCount": 3,
+   "sites": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 372,
+     "funcChunk": 7,
+     "byteOffset": 36,
+     "op": 111,
+     "ending": 33,
+     "rawHex": "6f21"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 373,
+     "funcChunk": 6,
+     "byteOffset": 36,
+     "op": 111,
+     "ending": 33,
+     "rawHex": "6f21"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 379,
+     "funcChunk": 3,
+     "byteOffset": 36,
+     "op": 111,
+     "ending": 33,
+     "rawHex": "6f21"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 372,
+     "funcs": [
+      7
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 373,
+     "funcs": [
+      6
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 379,
+     "funcs": [
+      3
+     ],
+     "gates": [
+      {
+       "condChunk": 3,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "34": {
+   "ending": 34,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 373,
+     "funcChunk": 54,
+     "byteOffset": 89,
+     "op": 111,
+     "ending": 34,
+     "rawHex": "6f22"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 373,
+     "funcs": [
+      54
+     ],
+     "gates": [
+      {
+       "condChunk": 20,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "35": {
+   "ending": 35,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 455,
+     "funcChunk": 0,
+     "byteOffset": 213,
+     "op": 111,
+     "ending": 35,
+     "rawHex": "6f23"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 455,
+     "funcs": [
+      0
+     ],
+     "gates": [
+      {
+       "condChunk": 0,
+       "refs": [
+        {
+         "offset": 0,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": -1,
+   "catalogAgreement": "no-claim",
+   "chainGates": 0
+  },
+  "36": {
+   "ending": 36,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 456,
+     "funcChunk": 1,
+     "byteOffset": 22,
+     "op": 111,
+     "ending": 36,
+     "rawHex": "6f24"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 456,
+     "funcs": [
+      1
+     ],
+     "gates": [
+      {
+       "condChunk": 1,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 0,
+       "headFunc": 0,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 0,
+         "op35Offset": 716,
+         "chunk": 1
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 1,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": 203,
+   "catalogAgreement": "disagree",
+   "chainGates": 1
+  },
+  "37": {
+   "ending": 37,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 459,
+     "funcChunk": 1,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 37,
+     "rawHex": "6f25"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 459,
+     "funcs": [
+      1
+     ],
+     "gates": [
+      {
+       "condChunk": 1,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 0,
+       "headFunc": 0,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 0,
+         "op35Offset": 242,
+         "chunk": 1
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 1,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": 287,
+   "catalogAgreement": "disagree",
+   "chainGates": 1
+  },
+  "38": {
+   "ending": 38,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 461,
+     "funcChunk": 2,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 38,
+     "rawHex": "6f26"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 461,
+     "funcs": [
+      2
+     ],
+     "gates": [
+      {
+       "condChunk": 1,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 0,
+       "headFunc": 0,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 0,
+         "op35Offset": 574,
+         "chunk": 1
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 1,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": 288,
+   "catalogAgreement": "disagree",
+   "chainGates": 1
+  },
+  "39": {
+   "ending": 39,
+   "siteCount": 45,
+   "sites": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 383,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 384,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 385,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 386,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 387,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 388,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 389,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 390,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 391,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 392,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 393,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 394,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 395,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 396,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 397,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 398,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 399,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 400,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 401,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 402,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 403,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 404,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 405,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 406,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 407,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 408,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 409,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 410,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 411,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 412,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 413,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 414,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 415,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 416,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 417,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 418,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 419,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 420,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 421,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 422,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 423,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 424,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 425,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 426,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 427,
+     "funcChunk": 5,
+     "byteOffset": 14,
+     "op": 111,
+     "ending": 39,
+     "rawHex": "6f27"
+    }
+   ],
+   "gates": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 383,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 3,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 3,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 384,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 3,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 3,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 385,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 3,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 3,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 386,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 3,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 3,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 387,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 3,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 3,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 388,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 3,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 3,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 389,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 3,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 3,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 390,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 3,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 3,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 391,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 392,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 393,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 394,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 3,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 3,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 395,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 396,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 397,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 398,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 399,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 400,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 401,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 402,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 403,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 404,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 405,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 406,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 407,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 408,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 409,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 410,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 411,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 412,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 413,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 414,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 415,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 416,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 417,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 418,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 419,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 420,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 421,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 422,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 423,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 424,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 425,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 426,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 3,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 3,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 427,
+     "funcs": [
+      5
+     ],
+     "gates": [
+      {
+       "condChunk": 5,
+       "refs": [
+        {
+         "offset": 6,
+         "preds": []
+        }
+       ]
+      }
+     ],
+     "chains": [
+      {
+       "headCondChunk": 3,
+       "headFunc": 2,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 2,
+         "op35Offset": 14,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      },
+      {
+       "headCondChunk": 4,
+       "headFunc": 4,
+       "headOffset": 0,
+       "headPreds": [],
+       "hops": [
+        {
+         "func": 4,
+         "op35Offset": 42,
+         "chunk": 5
+        }
+       ],
+       "depth": 1,
+       "innerCondChunk": 5,
+       "innerOffset": 6,
+       "preds": []
+      }
+     ],
+     "oorParks": []
+    }
+   ],
+   "catalogScene": 211,
+   "catalogAgreement": "disagree",
+   "chainGates": 46
+  }
+ },
+ "dispatch": {
+  "note": "op35 park-and-dispatch verdict (RoP4 op21-analogue): op35[N] stashes s8(N) and the pump dispatches same-bank cond chunk N. Latch-only dynamic arms (op34/op41/op45) are recorded, never followed.",
+  "op": 35,
+  "latch": 35,
+  "hopCap": 4,
+  "chainEndingIds": [
+   1,
+   2,
+   6,
+   13,
+   17,
+   18,
+   23,
+   24,
+   25,
+   26,
+   27,
+   32,
+   36,
+   37,
+   38,
+   39
+  ],
+  "oorSites": [],
+  "dynamicOps": [
+   34,
+   41,
+   45
+  ]
+ }
+}

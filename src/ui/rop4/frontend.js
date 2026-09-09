@@ -1,0 +1,139 @@
+/**
+ * Pack-4 front-end runtime: the shipped GameImpl frame manager (src/ui/rop4/framehost.js) running the ported title / menu / game-start /
+ * slot / option / help frames (src/ui/rop4/frames/*) as something a page can run: asset preload (UI sprite defs, image containers, UI
+ * data, text bank), one native frame per `tick()` (GameImpl::update + draw, the PreRender / UIRender / PostRender order), pointer / key
+ * input exactly like GameImpl::appPointer* / appKey* (latched, handled at the start of the next update), `paint(rgba)` over a 400x240
+ * RGBA frame, and the platform requests the frames make (`takeRequests`: PlaySound / StopSound / SM_* / Vibrate / Exit / SetMaxFPS /
+ * RotateFramebuffer / FS_SaveOptionData / ChangeFrame ...), which the page maps to audio, storage and the game start.
+ *
+ * Pack-4 server pages are real local frames. The offline service answers their native result paths;
+ * their page bodies are completed separately after these shared lifecycle and return-route shells.
+ *
+ * No DOM; `fetchJson(path)` is the page's loader (path relative to the assets root, e.g. 'ui/uidata.json').
+ */
+import { createFrameHost, BaseFrame } from './framehost.js';
+import { createUiAssets } from './assets.js';
+import { createUiStrings } from './uitext.js';
+import { createOpPainter } from './oppaint.js';
+import { ROP4_FRAME_FACTORIES } from './frames/index.js';
+import { TITLE_CONTAINERS, TITLE_DEFS } from './frames/title.js';
+import { MENU_CONTAINERS, MENU_DEFS } from './frames/menu.js';
+import { GS_CONTAINERS } from './frames/gamestart.js';
+import { HELP_MERGER } from './frames/help.js';
+import { GH_CONTAINERS, GH_DEFS } from './frames/gamehud.js';
+import { inventoryAssets } from './frames/inventory.js';
+import { POPUP_CONTAINERS, POPUP_DEFS } from './bigpopup.js';
+import { COLLECT_FACTORIES, COLLECT_SCENES, collectAssets } from './frames/collect-index.js';
+import { A_FACTORIES, A_SCENES, aAssets } from './frames/collect-a-index.js';
+import { B_FACTORIES, B_SCENES, bAssets } from './frames/collect-b-index.js';
+import { C_FACTORIES, C_SCENES, cAssets } from './frames/collect-c-index.js';
+import { createBuyCollection } from './frames/buycollection.js';
+import { createCommunity } from './frames/community.js';
+import { createContact, CONTACT_CONTAINERS } from './frames/contact.js';
+import { createMiniGamePage } from './frames/minigamepage.js';
+import { createRedeem, REDEEM_CONTAINERS } from './frames/redeem.js';
+import { createRoP4OfflineService } from './offline-service.js';
+import { createPageHooks } from './page-hooks.js';
+import { ROP4_UI_DEF_BASE, ROP4_UI_CONTAINER_BASE } from '../../render/rop4/uisprite.js';
+import { ROP4_FRAME_SCENE, FRAME } from './framehost.js';
+
+/** GameImpl::CreateFrame: 20/21/22 share BuyCollection; every server page remains in the native frame stack. */
+export const ONLINE_FACTORIES = Object.freeze({
+  20: createBuyCollection, 21: createBuyCollection, 22: createBuyCollection, 23: createCommunity,
+  24: createContact, 26: createMiniGamePage, 29: createRedeem,
+});
+
+/** A frame the runtime does not run itself (the game, the collection frames, ...): creating it (GameImpl::CreateFrame) emits an
+ *  `ExternalFrame` request and the page takes over until it hands control back with a ReturnFrame. */
+export class ExternalFrame extends BaseFrame {
+  constructor(host, id) { super(host, id); host.request('ExternalFrame', id); }
+}
+
+/** The UI scenes of the ported frames (framehost ROP4_FRAME_SCENE): title, menu, game start, slot picker, options, help, save slot, then the
+ *  collection / notebook frames (CharMenu 4; ProfileBase / CollectDetail / Keyword 5..7; ColEnd / Mission / Timeline / MiniMap 8..11; the costume pages 17..20). */
+const SCENES = Object.freeze([25, 12, 13, 14, 15, 21, 16, 22, 23, 26, ...COLLECT_SCENES, ...A_SCENES, ...B_SCENES, ...C_SCENES, 0, 3]); // 0: the in-game HUD (GameFrame, frames/gamehud.js), 3: the Inventory (frames/inventory.js)
+
+/** The merged-image containers and extra defs the frames load beyond their scenes' arts (every `LoadGbmMerGer` / `SP_LoadSpriteRes` of the ports). */
+const EXTRA_CONTAINERS = Object.freeze([...TITLE_CONTAINERS, ...MENU_CONTAINERS, ...GS_CONTAINERS, HELP_MERGER, ...POPUP_CONTAINERS, ...GH_CONTAINERS, ...inventoryAssets().containers, ...CONTACT_CONTAINERS, ...REDEEM_CONTAINERS]);
+const EXTRA_DEFS = Object.freeze([...TITLE_DEFS, ...MENU_DEFS, ...POPUP_DEFS, ...GH_DEFS]);
+
+export async function createFrontEnd({ fetchJson, root = 'assets4', font = null, now = null, services = {}, lcd = { w: 400, h: 240 }, factories = {} }) {
+  const assets = createUiAssets({ fetchJson, root });
+  await assets.preloadCore();
+  const strings = createUiStrings(await fetchJson(`${root}/ui/strings.json`));
+  const missing = [];
+  // the served catalog (the keyword / profile pictures the CollectDetail page loads depend on it)
+  const content = services.content ?? await fetchJson(`${root}/content.json`).catch(() => null);
+  const collect = [collectAssets(), aAssets(content), bAssets(), cAssets()];
+  // every art of the scenes (their sprite defs and the image containers the defs name)
+  const arts = new Set();
+  for (const sc of SCENES) for (const c of assets.uiData.pages[sc].comps) if (c.art) arts.add(c.art);
+  const names = new Set([...EXTRA_CONTAINERS, ...collect.flatMap((a) => a.containers)]);
+  for (const a of arts) {
+    try {
+      await assets.preloadDefs([a + ROP4_UI_DEF_BASE]);
+      for (const rel of assets.def(a + ROP4_UI_DEF_BASE).relImages) names.add(`df${ROP4_UI_CONTAINER_BASE + rel}_0`);
+    } catch { missing.push(`art ${a}`); }
+  }
+  for (const id of [...EXTRA_DEFS, ...collect.flatMap((a) => a.defs)]) { try { await assets.preloadDefs([id]); for (const rel of assets.def(id).relImages) names.add(`df${ROP4_UI_CONTAINER_BASE + rel}_0`); } catch { missing.push(`def ${id}`); } }
+  for (const n of names) { try { await assets.preloadContainers([n]); } catch { missing.push(n); } }
+
+  const storage = typeof services.storage === 'function' ? services.storage() : services.storage ?? null;
+  const offlineService = services.offlineService === false ? null : services.offlineService ?? createRoP4OfflineService({ storage });
+  const pages = services.pages ?? createPageHooks({ fetchJson, root, font, now: now ?? (() => performance.now()), storage, content,
+    recordMiniGame: record => offlineService?.records.record('mini', record),
+  });
+  await pages.ready();
+  const localServices = { ...services, offlineService, pages };
+  const painter = createOpPainter({ assets, font, w: lcd.w, h: lcd.h });
+  const table = { ...ROP4_FRAME_FACTORIES, ...COLLECT_FACTORIES, ...A_FACTORIES, ...B_FACTORIES, ...C_FACTORIES, ...ONLINE_FACTORIES, ...factories };
+  for (let id = 0; id <= FRAME.POPUP; id += 1) if (!table[id]) table[id] = (h, i) => new ExternalFrame(h, i);
+  const host = createFrameHost({
+    data: assets.uiData, sprites: assets.sprites, images: assets, strings, services: localServices, now,
+    factories: table, screen: { w: lcd.w, h: lcd.h },
+  });
+  localServices.attach?.(host); // the device seams that need the host (the in-game flag cGVar[0xa])
+  let ops = [];
+  const requests = [];
+
+  const fe = {
+    host,
+    missing,
+    get ops() { return ops; },
+    get frame() { return host.frame; },
+    get frameName() { return host.frame ? host.frame.constructor.name : null; },
+    get fps() { return host.fps; },
+    /** Frame period in ms of SDKMIDlet::run @0x741c0: 1000 / maxFPS, integer division (__divsi3). */
+    get periodMs() { return Math.trunc(1000 / host.fps); },
+
+    /** GameImpl::dynamic_ctor @0x98b50 requests (1, TitleFrame); a returning player starts on another frame (`idx`). */
+    start(idx = FRAME.TITLE) {
+      host.cVar.gfxReady = true;
+      host.cVar.op = 1; host.cVar.idx = idx;
+      host.framemgrProc();
+      ops = [];
+    },
+    /** One native frame; the platform requests of the frame are queued for `takeRequests`. */
+    tick() {
+      host.update();
+      ops = JSON.parse(JSON.stringify(host.draw()));
+      const r = host.takeRequests();
+      if (r.length) requests.push(...r);
+      return ops;
+    },
+    takeRequests() { const r = requests.splice(0, requests.length); return r; },
+    pointer(kind, x, y) { host.pointer(kind, x, y); const r = host.takeRequests(); if (r.length) requests.push(...r); },
+    key(kind, code) { host.key(kind, code); const r = host.takeRequests(); if (r.length) requests.push(...r); },
+    /** Blit the last frame's draw list into `rgba` (Uint8ClampedArray w*h*4). */
+    paint(rgba) { painter.paint(rgba, ops); },
+    /** Composite a draw list over `rgba` that already holds a painted frame (the in-game HUD over the room). */
+    paintOver(rgba, list) { painter.paintOver(rgba, list); },
+    /** Collision rectangle centre of component `comp`, frame `j` of the current frame's scene (automation / accessibility mirror). */
+    rectCenter(comp, j = 0) {
+      const r = host.frame.ui.collisionRect(comp, j);
+      return { x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) };
+    },
+    scenes: ROP4_FRAME_SCENE,
+  };
+  return fe;
+}

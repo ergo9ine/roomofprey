@@ -1,0 +1,235 @@
+{
+ "ending": 28,
+ "status": "VERIFIED-MODEL",
+ "title": "정신붕괴",
+ "section": 3,
+ "site": {
+  "scene": 131,
+  "funcChunk": 20,
+  "byteOffset": 56,
+  "op": 95,
+  "arg": 28
+ },
+ "needs": [
+  {
+   "kind": "event",
+   "id": 687,
+   "depth": 0
+  },
+  {
+   "kind": "charhp",
+   "id": 1,
+   "threshold": 6,
+   "mode": 1,
+   "depth": 0
+  },
+  {
+   "kind": "event",
+   "id": 686,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 684,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 685,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 681,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 683,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 680,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 648,
+   "depth": 2
+  },
+  {
+   "kind": "event",
+   "id": 647,
+   "depth": 2
+  },
+  {
+   "kind": "event",
+   "id": 682,
+   "depth": 2
+  }
+ ],
+ "steps": [
+  {
+   "n": 0,
+   "beforeMap": 1,
+   "action": {
+    "enter": 131
+   },
+   "bank": {
+    "mapId": 131,
+    "wait": null,
+    "events": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     16
+    ],
+    "char": [
+     80
+    ],
+    "keyword": [
+     170,
+     168,
+     0,
+     0,
+     0,
+     32
+    ],
+    "select": [],
+    "situ": [],
+    "mission": [],
+    "profile": [
+     128,
+     0,
+     8
+    ],
+    "passChar": [
+     16
+    ],
+    "inventory": [
+     54,
+     0
+    ],
+    "heroChar": 0,
+    "useDataChar": 0,
+    "useData": [
+     -1,
+     -1
+    ],
+    "cursorType": 0,
+    "charHp": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "rTimerOn": false,
+    "tickTimeS": -1,
+    "tickEvtNum": -1,
+    "timerLimit": 0,
+    "profileEndings": [
+     0,
+     0,
+     0,
+     16
+    ],
+    "clearCount": 0
+   }
+  }
+ ],
+ "picks": [
+  0
+ ],
+ "openingBank": {
+  "mapId": 1,
+  "wait": null,
+  "events": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   16
+  ],
+  "char": [
+   80
+  ],
+  "keyword": [
+   170,
+   168,
+   0,
+   0,
+   0,
+   32
+  ],
+  "select": [],
+  "situ": [],
+  "mission": [],
+  "profile": [
+   128,
+   0,
+   8
+  ],
+  "passChar": [
+   16
+  ],
+  "inventory": [
+   54,
+   0
+  ],
+  "heroChar": 0,
+  "useDataChar": 0,
+  "useData": [
+   -1,
+   -1
+  ],
+  "cursorType": 0,
+  "charHp": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "rTimerOn": false,
+  "tickTimeS": -1,
+  "tickEvtNum": -1,
+  "timerLimit": 0,
+  "profileEndings": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "clearCount": 0
+ },
+ "terminal": {
+  "kind": "unlock",
+  "mapId": 131,
+  "profileEndings": [
+   0,
+   0,
+   0,
+   16
+  ]
+ },
+ "navigation": {
+  "navigated": false,
+  "facadeEnters": 1,
+  "inEngineTransitions": 0
+ }
+}

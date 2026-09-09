@@ -1,0 +1,57 @@
+{
+  "format": "roomofprey3-font-audit-v1",
+  "sourceApkSha256": "600eaef9922f0b99f1b93551926eb08b10df72ac38ea4787b72ca08487bfa02e",
+  "tables": {
+    "t/HFE": {
+      "recordIndex": 1390,
+      "size": 1051,
+      "sha256": "f2966950f79db3efddd7880088ec22d8955d6afac02c66a0c25298a87bde69b3",
+      "header": "48 4e 46 01 08 0b",
+      "payloadLen": 1045,
+      "identicalToRoP2": false
+    },
+    "t/HFK": {
+      "recordIndex": 1391,
+      "size": 12813,
+      "sha256": "8b96b71e7255d56d0955ac16dbeb91ffb8b112dc68c6e8bb45c602806f91d308",
+      "header": "48 4e 46 00 10 0b 0a 0b 05",
+      "payloadLen": 12804,
+      "identicalToRoP2": false
+    },
+    "t/HIT": {
+      "recordIndex": 1392,
+      "size": 4700,
+      "sha256": "a6ec38dffa5a50f5bdb0a58940783194d596f59a4561e7663c1bc5f1d4491246",
+      "identicalToRoP2": true
+    },
+    "t/HCT": {
+      "recordIndex": 1389,
+      "size": 93,
+      "sha256": "b32de095dbae10a2de31939014f2c9b33059b92aa9108db1873f818f3f11e44c",
+      "identicalToRoP2": true
+    },
+    "t/CTT": {
+      "recordIndex": 1388,
+      "size": 25,
+      "sha256": "52bf2d998104c12603096a57f2005b62c24d30e8671a4f0aefe876ac2ccfb652",
+      "identicalToRoP2": false
+    },
+    "t/T10115": {
+      "recordIndex": 1393,
+      "size": 148,
+      "sha256": "43c7085ec36dca3f47bc44ba864061173287e9c584e217d5c9821e73ee4fdf48",
+      "t844Replaces": {
+        "size": 106,
+        "prefixIdentical": false
+      }
+    }
+  },
+  "verdicts": {
+    "composition": "RoP3 keeps the HNF containers; t/HIT and t/HCT are byte-identical to RoP2 (same CP949->Johab index + composition head), but t/HFK grew 7929->12813 (10x20 initial + 11x22 vowel + 5x28 final = 582 component cells) and the composition TAIL moved from t/T844(106) to t/T10115(148) as three tables [initialIdx 44][vowelIdx 60][finalIdx 44] (HF_Initialize @0x63a5c). Native fetch: HF_DrawTextAnchorH2 @0x67d78 (see scripts/extract_rop3_font.mjs).",
+    "glyphContent": "EVERY Korean component cell is redrawn vs RoP2: 0/2350 syllables match the RoP1/RoP2 served bitmaps bit-for-bit (measured); the HIT/HCT identity means the CODE MAPPING is shared, not the pixels.",
+    "rowBytes": "raw t/HFK rows keep RoP2's (right,left) byte order per 16-bit row (HF_DrawTextAnchorH2 @0x68848 byte0->x+8..15, @0x68880 byte1->x+0..7); rop2NormalizeHfkRows swaps them back to the RFTK MSB-first convention."
+  },
+  "renderer": {
+    "note": "RoP3 text subsystem = HF_* (same family, renumbered); the served glyph payload table is font-glyphs.json (public/assets3/), built by scripts/extract_rop3_font.mjs; this JSON stays the audit."
+  }
+}

@@ -1,0 +1,123 @@
+{
+ "f44": {
+  "func": 44,
+  "position": 2341,
+  "length": 7,
+  "hex": "26503001031b1c",
+  "ops": [
+   80,
+   48,
+   1,
+   3,
+   27,
+   28
+  ],
+  "da": 27,
+  "db": 28
+ },
+ "c24": {
+  "hex": "ff020401f70c012c38",
+  "arms": [
+   {
+    "func": 44,
+    "arm": "0",
+    "offset": 7
+   },
+   {
+    "func": 56,
+    "arm": "1",
+    "offset": 8
+   }
+  ],
+  "guard": {
+   "code": 7,
+   "name": "keywordSwitchEq",
+   "operands": [
+    12,
+    1
+   ]
+  }
+ },
+ "c26": {
+  "hex": "2c",
+  "func": 44
+ },
+ "c27": {
+  "hex": "2d",
+  "func": 45
+ },
+ "c28": {
+  "hex": "2e",
+  "func": 46
+ },
+ "op35hosts": [
+  {
+   "func": 1,
+   "target": 18,
+   "offset": 196
+  },
+  {
+   "func": 9,
+   "target": 24,
+   "offset": 46
+  },
+  {
+   "func": 10,
+   "target": 26,
+   "offset": 28
+  },
+  {
+   "func": 12,
+   "target": 19,
+   "offset": 180
+  },
+  {
+   "func": 14,
+   "target": 21,
+   "offset": 64
+  },
+  {
+   "func": 22,
+   "target": 20,
+   "offset": 48
+  },
+  {
+   "func": 26,
+   "target": 31,
+   "offset": 13
+  },
+  {
+   "func": 54,
+   "target": 25,
+   "offset": 17
+  },
+  {
+   "func": 56,
+   "target": 26,
+   "offset": 21
+  }
+ ],
+ "f45op112": {
+  "operands": [
+   39,
+   0,
+   1
+  ],
+  "offset": 66
+ },
+ "f30op80": [
+  {
+   "offset": 162,
+   "target": 22
+  }
+ ],
+ "c11arm1": {
+  "guard": "defaultSwTriple(39,-1,-1)",
+  "func": 30
+ },
+ "nc": 32,
+ "reconF44": {
+  "evtFail": 27,
+  "evtSucc": 28
+ }
+}

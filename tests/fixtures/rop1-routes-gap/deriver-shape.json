@@ -1,0 +1,147 @@
+{
+  "pack": 1,
+  "status": "NO_DERIVER",
+  "routesFrozen": 2,
+  "endingLanes": 18,
+  "certifiableEndings": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17
+  ],
+  "engine": {
+    "vm": "src/game/vm.js GameSession (base engine, not a pack subclass)",
+    "functionOpcodeMax": 59,
+    "conditionCodeMax": 15,
+    "transitionOpcode": 25,
+    "newGameMapId": 105,
+    "triggers": {
+      "inspect": 1,
+      "entry": 255
+    },
+    "timer": {
+      "expiryChunk": 11,
+      "expiryBit": 110
+    }
+  },
+  "verbsAvailable": [
+    "loadMap",
+    "dispatchEvent",
+    "inspect",
+    "moveEdge",
+    "selectUseSlot",
+    "selectUseChar",
+    "fireTimerExpiry",
+    "advanceDialogue",
+    "respondSelect",
+    "dismissPopup",
+    "resolveMinigame",
+    "resolveGameOver",
+    "startNewGame",
+    "tick",
+    "serialize"
+  ],
+  "verbsAbsent": [
+    "combineSlots",
+    "disassembleSlot",
+    "charMenuSelect"
+  ],
+  "minigames": {
+    "maxId": 6,
+    "outcomes": [
+      "success",
+      "failure",
+      "return",
+      "timeout"
+    ],
+    "successFlags": [
+      104,
+      105,
+      106,
+      null,
+      108,
+      109,
+      109
+    ],
+    "neverSucceeds": 3
+  },
+  "condMeanings": {
+    "0": "edgeMap command (slot->event, slots 0..3)",
+    "1": "BGM command",
+    "2": "door setup command",
+    "3": "event-zone command",
+    "4": "map-image command (event-bit gated)",
+    "5": "char row equality",
+    "6": "cursor-type equality",
+    "7": "clearCount >=",
+    "8": "inventory possession",
+    "9": "useData[2] equality",
+    "10": "quest equality",
+    "11": "event-bit predicate",
+    "12": "under-bit predicate",
+    "13": "trigger-type equality (NOT an edge writer)",
+    "14": "item-use (cursorType==1 and useData[0])",
+    "15": "title suppress"
+  },
+  "bankOracle": [
+    "eventBytes",
+    "underBytes",
+    "charBytes",
+    "questBytes",
+    "itemSlots",
+    "useData",
+    "cursorType",
+    "triggerType",
+    "edgeMap",
+    "doors",
+    "zones",
+    "timer",
+    "clearCount",
+    "profile.endings"
+  ],
+  "orderingNotes": "new game is startNewGame({route}) -> map 105, opening drains 105->106->0; in-engine locomotion is op25 deferred transitions; loader hops are loadMap",
+  "vetoShapesToPort": [
+    "terminal-gate: static cond-chunk refs into the terminal func satisfied by the final banks (pack-1 terminals are gameover kinds / ending-bit unlocks, not op18 sites)",
+    "R1 walk-first, re-baselined to the 105 opening (credit the 105->106->0 opening transit)",
+    "R2 no-chain between loadMap hops (op25 transitions only)",
+    "R3 no-satisfied-door/sprite/edge: pack-1 walkable vias are trigger-1 hotspot dispatches + cond-0 edge table (cond 13 is trigger equality, never an edge writer)",
+    "timer veto: chunk 11 reachable only via fireTimerExpiry (bit 110 + TimerOff + trigger 255)"
+  ],
+  "siblingContrast": {
+    "rop2": {
+      "transitionOpcode": 46,
+      "okTrigger": 2,
+      "timerChunk": 13,
+      "timerBit": 44
+    },
+    "rop3": {
+      "transitionOpcode": 61,
+      "okTrigger": 2,
+      "timerChunk": 3,
+      "timerBit": 44
+    },
+    "rop1": {
+      "transitionOpcode": 25,
+      "okTrigger": 1,
+      "timerChunk": 11,
+      "timerBit": 110
+    }
+  },
+  "whyNone": "never-attempted because browser-live chains made it unnecessary (candidate 3, with candidate 1 as the resulting state; candidate 4 refuted by tree read; candidate 2 is transfer cost, not cause)",
+  "corpusValue": "mostly a denominator for the content audit plus static regression pins; no new ending proof (18 lanes exist, 18 certifiable as of round 11 (2026-09-19))",
+  "probeAttempted": true
+}

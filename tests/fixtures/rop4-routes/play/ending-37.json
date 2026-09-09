@@ -1,0 +1,59 @@
+{
+  "ending": 37,
+  "source": "ending-37.json",
+  "status": "GUARD-HELD",
+  "corpusStatus": "VERIFIED-STATIC",
+  "steps": [
+    {
+      "at": "title",
+      "act": "newgame",
+      "target": { "control": "newgame", "condition": "PRIOR RUN: ending 36 already unlocked (profile endBit 36 persisted — profile survives startNewGame, the ending bank at gd+0x100 is 2-bit MSB GetSwitchEnd @0x90458)" },
+      "expect": { "scene": 0 },
+      "evidence": "boot funnel as ending 30; the 0 -> 48 arm needs buyItems[1] (native slot 2, gd+0x1847)"
+    },
+    {
+      "at": "scene:48",
+      "act": "walk",
+      "target": { "site": "scene:48", "arm": "C0 arm2 [cond5(36) && cond0(2)] -> F1 -> op80 s16le(31,1)=v287 @0 -> bank 459" },
+      "expect": { "scene": 459 },
+      "evidence": "buygate.md §6 arm decode ('arm 2: cond5(36)+cond0(2) -> F1 = op80 287 = system asset 459'); cond-5 endBit case @0x8bc88 reads the PERSISTED profile bit (this is the one ending-37 arrival with a real dispatcher — the returning player's own save-state, not a bank writer)"
+    },
+    {
+      "at": "bank:459",
+      "act": "advance",
+      "target": { "site": "bank:459 F0", "run": "dialogue run + op114[1,199,1]@128 (keyword 199) + op35[1]@242", "chain": "C1 [BARE] -> F1 -> op115[18] + op111[37]@10" },
+      "expect": { "ending": 37, "endBit": 1, "scene": 459 },
+      "evidence": "VM proof: tests/rop4-play-routes-E4.test.js case 'E37' (loadMap(459) boundary -> entry C0 -> F0 auto, dialogues advanced, keyword 199, op35[1] handoff -> C1 -> F1 -> ending effect id 37 + profile bit 1; no gameover/credits hold on this site run)"
+    }
+  ],
+  "guards": [
+    {
+      "kind": "switch",
+      "id": "buyItems[1] slot 2 + G-HUB for the FIRST ending (ending 36 requires the hub walk; 37 requires 36)",
+      "satisfiedBy": "external purchase + the ending-36 drive script; ordering is native (cond5(36) gate), NOT-DERIVED alternative absent",
+      "evidence": "buygate.md §3b/§6; the frozen route's 'system-chain' name is by family (routes.md gap #3) — the only corpus op80 source into v287 is this arm"
+    },
+    {
+      "kind": "item",
+      "id": "G-HUB (48 C5 dispatcher)",
+      "satisfiedBy": "NOT-SATISFIABLE in-port (see ending-30 guards)",
+      "evidence": "map-26 census + 48 op-scan"
+    }
+  ],
+  "terminal": {
+    "site": {
+      "bank": "system",
+      "scene": null,
+      "asset": 459,
+      "funcChunk": 1,
+      "byteOffset": 10,
+      "rawHex": "6f25"
+    },
+    "presentation": "quicksave",
+    "returnBy": "state"
+  },
+  "alternatives": [],
+  "unresolved": [
+    "ending 37 is strictly after ending 36 as a first-unlock (the 48 arm gates on endBit 36; buygate.md 'circular as a first-ending path' re-confirmed: corpus-wide v287 sources = {S48:F1@0} only)"
+  ]
+}

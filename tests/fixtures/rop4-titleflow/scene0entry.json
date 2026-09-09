@@ -1,0 +1,112 @@
+{
+  "format": "roomofprey4-titleflow-scene0-v1",
+  "scene": 0,
+  "header": {
+    "widths": [
+      1,
+      1,
+      1
+    ],
+    "mapFile": 26,
+    "bgm": 255,
+    "entry": 0,
+    "bg": 40
+  },
+  "entry": {
+    "chunk": "C0",
+    "hex": "ff03030301fe0201fe010100",
+    "arms": [
+      {
+        "cond": {
+          "code": 0,
+          "name": "getBuyItem",
+          "operands": [
+            2
+          ],
+          "addr": "0x8bbc4"
+        },
+        "func": "F1"
+      },
+      {
+        "cond": {
+          "code": 0,
+          "name": "getBuyItem",
+          "operands": [
+            1
+          ],
+          "addr": "0x8bbc4"
+        },
+        "func": "F1"
+      },
+      {
+        "cond": null,
+        "func": "F0",
+        "note": "default"
+      }
+    ],
+    "neverIdles": true
+  },
+  "funcs": {
+    "F0": {
+      "hex": "5a010000000050a300",
+      "ops": [
+        {
+          "op": 90,
+          "operands": [
+            1,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "op": 80,
+          "operands": [
+            163,
+            0
+          ],
+          "targetScene": 163
+        }
+      ],
+      "note": "op90 screen effect + op80 scene transition"
+    },
+    "F1": {
+      "hex": "5a0100000000503000",
+      "ops": [
+        {
+          "op": 90,
+          "operands": [
+            1,
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "op": 80,
+          "operands": [
+            48,
+            0
+          ],
+          "targetScene": 48
+        }
+      ],
+      "note": "op90 screen effect + op80 scene transition"
+    }
+  },
+  "buyGate": {
+    "cond": "cond 0 getBuyItem @0x8bbc4 (GetCondByteToken(1); FS+0xcc==0 -> false; else GetBuyItem(slot-1) @0x91404)",
+    "armsGate": "episode purchase slots 1..2 (NOT chapter unlock: no ending/keyword/param bank read)",
+    "buy1or2": {
+      "scene": 48,
+      "chunk": "F1"
+    },
+    "neither": {
+      "scene": 163,
+      "chunk": "F0"
+    }
+  },
+  "op80": "scene transition: strh [r3+#2] @0x8b354 (case @0x8b32c); reader ChangeLoadRes @0x96944 (ldrsh [+2] @0x9695c); operand v -> asset 172+v (v<=171 scene, else C-bank)"
+}

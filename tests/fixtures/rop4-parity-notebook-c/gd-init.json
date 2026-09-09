@@ -1,0 +1,1 @@
+{"kind":"Init","runs":{"FS_InitDGameData":[[0,1],[2,42],[88,168],[762,15],[878,4876],[5816,330],[6181,32],[6264,7],[6298,3],[6329,1]],"FS_InitCostumeData":[[44,36]],"FS_InitCashData":[[6146,35],[6213,3]],"InitializeUseGD":[[6298,3],[6304,26],[6412,1],[6416,26]]},"generator":"tools/rop-audit/rop4-notebook-c-cpu.py"}

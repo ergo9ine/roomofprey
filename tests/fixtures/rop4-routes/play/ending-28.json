@@ -1,0 +1,74 @@
+{
+  "ending": 28,
+  "source": "ending-28.json",
+  "status": "GUARD-HELD",
+  "corpusStatus": "VERIFIED-STATIC",
+  "steps": [
+    {
+      "at": "title",
+      "act": "newgame",
+      "target": {
+        "control": "newgame"
+      },
+      "expect": {
+        "scene": "boot scene (163)"
+      },
+      "evidence": "title shell NEW GAME button; from-title walk not derived (see unresolved)"
+    },
+    {
+      "at": "scene:112",
+      "act": "tap",
+      "target": {
+        "site": "scene:112",
+        "kind": "door",
+        "index": 2,
+        "evtIdx": 12,
+        "cursorType": 1,
+        "guard": "defaultSwTriple(108:3=876)"
+      },
+      "expect": {
+        "scene": 113
+      },
+      "evidence": "door2/door3/colAni5 evt 12 -> cond12 -> op80 113; guard cursorTypeEq(1) + defaultSwTriple(108,3) = event switch 876. No op112 writes 876 anywhere (measured) -> the door into 113 is not player-openable."
+    },
+    {
+      "at": "scene:113",
+      "act": "tap",
+      "target": {
+        "site": "scene:113",
+        "wantCond": 3,
+        "producingCell": "NONE"
+      },
+      "expect": {
+        "blocked": "NO-PRODUCER"
+      },
+      "evidence": "cond 3 references F5 (site op111[28]@F5@134 raw 6f1c, vacuous gate) but has NO tap cell and no op35[3]/op34/op38/op41 producer (measured) -> cond 3 never dispatched by real input. tap trigger 2: DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010 -> getToken(cond bank +0x18) @0x9fa74 -> doEvent @0x9fc94"
+    }
+  ],
+  "guards": [
+    {
+      "kind": "switch",
+      "id": "876 (s16le 108:3)",
+      "satisfiedBy": "door 112->113 guard defaultSwTriple(108:3); no op112 producer found corpus-wide",
+      "evidence": "cond 3 @0x88d4c reads event switch; op112 @0x8b4c8 scan found no writer of 876"
+    }
+  ],
+  "terminal": {
+    "site": {
+      "bank": "scene",
+      "scene": 113,
+      "asset": 285,
+      "funcChunk": 5,
+      "byteOffset": 134,
+      "rawHex": "6f1c"
+    },
+    "presentation": "quicksave",
+    "returnBy": "state"
+  },
+  "alternatives": [],
+  "unresolved": [
+    "arrival cond 3 has NO producing dispatch (no tap cell, no op35/op34/op38/op41) -> missing-dispatch class.",
+    "the door INTO scene 113 is guarded by event switch 876 (s16le 108:3) with no op112 producer corpus-wide -> scene 113 is not player-enterable via that door.",
+    "title -> 112 -> 113 on-foot chain not derived (boot 163 has no placement edges)."
+  ]
+}

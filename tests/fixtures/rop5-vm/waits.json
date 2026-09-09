@@ -1,0 +1,1697 @@
+{
+ "meta": {
+  "tbhBase": "0x11013e",
+  "tbhDefault": "0x01f2"
+ },
+ "ops": {
+  "0": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "1": {
+   "thread": 0,
+   "expect": "structural"
+  },
+  "2": {
+   "thread": 0,
+   "expect": "structural"
+  },
+  "3": {
+   "thread": 0,
+   "expect": "skip-stale"
+  },
+  "4": {
+   "thread": 0,
+   "expect": "finish-miss"
+  },
+  "5": {
+   "thread": 0,
+   "expect": "finish-miss"
+  },
+  "6": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "7": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "8": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "9": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "10": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "11": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "12": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "13": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "14": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "15": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "16": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "17": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "18": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "19": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "20": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "21": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "22": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "23": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "24": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "25": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "26": {
+   "thread": 0,
+   "expect": "structural"
+  },
+  "27": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "28": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "29": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "30": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "31": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "32": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "33": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "34": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "35": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "36": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "37": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "38": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "39": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "40": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "41": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "42": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "43": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "44": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "45": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "46": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "47": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "48": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "49": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "50": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "51": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "52": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "53": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "54": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "55": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "56": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "57": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "58": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "59": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "60": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "61": {
+   "thread": 0,
+   "expect": "refuse"
+  },
+  "62": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "63": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "64": {
+   "thread": 0,
+   "expect": "sync"
+  },
+  "65": {
+   "thread": 1,
+   "tbh": "0x00c3",
+   "target": "0x001102c4",
+   "kind": "text",
+   "verb": "advanceText",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "66": {
+   "thread": 1,
+   "tbh": "0x00c3",
+   "target": "0x001102c4",
+   "kind": "text",
+   "verb": "advanceText",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "67": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "68": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "69": {
+   "thread": 1,
+   "tbh": "0x00cb",
+   "target": "0x001102d4",
+   "kind": "printbox",
+   "verb": "resolvePrintBox",
+   "expect": "wait",
+   "resolve": "tick"
+  },
+  "70": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "71": {
+   "thread": 1,
+   "tbh": "0x00c7",
+   "target": "0x001102cc",
+   "kind": "printpopup",
+   "verb": "resolvePrintPopup",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "72": {
+   "thread": 1,
+   "tbh": "0x00cf",
+   "target": "0x001102dc",
+   "kind": "mono",
+   "verb": "resolveMonoFade",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "73": {
+   "thread": 1,
+   "tbh": "0x00cf",
+   "target": "0x001102dc",
+   "kind": "mono",
+   "verb": "resolveMonoFade",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "74": {
+   "thread": 1,
+   "tbh": "0x00cf",
+   "target": "0x001102dc",
+   "kind": "mono",
+   "verb": "resolveMonoFade",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "75": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "76": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "77": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "78": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "79": {
+   "thread": 1,
+   "tbh": "0x00d3",
+   "target": "0x001102e4",
+   "kind": "mapname",
+   "verb": "resolveMapName",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "80": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "81": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "82": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "83": {
+   "thread": 1,
+   "tbh": "0x01c6",
+   "target": "0x001104ca",
+   "kind": "network",
+   "verb": "resolveNet",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "84": {
+   "thread": 1,
+   "tbh": "0x00d7",
+   "target": "0x001102ec",
+   "kind": "field",
+   "verb": "resolveField",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "85": {
+   "thread": 1,
+   "tbh": "0x00d7",
+   "target": "0x001102ec",
+   "kind": "field",
+   "verb": "resolveField",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "86": {
+   "thread": 1,
+   "tbh": "0x00d7",
+   "target": "0x001102ec",
+   "kind": "field",
+   "verb": "resolveField",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "87": {
+   "thread": 1,
+   "tbh": "0x00d7",
+   "target": "0x001102ec",
+   "kind": "field",
+   "verb": "resolveField",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "88": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "89": {
+   "thread": 1,
+   "tbh": "0x00d7",
+   "target": "0x001102ec",
+   "kind": "field",
+   "verb": "resolveField",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "90": {
+   "thread": 1,
+   "tbh": "0x00de",
+   "target": "0x001102fa",
+   "kind": "camera",
+   "verb": "resolveCamera",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "91": {
+   "thread": 1,
+   "tbh": "0x00de",
+   "target": "0x001102fa",
+   "kind": "camera",
+   "verb": "resolveCamera",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "92": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "93": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync",
+   "note": "zero args -> u16@8=0 != 1: shake off, no PlayVib leg (audio null)"
+  },
+  "94": {
+   "thread": 1,
+   "tbh": "0x00d7",
+   "target": "0x001102ec",
+   "kind": "field",
+   "verb": "resolveField",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "95": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "96": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "97": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "98": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "99": {
+   "thread": 1,
+   "tbh": "0x00e5",
+   "target": "0x00110308",
+   "kind": "voice",
+   "verb": "resolveVoice",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "100": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "101": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "102": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "103": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "104": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "105": {
+   "thread": 1,
+   "tbh": "0x00f7",
+   "target": "0x0011032c",
+   "expect": "choice"
+  },
+  "106": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "group-open"
+  },
+  "107": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "group-empty"
+  },
+  "108": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "109": {
+   "thread": "flag",
+   "tbh": "0x00eb",
+   "target": "0x00110314",
+   "expect": "sync",
+   "note": "sweep uses all-zero args (flag 0 / guard 1); 1-branch targeted"
+  },
+  "110": {
+   "thread": "flag",
+   "tbh": "0x00eb",
+   "target": "0x00110314",
+   "expect": "sync",
+   "note": "sweep uses all-zero args (flag 0 / guard 1); 1-branch targeted"
+  },
+  "111": {
+   "thread": "flag",
+   "tbh": "0x00eb",
+   "target": "0x00110314",
+   "expect": "sync",
+   "note": "sweep uses all-zero args (flag 0 / guard 1); 1-branch targeted"
+  },
+  "112": {
+   "thread": "flag",
+   "tbh": "0x00eb",
+   "target": "0x00110314",
+   "expect": "sync",
+   "note": "sweep uses all-zero args (flag 0 / guard 1); 1-branch targeted"
+  },
+  "113": {
+   "thread": 1,
+   "tbh": "0x00f3",
+   "target": "0x00110324",
+   "kind": "popup",
+   "verb": "closePopup",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "114": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "115": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "116": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "117": {
+   "thread": "flag",
+   "tbh": "0x01c6",
+   "target": "0x001104ca",
+   "expect": "sync",
+   "note": "sweep uses all-zero args (flag 0 / guard 1); 1-branch targeted"
+  },
+  "118": {
+   "thread": "flag",
+   "tbh": "0x01c6",
+   "target": "0x001104ca",
+   "expect": "sync",
+   "note": "sweep uses all-zero args (flag 0 / guard 1); 1-branch targeted"
+  },
+  "119": {
+   "thread": "guard",
+   "tbh": "0x01c9",
+   "target": "0x001104d0",
+   "expect": "sync",
+   "note": "sweep uses all-zero args (flag 0 / guard 1); 1-branch targeted"
+  },
+  "120": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "121": {
+   "thread": "guard",
+   "tbh": "0x01c9",
+   "target": "0x001104d0",
+   "expect": "sync",
+   "note": "sweep uses all-zero args (flag 0 / guard 1); 1-branch targeted"
+  },
+  "122": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "123": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "124": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "125": {
+   "thread": 1,
+   "tbh": "0x00fb",
+   "target": "0x00110334",
+   "kind": "delay-frames",
+   "verb": null,
+   "expect": "wait",
+   "resolve": "tick"
+  },
+  "126": {
+   "thread": 1,
+   "tbh": "0x00ff",
+   "target": "0x0011033c",
+   "kind": "delay-ms",
+   "verb": null,
+   "expect": "wait",
+   "resolve": "tick"
+  },
+  "127": {
+   "thread": 1,
+   "tbh": "0x0103",
+   "target": "0x00110344",
+   "kind": "obj",
+   "verb": "resolveObj",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "128": {
+   "thread": 1,
+   "tbh": "0x0103",
+   "target": "0x00110344",
+   "kind": "obj",
+   "verb": "resolveObj",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "129": {
+   "thread": 1,
+   "tbh": "0x0103",
+   "target": "0x00110344",
+   "kind": "obj",
+   "verb": "resolveObj",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "130": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "131": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "132": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "133": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "134": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "135": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "136": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "137": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "138": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "139": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "140": {
+   "thread": 1,
+   "tbh": "0x0110",
+   "target": "0x0011035e",
+   "kind": "qte",
+   "verb": "resolveQTE",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "141": {
+   "thread": 1,
+   "tbh": "0x0110",
+   "target": "0x0011035e",
+   "kind": "qte",
+   "verb": "resolveQTE",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "142": {
+   "thread": 1,
+   "tbh": "0x0110",
+   "target": "0x0011035e",
+   "kind": "qte",
+   "verb": "resolveQTE",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "143": {
+   "thread": 1,
+   "tbh": "0x0110",
+   "target": "0x0011035e",
+   "kind": "qte",
+   "verb": "resolveQTE",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "144": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "145": {
+   "thread": 1,
+   "tbh": "0x0110",
+   "target": "0x0011035e",
+   "kind": "qte",
+   "verb": "resolveQTE",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "146": {
+   "thread": 1,
+   "tbh": "0x0110",
+   "target": "0x0011035e",
+   "kind": "qte",
+   "verb": "resolveQTE",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "147": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "148": {
+   "thread": 1,
+   "tbh": "0x0114",
+   "target": "0x00110366",
+   "kind": "fight",
+   "verb": "resolveFight",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "149": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "150": {
+   "thread": 1,
+   "tbh": "0x0118",
+   "target": "0x0011036e",
+   "kind": "inq-open",
+   "verb": "resolveInquiryOpen",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "151": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "152": {
+   "thread": 1,
+   "tbh": "0x011c",
+   "target": "0x00110376",
+   "kind": "inq-ans",
+   "verb": "resolveInquiryAns",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "153": {
+   "thread": 1,
+   "tbh": "0x0120",
+   "target": "0x0011037e",
+   "kind": "inq-damage",
+   "verb": "resolveInquiryDamage",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "154": {
+   "thread": 1,
+   "tbh": "0x0124",
+   "target": "0x00110386",
+   "kind": "inquiry",
+   "verb": "resolveInquiry",
+   "expect": "wait",
+   "resolve": "tick"
+  },
+  "155": {
+   "thread": 1,
+   "tbh": "0x012a",
+   "target": "0x00110392",
+   "kind": "clue",
+   "verb": "resolveClue",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "156": {
+   "thread": 1,
+   "tbh": "0x012a",
+   "target": "0x00110392",
+   "kind": "clue",
+   "verb": "resolveClue",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "157": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "158": {
+   "thread": 1,
+   "tbh": "0x012e",
+   "target": "0x0011039a",
+   "kind": "subs",
+   "verb": "resolveSubs",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "159": {
+   "thread": 1,
+   "tbh": "0x012e",
+   "target": "0x0011039a",
+   "kind": "subs",
+   "verb": "resolveSubs",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "160": {
+   "thread": 1,
+   "tbh": "0x012e",
+   "target": "0x0011039a",
+   "kind": "subs",
+   "verb": "resolveSubs",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "161": {
+   "thread": 1,
+   "tbh": "0x0132",
+   "target": "0x001103a2",
+   "kind": "subs-damage",
+   "verb": "resolveSubsDamage",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "162": {
+   "thread": "flag",
+   "tbh": "0x012e",
+   "target": "0x0011039a",
+   "expect": "sync",
+   "note": "sweep uses all-zero args (flag 0 / guard 1); 1-branch targeted"
+  },
+  "163": {
+   "thread": 1,
+   "tbh": "0x0136",
+   "target": "0x001103aa",
+   "kind": "insight",
+   "verb": "resolveInsight",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "164": {
+   "thread": 1,
+   "tbh": "0x0136",
+   "target": "0x001103aa",
+   "kind": "insight",
+   "verb": "resolveInsight",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "165": {
+   "thread": 1,
+   "tbh": "0x013a",
+   "target": "0x001103b2",
+   "kind": "fadestate",
+   "verb": "resolveFadeState",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "166": {
+   "thread": 1,
+   "tbh": "0x013a",
+   "target": "0x001103b2",
+   "kind": "fadestate",
+   "verb": "resolveFadeState",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "167": {
+   "thread": 1,
+   "tbh": "0x013a",
+   "target": "0x001103b2",
+   "kind": "fadestate",
+   "verb": "resolveFadeState",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "168": {
+   "thread": 1,
+   "tbh": "0x013a",
+   "target": "0x001103b2",
+   "kind": "fadestate",
+   "verb": "resolveFadeState",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "169": {
+   "thread": 1,
+   "tbh": "0x013a",
+   "target": "0x001103b2",
+   "kind": "fadestate",
+   "verb": "resolveFadeState",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "170": {
+   "thread": 1,
+   "tbh": "0x0142",
+   "target": "0x001103c2",
+   "kind": "bgeffect",
+   "verb": "resolveBGEffect",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "171": {
+   "thread": 1,
+   "tbh": "0x014d",
+   "target": "0x001103d8",
+   "kind": "focusline",
+   "verb": "resolveFocusLine",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "172": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "173": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "174": {
+   "thread": 1,
+   "tbh": "0x0142",
+   "target": "0x001103c2",
+   "kind": "bgeffect",
+   "verb": "resolveBGEffect",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "175": {
+   "thread": 1,
+   "tbh": "0x0142",
+   "target": "0x001103c2",
+   "kind": "bgeffect",
+   "verb": "resolveBGEffect",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "176": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "177": {
+   "thread": 1,
+   "tbh": "0x0153",
+   "target": "0x001103e4",
+   "kind": "effect",
+   "verb": "resolveEffect",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "178": {
+   "thread": 1,
+   "tbh": "0x0159",
+   "target": "0x001103f0",
+   "kind": "effect",
+   "verb": "resolveEffect",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "179": {
+   "thread": 1,
+   "tbh": "0x015f",
+   "target": "0x001103fc",
+   "kind": "effect",
+   "verb": "resolveEffect",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "180": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "181": {
+   "thread": 1,
+   "tbh": "0x0165",
+   "target": "0x00110408",
+   "kind": "effect",
+   "verb": "resolveEffect",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "182": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "183": {
+   "thread": 0,
+   "tbh": "0x0142",
+   "target": "0x001103c2",
+   "expect": "sync"
+  },
+  "184": {
+   "thread": 1,
+   "tbh": "0x0142",
+   "target": "0x001103c2",
+   "kind": "bgeffect",
+   "verb": "resolveBGEffect",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "185": {
+   "thread": 1,
+   "tbh": "0x0142",
+   "target": "0x001103c2",
+   "kind": "bgeffect",
+   "verb": "resolveBGEffect",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "186": {
+   "thread": 1,
+   "tbh": "0x0149",
+   "target": "0x001103d0",
+   "kind": "deadscreen",
+   "verb": "resolveDeadScreen",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "187": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "188": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "189": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "190": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "191": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "192": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "193": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "194": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "195": {
+   "thread": 1,
+   "tbh": "0x016b",
+   "target": "0x00110414",
+   "kind": "effdelay",
+   "verb": "notifyEffCutEnd",
+   "expect": "wait",
+   "resolve": "tick"
+  },
+  "196": {
+   "thread": 1,
+   "tbh": "0x016f",
+   "target": "0x0011041c",
+   "kind": "staff",
+   "verb": "resolveStaff",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "197": {
+   "thread": 1,
+   "tbh": "0x0173",
+   "target": "0x00110424",
+   "kind": "cutin",
+   "verb": "resolveCutIn",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "198": {
+   "thread": 1,
+   "tbh": "0x0173",
+   "target": "0x00110424",
+   "kind": "cutin",
+   "verb": "resolveCutIn",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "199": {
+   "thread": 1,
+   "tbh": "0x0173",
+   "target": "0x00110424",
+   "kind": "cutin",
+   "verb": "resolveCutIn",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "200": {
+   "thread": 1,
+   "tbh": "0x0173",
+   "target": "0x00110424",
+   "kind": "cutin",
+   "verb": "resolveCutIn",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "201": {
+   "thread": 1,
+   "tbh": "0x0177",
+   "target": "0x0011042c",
+   "kind": "closeup",
+   "verb": "resolveCloseup",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "202": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "203": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "204": {
+   "thread": "flag2",
+   "tbh": "0x00f3",
+   "target": "0x00110324",
+   "expect": "sync",
+   "note": "sweep uses all-zero args (flag 0 / guard 1); 1-branch targeted"
+  },
+  "205": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "206": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "207": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "208": {
+   "thread": 1,
+   "tbh": "0x01c6",
+   "target": "0x001104ca",
+   "kind": "network",
+   "verb": "resolveNet",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "209": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "210": {
+   "thread": 1,
+   "tbh": "0x01c6",
+   "target": "0x001104ca",
+   "kind": "switch",
+   "verb": "resolveSwitch",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "211": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "212": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "213": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "214": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "215": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "216": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "217": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "218": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "219": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "220": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "221": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "222": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "223": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "224": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "225": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "226": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "227": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "228": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "229": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "230": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "231": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "232": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "233": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "234": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "235": {
+   "thread": "list",
+   "tbh": "0x017b",
+   "target": "0x00110434",
+   "expect": "sync",
+   "note": "sweep uses all-zero args (flag 0 / guard 1); 1-branch targeted"
+  },
+  "236": {
+   "thread": 1,
+   "tbh": "0x017b",
+   "target": "0x00110434",
+   "kind": "bigoal",
+   "verb": "resolveBigGoal",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "237": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "238": {
+   "thread": "list",
+   "tbh": "0x017f",
+   "target": "0x0011043c",
+   "expect": "sync",
+   "note": "sweep uses all-zero args (flag 0 / guard 1); 1-branch targeted"
+  },
+  "239": {
+   "thread": 1,
+   "tbh": "0x0188",
+   "target": "0x0011044e",
+   "kind": "minigame-lockpick",
+   "verb": "resolveMinigameLockpick",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "240": {
+   "thread": 1,
+   "tbh": "0x018b",
+   "target": "0x00110454",
+   "kind": "minigame-jigsow",
+   "verb": "resolveMinigameJigsow",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "241": {
+   "thread": 1,
+   "tbh": "0x018e",
+   "target": "0x0011045a",
+   "kind": "minigame-montage",
+   "verb": "resolveMinigameMontage",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "242": {
+   "thread": 1,
+   "tbh": "0x0191",
+   "target": "0x00110460",
+   "kind": "minigame-scratch",
+   "verb": "resolveMinigameScratch",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "243": {
+   "thread": 1,
+   "tbh": "0x0194",
+   "target": "0x00110466",
+   "kind": "minigame-keypad",
+   "verb": "resolveMinigameKeypad",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "244": {
+   "thread": 1,
+   "tbh": "0x0197",
+   "target": "0x0011046c",
+   "kind": "minigame-roll-number-lock",
+   "verb": "resolveMinigameRollNumberLock",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "245": {
+   "thread": 1,
+   "tbh": "0x019a",
+   "target": "0x00110472",
+   "kind": "minigame-dial-lock",
+   "verb": "resolveMinigameDialLock",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "246": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "247": {
+   "thread": 1,
+   "tbh": "0x019d",
+   "target": "0x00110478",
+   "kind": "flashlight",
+   "verb": "resolveFlashLight",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "248": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "249": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "250": {
+   "thread": 1,
+   "tbh": "0x01a1",
+   "target": "0x00110480",
+   "kind": "subfield",
+   "verb": "resolveSubField",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "251": {
+   "thread": 1,
+   "tbh": "0x01b8",
+   "target": "0x001104ae",
+   "kind": "subfield",
+   "verb": "resolveSubField",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "252": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "253": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "254": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "255": {
+   "thread": 1,
+   "tbh": "0x01be",
+   "target": "0x001104ba",
+   "kind": "retry",
+   "verb": "resolveGameOverRetry",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "256": {
+   "thread": 1,
+   "tbh": "0x01c2",
+   "target": "0x001104c2",
+   "kind": "timeup",
+   "verb": "resolvePopupTimeUp",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "257": {
+   "thread": 0,
+   "tbh": "0x01f2",
+   "target": "0x00110522",
+   "expect": "sync"
+  },
+  "258": {
+   "thread": 1,
+   "tbh": "0x01c6",
+   "target": "0x001104ca",
+   "kind": "network",
+   "verb": "resolveNet",
+   "expect": "wait",
+   "resolve": "verb"
+  },
+  "259": {
+   "thread": "extra",
+   "tbh": "0x01c6",
+   "target": "0x001104ca",
+   "expect": "refuse"
+  }
+ }
+}

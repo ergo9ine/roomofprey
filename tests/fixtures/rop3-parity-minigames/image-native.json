@@ -1,0 +1,11 @@
+{
+"binary_sha256": "292825e159251b23598ae2b76326b798a9760453956a7f69600c3e6eb8323eb3",
+"checked": 1645,
+"pixels": 8465076,
+"imagesSha256": "11d7d380fe4dfad0ba9c73d76100f5e05b8cb74a1fc9c1c43f823e50463d2600",
+"drawn": 6680758,
+"none_drawn": [
+"3c8b3f6b2950d73e811755cdae7207662fb9b7e2214762f957a1ec76036bc8c9"
+],
+"mismatching_images": []
+}

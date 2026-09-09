@@ -1,0 +1,149 @@
+{
+  "schema": "rop6-gate-baseline/1",
+  "source": "Last landing gate of master aa66f6b3 (round 13): the orchestrator summary of 2026-10-01 (units 1088/1088 over 54 named files; desktop 19/19, phone 27/27, PP 16/16, MG 7/7, CH 2/2, pack-1 smoke 1/1 + 1/1, pack-5 rop5- 10/10) and the AV54 record (per-file counts of the shared suites, all 48 tests/rop6-*.test.js 1012/1012, game-registry 10/11). The pages lane (2/2) is from the AV54 record.",
+  "units": {
+    "files": {
+      "tests/app-boot.test.js": {
+        "tests": 1,
+        "pass": 1
+      },
+      "tests/app-host.test.js": {
+        "tests": 30,
+        "pass": 30
+      },
+      "tests/certifications.test.js": {
+        "tests": 11,
+        "pass": 11
+      },
+      "tests/dev-server-range.test.js": {
+        "tests": 9,
+        "pass": 9
+      },
+      "tests/mobile-parity.test.js": {
+        "tests": 9,
+        "pass": 9
+      },
+      "tests/mobile-parity-matrix.test.js": {
+        "tests": 9,
+        "pass": 9
+      },
+      "tests/qa-headless-context-options.test.js": {
+        "tests": 6,
+        "pass": 6
+      },
+      "tests/qa-long-budgets.test.js": {
+        "tests": 25,
+        "pass": 25
+      },
+      "tests/room-touch-input.test.js": {
+        "tests": 8,
+        "pass": 8
+      },
+      "tests/game-registry.test.js": {
+        "tests": 11,
+        "pass": 10
+      }
+    },
+    "groups": [
+      {
+        "name": "AV54: all 48 tests/rop6-*.test.js of aa66f6b3",
+        "files": [
+          "tests/rop6-assets.test.js",
+          "tests/rop6-audio-net.test.js",
+          "tests/rop6-backlog.test.js",
+          "tests/rop6-boot.test.js",
+          "tests/rop6-build.test.js",
+          "tests/rop6-challenge.test.js",
+          "tests/rop6-collection.test.js",
+          "tests/rop6-console.test.js",
+          "tests/rop6-costume.test.js",
+          "tests/rop6-coupon.test.js",
+          "tests/rop6-eventpopup.test.js",
+          "tests/rop6-field-sprites.test.js",
+          "tests/rop6-firstscript.test.js",
+          "tests/rop6-ftt.test.js",
+          "tests/rop6-hud.test.js",
+          "tests/rop6-inven.test.js",
+          "tests/rop6-mainmenu.test.js",
+          "tests/rop6-minigame.test.js",
+          "tests/rop6-mission.test.js",
+          "tests/rop6-net.test.js",
+          "tests/rop6-offline-server.test.js",
+          "tests/rop6-opcodes.test.js",
+          "tests/rop6-options.test.js",
+          "tests/rop6-pack.test.js",
+          "tests/rop6-pages.test.js",
+          "tests/rop6-paint.test.js",
+          "tests/rop6-play.test.js",
+          "tests/rop6-popup.test.js",
+          "tests/rop6-qte-geom.test.js",
+          "tests/rop6-qte-judges.test.js",
+          "tests/rop6-render.test.js",
+          "tests/rop6-route-verify.test.js",
+          "tests/rop6-save.test.js",
+          "tests/rop6-savearchive.test.js",
+          "tests/rop6-saveload.test.js",
+          "tests/rop6-scene.test.js",
+          "tests/rop6-screenrate.test.js",
+          "tests/rop6-screens.test.js",
+          "tests/rop6-script.test.js",
+          "tests/rop6-shop.test.js",
+          "tests/rop6-spritetap.test.js",
+          "tests/rop6-stage.test.js",
+          "tests/rop6-summary.test.js",
+          "tests/rop6-tables.test.js",
+          "tests/rop6-talkextras.test.js",
+          "tests/rop6-theater.test.js",
+          "tests/rop6-ui.test.js",
+          "tests/rop6-vm.test.js"
+        ],
+        "tests": 1012,
+        "pass": 1012
+      },
+      {
+        "name": "orchestrator figure: units over 54 named files",
+        "fileCount": 54,
+        "tests": 1088,
+        "pass": 1088
+      }
+    ]
+  },
+  "lanes": {
+    "desktop": {
+      "pass": 19,
+      "total": 19
+    },
+    "phone": {
+      "pass": 27,
+      "total": 27
+    },
+    "pp": {
+      "pass": 16,
+      "total": 16
+    },
+    "mg": {
+      "pass": 7,
+      "total": 7
+    },
+    "ch": {
+      "pass": 2,
+      "total": 2
+    },
+    "pack1-choice-touch-live": {
+      "pass": 1,
+      "total": 1
+    },
+    "pack1-mobile-first-room": {
+      "pass": 1,
+      "total": 1
+    },
+    "pack5": {
+      "pass": 10,
+      "total": 10
+    },
+    "pages": {
+      "pass": 2,
+      "total": 2
+    }
+  }
+}

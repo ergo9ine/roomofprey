@@ -1,0 +1,11373 @@
+{
+ "kind": "rop6.costume-catalog-fixture",
+ "container": "costume.png",
+ "recordsStaged": {
+  "dir": "public/assets6/blobs/costume.png",
+  "files": 29
+ },
+ "sha256": {
+  "0.bin": "28c5faf27236c3278f1ffd37b7ee5e7b48cab0795e6526080c6a5561adca07ea",
+  "1_0.bin": "56966d0b257393d13d26282f095779c45888cf2a3f1a766facb0a4b424bbfb5e",
+  "1_1.bin": "229fb582abd2fe0734c0a087cd8b9e5dbddf18d70dd44aa7b1318930cc9b8fb3",
+  "1_2.bin": "0fbc5669b887f088dff8e2ba640de1dc621ce65e2a14ba733e698089d43bb3c0",
+  "1_3.bin": "f44571d3a4d12d40c09483137d53b7df0cd402221c8ad9ba0a8f73eb855fa81e",
+  "1_4.bin": "22e6326f6ba00c7e72ec5b98f04ef61bc43f2ebc5f264ef2141a4da974def613",
+  "1_5.bin": "ee24df05f4d2988b84bc710d374d0660a896c4191e99a381141336c4151298c4",
+  "1_6.bin": "e6aa6064a325b20c021a4e27f3b58cc59e68307ac97e674b391364fd3eeef442",
+  "1_7.bin": "2de8d113a2488aaa7212f8f14ae475b4e21420f721be0eddf2af68e8f9d2deb4",
+  "1_8.bin": "555dbd3277102a56d0ade807e6c4ffa17d6566e9a6f36f0de689c097f7d2dac5",
+  "1_9.bin": "cad6f5921c8aa666efbd9067d8fe3b8315798b67762dcf609ec3cec8e0adea80",
+  "1_10.bin": "4ba042640396bb8cd8a5e53feb3b2bb01b5c89d8681cb67cfd00e64acf39942d",
+  "1_11.bin": "4d9a4d3b46afc2e4456a80e0e412e470a1df558b74379705da89046dc07364a6",
+  "1_12.bin": "b62c8112a3ac5f050d1566de8938b8215ac155f93b11be13bc309a8cb6915cc5",
+  "1_13.bin": "35560e5961981228036838cbe90fbb16a13d0d92ab75e2427750677bb0a5c322",
+  "1_14.bin": "2c66273ede8870c52010e8a9cc564bf59cfaf7172da37875d591010574e6fe91",
+  "1_15.bin": "4e224d1a29a9c677ac4e0723b1e598dd6b6d030ce3f44f714ee95b5cea67c531",
+  "1_16.bin": "e35180262aed183d3e3fdc81009478ff0753088c32811ae3075caa99b69147c2",
+  "1_17.bin": "899d266f96502627a6cb884b1fd2f51e6d29c6ccde901ede2406173c61d834e8",
+  "1_18.bin": "7c25f03584c4e3a703fc657702f7403167e57cc10ceb2db160c0f9f0d1e5b2e6",
+  "1_19.bin": "e8bfc7ade4542a7057169414062f6651216a342f8dfb5256454722af0223e445",
+  "1_20.bin": "8153470086c9455ca87853a5b6ad6842f28d207ad283bc8cb761ce68b47dc76c",
+  "1_21.bin": "6c3d1caf2aa5a0d4d51aa3aade8015bb96f4853645bad27948d27270e6ac8a6b",
+  "1_22.bin": "0232cc32eeae9961210cfd970fbfc2d34c6b280e5c4d44762cbc5ff65e6098db",
+  "1_23.bin": "076e4f8cb494b96aa0834add5e767eca8900f90c047f2f4de49a70d03f3ca901",
+  "1_24.bin": "4940061b135704a8c3cbc26c239eac601686aa483a545223c4f6a7b9216b9dc4",
+  "1_25.bin": "21a2bc473bf8317276f801882db45a5645f17f0319a846d58d5272d9ca96d218",
+  "1_26.bin": "f35d5809e65bfa5e8a268a473f422a9459a7e3e53fbdc28663d9dffadd0f59ca",
+  "1_27.bin": "6d0d46df76203f29009fc93e9c0464976a2962e27a2ed0c30fda5628f10d7d34"
+ },
+ "census": {
+  "models": 28,
+  "uids": [
+   -1,
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   30,
+   31
+  ],
+  "sharedModels": 1,
+  "chars": 27,
+  "poolInChars": 25,
+  "layers": 59,
+  "parts": 56,
+  "costumes": 140,
+  "listedCostumes": 138,
+  "hiddenCostumes": 2,
+  "matches": 150,
+  "revs": 212,
+  "anims": 336,
+  "animNodes": 736,
+  "eofExact": 28,
+  "rowSets": [
+   661,
+   662,
+   663,
+   664,
+   665,
+   666,
+   667,
+   668,
+   669,
+   670,
+   671,
+   672,
+   673,
+   674,
+   675,
+   676,
+   677,
+   678,
+   679,
+   680,
+   681,
+   682,
+   683,
+   684,
+   685,
+   686,
+   687,
+   688,
+   689,
+   690,
+   691,
+   692,
+   693,
+   694,
+   695,
+   696,
+   697,
+   698,
+   954,
+   955,
+   956,
+   957,
+   958,
+   959,
+   960,
+   961,
+   962,
+   963,
+   964,
+   965,
+   966,
+   967,
+   968,
+   969,
+   970,
+   971,
+   972,
+   973,
+   974,
+   975,
+   976,
+   977,
+   978,
+   979,
+   980,
+   981,
+   982,
+   983,
+   984,
+   985,
+   986,
+   987,
+   988,
+   989,
+   990,
+   991,
+   992,
+   993,
+   994,
+   995,
+   1266,
+   1267,
+   1268,
+   1269,
+   1270,
+   1271,
+   1272,
+   1273,
+   1274,
+   1275,
+   1325,
+   1326,
+   1327,
+   1328,
+   1329,
+   1330,
+   1331,
+   1332,
+   1333,
+   1334,
+   1335,
+   1336,
+   1337,
+   1338,
+   1339,
+   1340,
+   1341,
+   1342,
+   1343,
+   1344,
+   1479,
+   1480,
+   1741,
+   1742,
+   1743,
+   1744,
+   1745,
+   1746,
+   1747,
+   1748,
+   1749,
+   1750,
+   1916,
+   1917,
+   1918,
+   1919,
+   1920,
+   1921,
+   1928,
+   1929,
+   1930,
+   1931,
+   1932,
+   1933
+  ],
+  "negRowArt": 6,
+  "state3IconPair": [
+   100,
+   6
+  ],
+  "layersPerModel": {
+   "0": 3,
+   "1": 2,
+   "2": 2,
+   "3": 2,
+   "4": 2,
+   "5": 2,
+   "6": 2,
+   "7": 2,
+   "8": 2,
+   "9": 2,
+   "10": 2,
+   "11": 2,
+   "12": 2,
+   "13": 3,
+   "14": 2,
+   "15": 2,
+   "16": 2,
+   "17": 2,
+   "18": 2,
+   "19": 2,
+   "20": 3,
+   "21": 2,
+   "22": 2,
+   "23": 2,
+   "24": 2,
+   "25": 2,
+   "26": 2,
+   "27": 2
+  },
+  "costumesPerPart": {
+   "-1:0": 4,
+   "-1:1": 2,
+   "0:0": 5,
+   "0:1": 5,
+   "1:0": 5,
+   "1:1": 5,
+   "3:0": 4,
+   "3:1": 4,
+   "2:0": 4,
+   "2:1": 4,
+   "8:0": 5,
+   "8:1": 5,
+   "30:0": 1,
+   "30:1": 1,
+   "5:0": 3,
+   "5:1": 3,
+   "7:0": 1,
+   "7:1": 1,
+   "17:0": 3,
+   "17:1": 3,
+   "9:0": 4,
+   "9:1": 4,
+   "4:0": 1,
+   "4:1": 1,
+   "10:0": 1,
+   "10:1": 1,
+   "16:0": 4,
+   "16:1": 4,
+   "6:0": 3,
+   "6:1": 3,
+   "14:0": 1,
+   "14:1": 1,
+   "15:0": 3,
+   "15:1": 3,
+   "11:0": 1,
+   "11:1": 1,
+   "13:0": 1,
+   "13:1": 1,
+   "12:0": 5,
+   "12:1": 5,
+   "18:0": 2,
+   "18:1": 2,
+   "31:0": 1,
+   "31:1": 1,
+   "19:0": 2,
+   "19:1": 2,
+   "20:0": 1,
+   "20:1": 1,
+   "22:0": 1,
+   "22:1": 1,
+   "21:0": 1,
+   "21:1": 1,
+   "24:0": 3,
+   "24:1": 3,
+   "23:0": 1,
+   "23:1": 1
+  },
+  "namesDecode": {
+   "part": 56,
+   "costume": 140,
+   "bad": 0
+  },
+  "distinctRowSets": 134
+ },
+ "models": [
+  {
+   "index": 0,
+   "m0Raw": 1,
+   "m4Raw": 100666746,
+   "uid": -1,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 17,
+     "tagRaw": 100667245,
+     "baseSet": 34,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 32,
+     "tagRaw": 100666749,
+     "baseSet": 33,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 2,
+     "linkRaw": 36,
+     "tagRaw": 100667319,
+     "baseSet": 34,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 100666747,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 55,
+       "raw4": 100666750,
+       "nameOff": 55,
+       "hideFlag": 0,
+       "rowSet": 4294967295,
+       "rowCut": 4294967295,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 35,
+         "revCount": 0
+        },
+        {
+         "layerIdx": 2,
+         "imgSet": 35,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 2
+      },
+      {
+       "index": 1,
+       "raw0": 64,
+       "raw4": 100667327,
+       "nameOff": 64,
+       "hideFlag": 0,
+       "rowSet": 4294967295,
+       "rowCut": 4294967295,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 36,
+         "revCount": 0
+        },
+        {
+         "layerIdx": 2,
+         "imgSet": 36,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 2
+      },
+      {
+       "index": 2,
+       "raw0": 76,
+       "raw4": 100667328,
+       "nameOff": 76,
+       "hideFlag": 0,
+       "rowSet": 4294967295,
+       "rowCut": 4294967295,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 35,
+         "revCount": 0
+        },
+        {
+         "layerIdx": 2,
+         "imgSet": 37,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 2
+      },
+      {
+       "index": 3,
+       "raw0": 96,
+       "raw4": 100667329,
+       "nameOff": 96,
+       "hideFlag": 0,
+       "rowSet": 4294967295,
+       "rowCut": 4294967295,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 36,
+         "revCount": 0
+        },
+        {
+         "layerIdx": 2,
+         "imgSet": 37,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 2
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 100666748,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 119,
+       "raw4": 100666751,
+       "nameOff": 119,
+       "hideFlag": 0,
+       "rowSet": 4294967295,
+       "rowCut": 4294967295,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 33,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 128,
+       "raw4": 100667248,
+       "nameOff": 128,
+       "hideFlag": 0,
+       "rowSet": 4294967295,
+       "rowCut": 4294967295,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 34,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 137,
+     "raw4": 100667246,
+     "raw8": 4,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ],
+      [
+       2,
+       42,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 1,
+     "dataRaw": 155,
+     "raw4": 100667247,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ],
+      [
+       2,
+       42,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 2,
+     "dataRaw": 176,
+     "raw4": 100667330,
+     "raw8": 4,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ],
+      [
+       2,
+       42,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 3,
+     "dataRaw": 197,
+     "raw4": 100667331,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ],
+      [
+       2,
+       42,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 4,
+     "dataRaw": 221,
+     "raw4": 100667332,
+     "raw8": 4,
+     "nodes": [
+      [
+       0,
+       4,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ],
+      [
+       2,
+       42,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 5,
+     "dataRaw": 239,
+     "raw4": 100667333,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       5,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ],
+      [
+       2,
+       42,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 6,
+     "dataRaw": 260,
+     "raw4": 100667334,
+     "raw8": 4,
+     "nodes": [
+      [
+       0,
+       6,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ],
+      [
+       2,
+       42,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 7,
+     "dataRaw": 284,
+     "raw4": 100667335,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       7,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ],
+      [
+       2,
+       42,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 8,
+     "dataRaw": 311,
+     "raw4": 100667336,
+     "raw8": 4,
+     "nodes": [
+      [
+       0,
+       8,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ],
+      [
+       2,
+       42,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 9,
+     "dataRaw": 335,
+     "raw4": 100667337,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       9,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ],
+      [
+       2,
+       42,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 10,
+     "dataRaw": 362,
+     "raw4": 100667340,
+     "raw8": 4,
+     "nodes": [
+      [
+       0,
+       10,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ],
+      [
+       2,
+       42,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 11,
+     "dataRaw": 380,
+     "raw4": 100667341,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       11,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ],
+      [
+       2,
+       42,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 12,
+     "dataRaw": 401,
+     "raw4": 100667342,
+     "raw8": 4,
+     "nodes": [
+      [
+       0,
+       12,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ],
+      [
+       2,
+       42,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 13,
+     "dataRaw": 419,
+     "raw4": 100667343,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       13,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ],
+      [
+       2,
+       42,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 14,
+     "dataRaw": 440,
+     "raw4": 100667344,
+     "raw8": 4,
+     "nodes": [
+      [
+       0,
+       14,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ],
+      [
+       2,
+       42,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 15,
+     "dataRaw": 458,
+     "raw4": 100667345,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       15,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ],
+      [
+       2,
+       42,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 16,
+     "dataRaw": 479,
+     "raw4": 100667346,
+     "raw8": 4,
+     "nodes": [
+      [
+       0,
+       16,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ],
+      [
+       2,
+       43,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 17,
+     "dataRaw": 497,
+     "raw4": 100667347,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       17,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ],
+      [
+       2,
+       43,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 18,
+     "dataRaw": 518,
+     "raw4": 100667348,
+     "raw8": 4,
+     "nodes": [
+      [
+       0,
+       18,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ],
+      [
+       2,
+       43,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 19,
+     "dataRaw": 539,
+     "raw4": 100667349,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       19,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ],
+      [
+       2,
+       43,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 20,
+     "dataRaw": 563,
+     "raw4": 100667350,
+     "raw8": 4,
+     "nodes": [
+      [
+       0,
+       22,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ],
+      [
+       2,
+       44,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 21,
+     "dataRaw": 583,
+     "raw4": 100667351,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       23,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ],
+      [
+       2,
+       44,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 22,
+     "dataRaw": 606,
+     "raw4": 100667352,
+     "raw8": 4,
+     "nodes": [
+      [
+       0,
+       24,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ],
+      [
+       2,
+       44,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 23,
+     "dataRaw": 629,
+     "raw4": 100667353,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       25,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ],
+      [
+       2,
+       44,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 24,
+     "dataRaw": 655,
+     "raw4": 100667354,
+     "raw8": 4,
+     "nodes": [
+      [
+       0,
+       26,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ],
+      [
+       2,
+       44,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 25,
+     "dataRaw": 675,
+     "raw4": 100667355,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       27,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ],
+      [
+       2,
+       44,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 26,
+     "dataRaw": 698,
+     "raw4": 100667356,
+     "raw8": 4,
+     "nodes": [
+      [
+       0,
+       28,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ],
+      [
+       2,
+       44,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 27,
+     "dataRaw": 724,
+     "raw4": 100667357,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       29,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ],
+      [
+       2,
+       44,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 28,
+     "dataRaw": 753,
+     "raw4": 100667358,
+     "raw8": 4,
+     "nodes": [
+      [
+       0,
+       30,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ],
+      [
+       2,
+       44,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 29,
+     "dataRaw": 779,
+     "raw4": 100667359,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       31,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ],
+      [
+       2,
+       44,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 30,
+     "dataRaw": 808,
+     "raw4": 100667360,
+     "raw8": 4,
+     "nodes": [
+      [
+       0,
+       32,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ],
+      [
+       2,
+       44,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 31,
+     "dataRaw": 828,
+     "raw4": 100667361,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       33,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ],
+      [
+       2,
+       44,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 32,
+     "dataRaw": 851,
+     "raw4": 100667362,
+     "raw8": 4,
+     "nodes": [
+      [
+       0,
+       34,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ],
+      [
+       2,
+       44,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 33,
+     "dataRaw": 871,
+     "raw4": 100667363,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       35,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ],
+      [
+       2,
+       44,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 34,
+     "dataRaw": 894,
+     "raw4": 100667368,
+     "raw8": 4,
+     "nodes": [
+      [
+       0,
+       36,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ],
+      [
+       2,
+       44,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 35,
+     "dataRaw": 914,
+     "raw4": 100667369,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       37,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ],
+      [
+       2,
+       44,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 36,
+     "dataRaw": 937,
+     "raw4": 100667370,
+     "raw8": 4,
+     "nodes": [
+      [
+       0,
+       38,
+       0
+      ],
+      [
+       1,
+       8,
+       0
+      ],
+      [
+       2,
+       45,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 37,
+     "dataRaw": 957,
+     "raw4": 100667371,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       39,
+       0
+      ],
+      [
+       1,
+       8,
+       0
+      ],
+      [
+       2,
+       45,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 38,
+     "dataRaw": 980,
+     "raw4": 100667372,
+     "raw8": 4,
+     "nodes": [
+      [
+       0,
+       40,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ],
+      [
+       2,
+       45,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 39,
+     "dataRaw": 1003,
+     "raw4": 100667373,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       41,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ],
+      [
+       2,
+       45,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    }
+   ],
+   "streamEnd": 2568,
+   "recLen": 2568
+  },
+  {
+   "index": 1,
+   "m0Raw": 1029,
+   "m4Raw": 134219899,
+   "uid": 0,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134219901,
+     "baseSet": 153,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 1043,
+     "tagRaw": 134219902,
+     "baseSet": 154,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134219905,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134219907,
+       "nameOff": 1066,
+       "hideFlag": 0,
+       "rowSet": 661,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 173,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 1080,
+       "raw4": 134237060,
+       "nameOff": 1093,
+       "hideFlag": 0,
+       "rowSet": 960,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1003,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 1107,
+       "raw4": 134219908,
+       "nameOff": 1120,
+       "hideFlag": 0,
+       "rowSet": 954,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 176,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 3,
+       "raw0": 1134,
+       "raw4": 134240391,
+       "nameOff": 1147,
+       "hideFlag": 0,
+       "rowSet": 972,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1222,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 4,
+       "raw0": 1161,
+       "raw4": 134242738,
+       "nameOff": 1171,
+       "hideFlag": 0,
+       "rowSet": 1916,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1911,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134219903,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134219904,
+       "nameOff": 1201,
+       "hideFlag": 0,
+       "rowSet": 680,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 172,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 1215,
+       "raw4": 134237061,
+       "nameOff": 1228,
+       "hideFlag": 0,
+       "rowSet": 981,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 997,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 1242,
+       "raw4": 134219906,
+       "nameOff": 1249,
+       "hideFlag": 0,
+       "rowSet": 975,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 175,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 3,
+       "raw0": 1263,
+       "raw4": 134240392,
+       "nameOff": 1276,
+       "hideFlag": 0,
+       "rowSet": 993,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1215,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 4,
+       "raw0": 1290,
+       "raw4": 134242739,
+       "nameOff": 1297,
+       "hideFlag": 0,
+       "rowSet": 1919,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1910,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1311,
+     "raw4": 134219909,
+     "raw8": 9,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1321,
+     "raw4": 134219910,
+     "raw8": 79,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 1331,
+     "raw4": 134219911,
+     "raw8": 9,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 1344,
+     "raw4": 134219912,
+     "raw8": 79,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 1357,
+     "raw4": 134219913,
+     "raw8": 9,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 1367,
+     "raw4": 134219914,
+     "raw8": 79,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1377,
+     "raw4": 134219915,
+     "raw8": 8,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 1387,
+     "raw4": 134219916,
+     "raw8": 88,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 8,
+     "dataRaw": 1397,
+     "raw4": 134219917,
+     "raw8": 9,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       8,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 9,
+     "dataRaw": 1410,
+     "raw4": 134219918,
+     "raw8": 82,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       9,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 10,
+     "dataRaw": 1423,
+     "raw4": 134219919,
+     "raw8": 9,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       10,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 11,
+     "dataRaw": 1433,
+     "raw4": 134219920,
+     "raw8": 86,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       11,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 12,
+     "dataRaw": 1443,
+     "raw4": 134219921,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       12,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 13,
+     "dataRaw": 1453,
+     "raw4": 134219922,
+     "raw8": 86,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       13,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 14,
+     "dataRaw": 1463,
+     "raw4": 134219923,
+     "raw8": 9,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       14,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 15,
+     "dataRaw": 1473,
+     "raw4": 134219924,
+     "raw8": 87,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       15,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 16,
+     "dataRaw": 1483,
+     "raw4": 134219925,
+     "raw8": 9,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       16,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 17,
+     "dataRaw": 1493,
+     "raw4": 134219926,
+     "raw8": 108,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       17,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 18,
+     "dataRaw": 1503,
+     "raw4": 134219927,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       18,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 19,
+     "dataRaw": 1513,
+     "raw4": 134219928,
+     "raw8": 104,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       19,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 1424,
+   "recLen": 1424
+  },
+  {
+   "index": 2,
+   "m0Raw": 1523,
+   "m4Raw": 134221368,
+   "uid": 1,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134221369,
+     "baseSet": 178,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 1043,
+     "tagRaw": 134221370,
+     "baseSet": 202,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134221372,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134221374,
+       "nameOff": 1536,
+       "hideFlag": 0,
+       "rowSet": 670,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 250,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 1550,
+       "raw4": 134237063,
+       "nameOff": 1563,
+       "hideFlag": 0,
+       "rowSet": 961,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1004,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 1577,
+       "raw4": 134240394,
+       "nameOff": 1590,
+       "hideFlag": 0,
+       "rowSet": 973,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1223,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 3,
+       "raw0": 1604,
+       "raw4": 134241957,
+       "nameOff": 1617,
+       "hideFlag": 0,
+       "rowSet": 1330,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1446,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 4,
+       "raw0": 1631,
+       "raw4": 134241959,
+       "nameOff": 1631,
+       "hideFlag": 0,
+       "rowSet": 1329,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1445,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134221371,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134221373,
+       "nameOff": 1641,
+       "hideFlag": 0,
+       "rowSet": 689,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 202,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 1655,
+       "raw4": 134237064,
+       "nameOff": 1668,
+       "hideFlag": 0,
+       "rowSet": 982,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 998,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 1679,
+       "raw4": 134240395,
+       "nameOff": 1692,
+       "hideFlag": 0,
+       "rowSet": 994,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1216,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 3,
+       "raw0": 1706,
+       "raw4": 134241960,
+       "nameOff": 1706,
+       "hideFlag": 0,
+       "rowSet": 1340,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1439,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 4,
+       "raw0": 1719,
+       "raw4": 134241961,
+       "nameOff": 1732,
+       "hideFlag": 0,
+       "rowSet": 1339,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1438,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134221375,
+     "raw8": 8,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134221376,
+     "raw8": 86,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 1782,
+     "raw4": 134221377,
+     "raw8": 9,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 1803,
+     "raw4": 134221378,
+     "raw8": 82,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 1824,
+     "raw4": 134221379,
+     "raw8": 9,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 1842,
+     "raw4": 134221380,
+     "raw8": 80,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134221381,
+     "raw8": 8,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134221382,
+     "raw8": 80,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 8,
+     "dataRaw": 1896,
+     "raw4": 134221383,
+     "raw8": 9,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       8,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 9,
+     "dataRaw": 1914,
+     "raw4": 134221384,
+     "raw8": 86,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       9,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 10,
+     "dataRaw": 1932,
+     "raw4": 134221385,
+     "raw8": 9,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       10,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 11,
+     "dataRaw": 1953,
+     "raw4": 134221386,
+     "raw8": 89,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       11,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 12,
+     "dataRaw": 1974,
+     "raw4": 134221387,
+     "raw8": 9,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       12,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 13,
+     "dataRaw": 1992,
+     "raw4": 134221388,
+     "raw8": 92,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       13,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 14,
+     "dataRaw": 2010,
+     "raw4": 134221389,
+     "raw8": 9,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       14,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 15,
+     "dataRaw": 2028,
+     "raw4": 134221390,
+     "raw8": 90,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       15,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 16,
+     "dataRaw": 2046,
+     "raw4": 134221391,
+     "raw8": 9,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       16,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 17,
+     "dataRaw": 2064,
+     "raw4": 134221392,
+     "raw8": 121,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       17,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 18,
+     "dataRaw": 2082,
+     "raw4": 134221393,
+     "raw8": 9,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       18,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 19,
+     "dataRaw": 2106,
+     "raw4": 134221394,
+     "raw8": 116,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       19,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 1424,
+   "recLen": 1424
+  },
+  {
+   "index": 3,
+   "m0Raw": 2130,
+   "m4Raw": 134222492,
+   "uid": 3,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134222493,
+     "baseSet": 180,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 1043,
+     "tagRaw": 134222494,
+     "baseSet": 204,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134222496,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134222498,
+       "nameOff": 2143,
+       "hideFlag": 0,
+       "rowSet": 665,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 257,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 2157,
+       "raw4": 134238180,
+       "nameOff": 2170,
+       "hideFlag": 0,
+       "rowSet": 968,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1060,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 2184,
+       "raw4": 134241962,
+       "nameOff": 2184,
+       "hideFlag": 0,
+       "rowSet": 1333,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1449,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 3,
+       "raw0": 2198,
+       "raw4": 100810507,
+       "nameOff": 2208,
+       "hideFlag": 0,
+       "rowSet": 1928,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1925,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134222495,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134222497,
+       "nameOff": 2221,
+       "hideFlag": 0,
+       "rowSet": 684,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 209,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 2235,
+       "raw4": 134238181,
+       "nameOff": 2248,
+       "hideFlag": 0,
+       "rowSet": 989,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1056,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 2265,
+       "raw4": 134241963,
+       "nameOff": 2265,
+       "hideFlag": 0,
+       "rowSet": 1343,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1442,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 3,
+       "raw0": 2198,
+       "raw4": 100810508,
+       "nameOff": 2279,
+       "hideFlag": 0,
+       "rowSet": 1931,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1922,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134222499,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134222500,
+     "raw8": 83,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 2293,
+     "raw4": 134222501,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 2314,
+     "raw4": 134222502,
+     "raw8": 90,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 1824,
+     "raw4": 134222503,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 1842,
+     "raw4": 134222504,
+     "raw8": 74,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134222505,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134222506,
+     "raw8": 92,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 8,
+     "dataRaw": 2335,
+     "raw4": 134222507,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       8,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 9,
+     "dataRaw": 2353,
+     "raw4": 134222508,
+     "raw8": 82,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       9,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 10,
+     "dataRaw": 2371,
+     "raw4": 134222509,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       10,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 11,
+     "dataRaw": 2392,
+     "raw4": 134222510,
+     "raw8": 92,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       11,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 12,
+     "dataRaw": 2413,
+     "raw4": 134222511,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       12,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 13,
+     "dataRaw": 2431,
+     "raw4": 134222512,
+     "raw8": 93,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       13,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 14,
+     "dataRaw": 2449,
+     "raw4": 134222513,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       14,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 15,
+     "dataRaw": 2467,
+     "raw4": 134222514,
+     "raw8": 88,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       15,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 1160,
+   "recLen": 1160
+  },
+  {
+   "index": 4,
+   "m0Raw": 2485,
+   "m4Raw": 134223571,
+   "uid": 2,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134223572,
+     "baseSet": 179,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 1043,
+     "tagRaw": 134223573,
+     "baseSet": 203,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134223575,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134223577,
+       "nameOff": 2495,
+       "hideFlag": 0,
+       "rowSet": 667,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 254,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 2509,
+       "raw4": 134237964,
+       "nameOff": 2522,
+       "hideFlag": 0,
+       "rowSet": 966,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 255,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 2170,
+       "raw4": 134238117,
+       "nameOff": 2170,
+       "hideFlag": 0,
+       "rowSet": 967,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1063,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 3,
+       "raw0": 2536,
+       "raw4": 134242367,
+       "nameOff": 2208,
+       "hideFlag": 0,
+       "rowSet": 1741,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1592,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134223574,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134223576,
+       "nameOff": 2265,
+       "hideFlag": 0,
+       "rowSet": 686,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 206,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 2556,
+       "raw4": 134237965,
+       "nameOff": 2566,
+       "hideFlag": 0,
+       "rowSet": 987,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 207,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 2583,
+       "raw4": 134238116,
+       "nameOff": 1249,
+       "hideFlag": 0,
+       "rowSet": 988,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1059,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 3,
+       "raw0": 2596,
+       "raw4": 134242368,
+       "nameOff": 2616,
+       "hideFlag": 0,
+       "rowSet": 1746,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1587,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134223578,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134223579,
+     "raw8": 89,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 2293,
+     "raw4": 134223580,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 2314,
+     "raw4": 134223581,
+     "raw8": 89,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 1824,
+     "raw4": 134223582,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 1842,
+     "raw4": 134223583,
+     "raw8": 81,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 2633,
+     "raw4": 134223584,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 2651,
+     "raw4": 134223585,
+     "raw8": 92,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 8,
+     "dataRaw": 479,
+     "raw4": 134223586,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       8,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 9,
+     "dataRaw": 2669,
+     "raw4": 134223587,
+     "raw8": 94,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       9,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 10,
+     "dataRaw": 2687,
+     "raw4": 134223588,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       10,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 11,
+     "dataRaw": 2706,
+     "raw4": 134223589,
+     "raw8": 79,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       11,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 12,
+     "dataRaw": 2725,
+     "raw4": 134223590,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       12,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 13,
+     "dataRaw": 2744,
+     "raw4": 134223591,
+     "raw8": 90,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       13,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 14,
+     "dataRaw": 2449,
+     "raw4": 134223592,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       14,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 15,
+     "dataRaw": 2467,
+     "raw4": 134223593,
+     "raw8": 90,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       15,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 1160,
+   "recLen": 1160
+  },
+  {
+   "index": 5,
+   "m0Raw": 2763,
+   "m4Raw": 134224742,
+   "uid": 8,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134224743,
+     "baseSet": 181,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 1043,
+     "tagRaw": 134224744,
+     "baseSet": 205,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134224746,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134224748,
+       "nameOff": 1066,
+       "hideFlag": 0,
+       "rowSet": 669,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 259,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 2773,
+       "raw4": 134236419,
+       "nameOff": 2786,
+       "hideFlag": 0,
+       "rowSet": 955,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 749,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 1617,
+       "raw4": 134241964,
+       "nameOff": 2800,
+       "hideFlag": 0,
+       "rowSet": 1334,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1450,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 3,
+       "raw0": 2814,
+       "raw4": 134242372,
+       "nameOff": 2827,
+       "hideFlag": 0,
+       "rowSet": 1742,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1593,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 4,
+       "raw0": 2837,
+       "raw4": 100810509,
+       "nameOff": 1147,
+       "hideFlag": 1,
+       "rowSet": 1929,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1926,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134224745,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134224747,
+       "nameOff": 2844,
+       "hideFlag": 0,
+       "rowSet": 688,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 211,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 1242,
+       "raw4": 134236420,
+       "nameOff": 2858,
+       "hideFlag": 0,
+       "rowSet": 976,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 746,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 2265,
+       "raw4": 134241965,
+       "nameOff": 2265,
+       "hideFlag": 0,
+       "rowSet": 1344,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1443,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 3,
+       "raw0": 2872,
+       "raw4": 134242373,
+       "nameOff": 2882,
+       "hideFlag": 0,
+       "rowSet": 1747,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1588,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 4,
+       "raw0": 2837,
+       "raw4": 100810510,
+       "nameOff": 2892,
+       "hideFlag": 1,
+       "rowSet": 1932,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1923,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134224749,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134224750,
+     "raw8": 82,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 2906,
+     "raw4": 134224751,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 2927,
+     "raw4": 134224752,
+     "raw8": 84,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 2948,
+     "raw4": 134224753,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 2966,
+     "raw4": 134224754,
+     "raw8": 79,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134224755,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134224756,
+     "raw8": 84,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 8,
+     "dataRaw": 2984,
+     "raw4": 134224757,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       8,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 9,
+     "dataRaw": 3002,
+     "raw4": 134224758,
+     "raw8": 79,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       9,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 10,
+     "dataRaw": 3020,
+     "raw4": 134224759,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       10,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 11,
+     "dataRaw": 3038,
+     "raw4": 134224760,
+     "raw8": 79,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       11,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 12,
+     "dataRaw": 3056,
+     "raw4": 134224761,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       12,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 13,
+     "dataRaw": 3074,
+     "raw4": 134224762,
+     "raw8": 79,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       13,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 14,
+     "dataRaw": 3092,
+     "raw4": 134224763,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       14,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 15,
+     "dataRaw": 3110,
+     "raw4": 134224764,
+     "raw8": 84,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       15,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 1264,
+   "recLen": 1264
+  },
+  {
+   "index": 6,
+   "m0Raw": 3128,
+   "m4Raw": 134225199,
+   "uid": 30,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134225200,
+     "baseSet": 176,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 1043,
+     "tagRaw": 134225201,
+     "baseSet": 200,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134225203,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134225204,
+       "nameOff": 3138,
+       "hideFlag": 0,
+       "rowSet": 662,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 248,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134225202,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134225205,
+       "nameOff": 3152,
+       "hideFlag": 0,
+       "rowSet": 681,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 200,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134225206,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134225207,
+     "raw8": 78,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 2293,
+     "raw4": 134225370,
+     "raw8": 11,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 2314,
+     "raw4": 134225371,
+     "raw8": 88,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 1824,
+     "raw4": 134225208,
+     "raw8": 9,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 1842,
+     "raw4": 134225209,
+     "raw8": 78,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134225210,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134225211,
+     "raw8": 84,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 528,
+   "recLen": 528
+  },
+  {
+   "index": 7,
+   "m0Raw": 3166,
+   "m4Raw": 134226198,
+   "uid": 5,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134226199,
+     "baseSet": 175,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 1043,
+     "tagRaw": 134226200,
+     "baseSet": 199,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134226202,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134226204,
+       "nameOff": 3176,
+       "hideFlag": 0,
+       "rowSet": 663,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 246,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 3193,
+       "raw4": 134237070,
+       "nameOff": 3206,
+       "hideFlag": 0,
+       "rowSet": 962,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1007,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 2536,
+       "raw4": 134241966,
+       "nameOff": 2208,
+       "hideFlag": 0,
+       "rowSet": 1331,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1447,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134226201,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134226203,
+       "nameOff": 3220,
+       "hideFlag": 0,
+       "rowSet": 682,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 198,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 3234,
+       "raw4": 134237071,
+       "nameOff": 3250,
+       "hideFlag": 0,
+       "rowSet": 983,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1001,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 3267,
+       "raw4": 134241967,
+       "nameOff": 3267,
+       "hideFlag": 0,
+       "rowSet": 1341,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1440,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134226205,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134226206,
+     "raw8": 88,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 2906,
+     "raw4": 134226207,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 2927,
+     "raw4": 134226208,
+     "raw8": 81,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 3277,
+     "raw4": 134226209,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 3298,
+     "raw4": 134226210,
+     "raw8": 81,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134226211,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134226212,
+     "raw8": 81,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 8,
+     "dataRaw": 3319,
+     "raw4": 134226213,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       8,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 9,
+     "dataRaw": 3343,
+     "raw4": 134226214,
+     "raw8": 80,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       9,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 10,
+     "dataRaw": 1932,
+     "raw4": 134226215,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       10,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 11,
+     "dataRaw": 1953,
+     "raw4": 134226216,
+     "raw8": 88,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       11,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 896,
+   "recLen": 896
+  },
+  {
+   "index": 8,
+   "m0Raw": 3367,
+   "m4Raw": 134226580,
+   "uid": 7,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134226581,
+     "baseSet": 177,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 1043,
+     "tagRaw": 134226582,
+     "baseSet": 201,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134226584,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134226586,
+       "nameOff": 3377,
+       "hideFlag": 0,
+       "rowSet": 664,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 249,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134226583,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 3391,
+       "raw4": 134226585,
+       "nameOff": 3401,
+       "hideFlag": 0,
+       "rowSet": 683,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 201,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134226587,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134226588,
+     "raw8": 86,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 2293,
+     "raw4": 134226589,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 2314,
+     "raw4": 134226590,
+     "raw8": 81,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 1824,
+     "raw4": 134226591,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 1842,
+     "raw4": 134226592,
+     "raw8": 81,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134226593,
+     "raw8": 1,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134226594,
+     "raw8": 81,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 528,
+   "recLen": 528
+  },
+  {
+   "index": 9,
+   "m0Raw": 3415,
+   "m4Raw": 134227109,
+   "uid": 17,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134227110,
+     "baseSet": 190,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 1043,
+     "tagRaw": 134227111,
+     "baseSet": 214,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134227113,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134227114,
+       "nameOff": 3425,
+       "hideFlag": 0,
+       "rowSet": 672,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 278,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 3439,
+       "raw4": 134236722,
+       "nameOff": 3455,
+       "hideFlag": 0,
+       "rowSet": 956,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 750,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 1617,
+       "raw4": 134241968,
+       "nameOff": 2800,
+       "hideFlag": 0,
+       "rowSet": 1332,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1448,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134227112,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134227115,
+       "nameOff": 3466,
+       "hideFlag": 0,
+       "rowSet": 691,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 230,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 3480,
+       "raw4": 134236723,
+       "nameOff": 3500,
+       "hideFlag": 0,
+       "rowSet": 977,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 747,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 2265,
+       "raw4": 134241969,
+       "nameOff": 2265,
+       "hideFlag": 0,
+       "rowSet": 1342,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1441,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134227116,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134227119,
+     "raw8": 115,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 2906,
+     "raw4": 134227120,
+     "raw8": 11,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 2927,
+     "raw4": 134227121,
+     "raw8": 111,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 1824,
+     "raw4": 134227122,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 1842,
+     "raw4": 134227123,
+     "raw8": 91,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134227124,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134227125,
+     "raw8": 116,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 736,
+   "recLen": 736
+  },
+  {
+   "index": 10,
+   "m0Raw": 3517,
+   "m4Raw": 134228312,
+   "uid": 9,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134228313,
+     "baseSet": 182,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 1043,
+     "tagRaw": 134228314,
+     "baseSet": 206,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134228316,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134228317,
+       "nameOff": 3527,
+       "hideFlag": 0,
+       "rowSet": 673,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 262,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 3544,
+       "raw4": 134237076,
+       "nameOff": 2800,
+       "hideFlag": 0,
+       "rowSet": 963,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1008,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 1577,
+       "raw4": 134240458,
+       "nameOff": 1590,
+       "hideFlag": 0,
+       "rowSet": 974,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1227,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 3,
+       "raw0": 1617,
+       "raw4": 134242058,
+       "nameOff": 3551,
+       "hideFlag": 0,
+       "rowSet": 1479,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1451,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134228315,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134228318,
+       "nameOff": 3565,
+       "hideFlag": 0,
+       "rowSet": 692,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 214,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 3582,
+       "raw4": 134237077,
+       "nameOff": 1249,
+       "hideFlag": 0,
+       "rowSet": 984,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1002,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 1679,
+       "raw4": 134240459,
+       "nameOff": 1692,
+       "hideFlag": 0,
+       "rowSet": 995,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1220,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 3,
+       "raw0": 2265,
+       "raw4": 134242059,
+       "nameOff": 2265,
+       "hideFlag": 0,
+       "rowSet": 1480,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1444,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134228319,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134228320,
+     "raw8": 93,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 3595,
+     "raw4": 134228321,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 3616,
+     "raw4": 134228322,
+     "raw8": 89,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 3637,
+     "raw4": 134228323,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 3655,
+     "raw4": 134228324,
+     "raw8": 94,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134228325,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134228326,
+     "raw8": 93,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 8,
+     "dataRaw": 3673,
+     "raw4": 134228327,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       8,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 9,
+     "dataRaw": 3691,
+     "raw4": 134228328,
+     "raw8": 88,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       9,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 10,
+     "dataRaw": 2371,
+     "raw4": 134228329,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       10,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 11,
+     "dataRaw": 2392,
+     "raw4": 134228330,
+     "raw8": 94,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       11,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 12,
+     "dataRaw": 3709,
+     "raw4": 134228331,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       12,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 13,
+     "dataRaw": 3730,
+     "raw4": 134228332,
+     "raw8": 82,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       13,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 14,
+     "dataRaw": 3092,
+     "raw4": 134228333,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       14,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 15,
+     "dataRaw": 3110,
+     "raw4": 134228334,
+     "raw8": 82,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       15,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 1160,
+   "recLen": 1160
+  },
+  {
+   "index": 11,
+   "m0Raw": 3751,
+   "m4Raw": 134228802,
+   "uid": 4,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134228803,
+     "baseSet": 174,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 1043,
+     "tagRaw": 134228804,
+     "baseSet": 198,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134228806,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134228807,
+       "nameOff": 2495,
+       "hideFlag": 0,
+       "rowSet": 678,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 245,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134228805,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134228808,
+       "nameOff": 3761,
+       "hideFlag": 0,
+       "rowSet": 697,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 197,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134228809,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134228810,
+     "raw8": 88,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 2906,
+     "raw4": 134228811,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 2927,
+     "raw4": 134228812,
+     "raw8": 88,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 1824,
+     "raw4": 134228813,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 1842,
+     "raw4": 134228814,
+     "raw8": 82,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134228815,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134228816,
+     "raw8": 94,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 528,
+   "recLen": 528
+  },
+  {
+   "index": 12,
+   "m0Raw": 3775,
+   "m4Raw": 134229360,
+   "uid": 10,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134229361,
+     "baseSet": 183,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 48,
+     "tagRaw": 134229362,
+     "baseSet": 207,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134229364,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134229365,
+       "nameOff": 3377,
+       "hideFlag": 0,
+       "rowSet": 666,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 265,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134229363,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134229366,
+       "nameOff": 2265,
+       "hideFlag": 0,
+       "rowSet": 685,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 217,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 3785,
+     "raw4": 134229367,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134229368,
+     "raw8": 88,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 2906,
+     "raw4": 134229369,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 2927,
+     "raw4": 134229370,
+     "raw8": 88,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 3637,
+     "raw4": 134229371,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 3655,
+     "raw4": 134229372,
+     "raw8": 88,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134229373,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134229374,
+     "raw8": 94,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 528,
+   "recLen": 528
+  },
+  {
+   "index": 13,
+   "m0Raw": 3802,
+   "m4Raw": 134230924,
+   "uid": 16,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 17,
+     "tagRaw": 134230925,
+     "baseSet": 213,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 32,
+     "tagRaw": 134230926,
+     "baseSet": 189,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 2,
+     "linkRaw": 36,
+     "tagRaw": 134230927,
+     "baseSet": 213,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134230928,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134230930,
+       "nameOff": 3812,
+       "hideFlag": 0,
+       "rowSet": 671,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 275,
+         "revCount": 0
+        },
+        {
+         "layerIdx": 2,
+         "imgSet": 275,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 2
+      },
+      {
+       "index": 1,
+       "raw0": 3823,
+       "raw4": 134237068,
+       "nameOff": 3842,
+       "hideFlag": 0,
+       "rowSet": 964,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1006,
+         "revCount": 0
+        },
+        {
+         "layerIdx": 2,
+         "imgSet": 1006,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 2
+      },
+      {
+       "index": 2,
+       "raw0": 3856,
+       "raw4": 134240396,
+       "nameOff": 3869,
+       "hideFlag": 0,
+       "rowSet": 1266,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1224,
+         "revCount": 0
+        },
+        {
+         "layerIdx": 2,
+         "imgSet": 1224,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 2
+      },
+      {
+       "index": 3,
+       "raw0": 3882,
+       "raw4": 134240397,
+       "nameOff": 3895,
+       "hideFlag": 0,
+       "rowSet": 1267,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1225,
+         "revCount": 0
+        },
+        {
+         "layerIdx": 2,
+         "imgSet": 1225,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 2
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134230929,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 3391,
+       "raw4": 134230931,
+       "nameOff": 3905,
+       "hideFlag": 0,
+       "rowSet": 690,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 227,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 3919,
+       "raw4": 134237069,
+       "nameOff": 3938,
+       "hideFlag": 0,
+       "rowSet": 985,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1000,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 3856,
+       "raw4": 134240398,
+       "nameOff": 3952,
+       "hideFlag": 0,
+       "rowSet": 1271,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1217,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 3,
+       "raw0": 3882,
+       "raw4": 134240399,
+       "nameOff": 3966,
+       "hideFlag": 0,
+       "rowSet": 1272,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1218,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134230932,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       16,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ],
+      [
+       2,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134230933,
+     "raw8": 104,
+     "nodes": [
+      [
+       0,
+       16,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ],
+      [
+       2,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 2,
+     "dataRaw": 2906,
+     "raw4": 134230934,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       16,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ],
+      [
+       2,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 3,
+     "dataRaw": 2927,
+     "raw4": 134230935,
+     "raw8": 104,
+     "nodes": [
+      [
+       0,
+       16,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ],
+      [
+       2,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 4,
+     "dataRaw": 3637,
+     "raw4": 134230936,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       16,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ],
+      [
+       2,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 5,
+     "dataRaw": 3655,
+     "raw4": 134230937,
+     "raw8": 98,
+     "nodes": [
+      [
+       0,
+       16,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ],
+      [
+       2,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134230938,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       16,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ],
+      [
+       2,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134230939,
+     "raw8": 105,
+     "nodes": [
+      [
+       0,
+       16,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ],
+      [
+       2,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 8,
+     "dataRaw": 3983,
+     "raw4": 134230940,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       16,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ],
+      [
+       2,
+       8,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 9,
+     "dataRaw": 4004,
+     "raw4": 134230941,
+     "raw8": 113,
+     "nodes": [
+      [
+       0,
+       16,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ],
+      [
+       2,
+       9,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 10,
+     "dataRaw": 4025,
+     "raw4": 134230942,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       16,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ],
+      [
+       2,
+       10,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 11,
+     "dataRaw": 4043,
+     "raw4": 134230943,
+     "raw8": 98,
+     "nodes": [
+      [
+       0,
+       16,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ],
+      [
+       2,
+       11,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 12,
+     "dataRaw": 3709,
+     "raw4": 134230944,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       16,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ],
+      [
+       2,
+       12,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 13,
+     "dataRaw": 3730,
+     "raw4": 134230945,
+     "raw8": 98,
+     "nodes": [
+      [
+       0,
+       16,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ],
+      [
+       2,
+       13,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 14,
+     "dataRaw": 4061,
+     "raw4": 134230946,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       16,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ],
+      [
+       2,
+       14,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 15,
+     "dataRaw": 4079,
+     "raw4": 134230947,
+     "raw8": 104,
+     "nodes": [
+      [
+       0,
+       16,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ],
+      [
+       2,
+       15,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    }
+   ],
+   "streamEnd": 1424,
+   "recLen": 1424
+  },
+  {
+   "index": 14,
+   "m0Raw": 4097,
+   "m4Raw": 134231524,
+   "uid": 6,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134231525,
+     "baseSet": 387,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 48,
+     "tagRaw": 134231526,
+     "baseSet": 388,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134231528,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134231529,
+       "nameOff": 4115,
+       "hideFlag": 0,
+       "rowSet": 679,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 457,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 4129,
+       "raw4": 134236603,
+       "nameOff": 4152,
+       "hideFlag": 0,
+       "rowSet": 957,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 751,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 4166,
+       "raw4": 100810089,
+       "nameOff": 3842,
+       "hideFlag": 0,
+       "rowSet": 1917,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1914,
+         "revCount": 54
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134231527,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134231530,
+       "nameOff": 4187,
+       "hideFlag": 0,
+       "rowSet": 698,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 456,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 4200,
+       "raw4": 134236604,
+       "nameOff": 3466,
+       "hideFlag": 0,
+       "rowSet": 978,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 748,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 4166,
+       "raw4": 100810090,
+       "nameOff": 1297,
+       "hideFlag": 0,
+       "rowSet": 1920,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1912,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134231531,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134231532,
+     "raw8": 93,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 2293,
+     "raw4": 134231533,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 2314,
+     "raw4": 134231534,
+     "raw8": 88,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 1824,
+     "raw4": 134231535,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 1842,
+     "raw4": 134231536,
+     "raw8": 88,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134231537,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134231538,
+     "raw8": 94,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 2464,
+   "recLen": 2464
+  },
+  {
+   "index": 15,
+   "m0Raw": 4213,
+   "m4Raw": 134232126,
+   "uid": 14,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134232127,
+     "baseSet": 187,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 48,
+     "tagRaw": 134232128,
+     "baseSet": 211,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134232130,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134232131,
+       "nameOff": 1120,
+       "hideFlag": 0,
+       "rowSet": 675,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 271,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134232129,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134232132,
+       "nameOff": 3220,
+       "hideFlag": 0,
+       "rowSet": 694,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 223,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134232133,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134232134,
+     "raw8": 91,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 2293,
+     "raw4": 134232135,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 2314,
+     "raw4": 134232136,
+     "raw8": 91,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 1824,
+     "raw4": 134232137,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 1842,
+     "raw4": 134232138,
+     "raw8": 91,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134232139,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134232140,
+     "raw8": 94,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 528,
+   "recLen": 528
+  },
+  {
+   "index": 16,
+   "m0Raw": 4223,
+   "m4Raw": 134233193,
+   "uid": 15,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134233194,
+     "baseSet": 188,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 1043,
+     "tagRaw": 134233195,
+     "baseSet": 212,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134233197,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134233198,
+       "nameOff": 4233,
+       "hideFlag": 0,
+       "rowSet": 959,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 273,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 1161,
+       "raw4": 134238201,
+       "nameOff": 3377,
+       "hideFlag": 0,
+       "rowSet": 969,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1062,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 4247,
+       "raw4": 134242374,
+       "nameOff": 4254,
+       "hideFlag": 0,
+       "rowSet": 1743,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1590,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134233196,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134233199,
+       "nameOff": 4268,
+       "hideFlag": 0,
+       "rowSet": 980,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 225,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 4282,
+       "raw4": 134238202,
+       "nameOff": 3761,
+       "hideFlag": 0,
+       "rowSet": 990,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1058,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 4298,
+       "raw4": 134242375,
+       "nameOff": 4298,
+       "hideFlag": 0,
+       "rowSet": 1748,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1585,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134233200,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134233201,
+     "raw8": 94,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 2293,
+     "raw4": 134233202,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 2314,
+     "raw4": 134233203,
+     "raw8": 94,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 3637,
+     "raw4": 134233204,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 3655,
+     "raw4": 134233205,
+     "raw8": 94,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 4314,
+     "raw4": 134233206,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 4338,
+     "raw4": 134233207,
+     "raw8": 94,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 8,
+     "dataRaw": 4362,
+     "raw4": 134233208,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       8,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 9,
+     "dataRaw": 4386,
+     "raw4": 134233209,
+     "raw8": 94,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       9,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 10,
+     "dataRaw": 4410,
+     "raw4": 134233210,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       10,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 11,
+     "dataRaw": 4428,
+     "raw4": 134233211,
+     "raw8": 94,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       11,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 12,
+     "dataRaw": 4446,
+     "raw4": 134233212,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       12,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 13,
+     "dataRaw": 4464,
+     "raw4": 134233213,
+     "raw8": 94,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       13,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 14,
+     "dataRaw": 4482,
+     "raw4": 134233214,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       14,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 15,
+     "dataRaw": 4506,
+     "raw4": 134233215,
+     "raw8": 85,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       15,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 1056,
+   "recLen": 1056
+  },
+  {
+   "index": 17,
+   "m0Raw": 4530,
+   "m4Raw": 134233451,
+   "uid": 11,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134233452,
+     "baseSet": 184,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 1043,
+     "tagRaw": 134233453,
+     "baseSet": 208,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134233455,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134233456,
+       "nameOff": 3527,
+       "hideFlag": 0,
+       "rowSet": 668,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 267,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134233454,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134233457,
+       "nameOff": 4540,
+       "hideFlag": 0,
+       "rowSet": 687,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 219,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134233458,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134233459,
+     "raw8": 97,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 2906,
+     "raw4": 134233460,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 2927,
+     "raw4": 134233461,
+     "raw8": 84,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 368,
+   "recLen": 368
+  },
+  {
+   "index": 18,
+   "m0Raw": 4550,
+   "m4Raw": 134233983,
+   "uid": 13,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134233984,
+     "baseSet": 186,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 48,
+     "tagRaw": 134233985,
+     "baseSet": 210,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134233987,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134233988,
+       "nameOff": 1120,
+       "hideFlag": 0,
+       "rowSet": 674,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 270,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134233986,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134233989,
+       "nameOff": 1249,
+       "hideFlag": 0,
+       "rowSet": 693,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 222,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134233990,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134233991,
+     "raw8": 84,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 2293,
+     "raw4": 134233992,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 2314,
+     "raw4": 134233993,
+     "raw8": 88,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 1824,
+     "raw4": 134233994,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 1842,
+     "raw4": 134233995,
+     "raw8": 88,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134233996,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134233997,
+     "raw8": 96,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 528,
+   "recLen": 528
+  },
+  {
+   "index": 19,
+   "m0Raw": 4560,
+   "m4Raw": 134235087,
+   "uid": 12,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134235088,
+     "baseSet": 185,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 48,
+     "tagRaw": 134235089,
+     "baseSet": 209,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134235091,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134235093,
+       "nameOff": 2143,
+       "hideFlag": 0,
+       "rowSet": 677,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 268,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 1550,
+       "raw4": 134237065,
+       "nameOff": 4570,
+       "hideFlag": 0,
+       "rowSet": 965,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1005,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 4587,
+       "raw4": 134240387,
+       "nameOff": 4600,
+       "hideFlag": 0,
+       "rowSet": 1268,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1228,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 3,
+       "raw0": 4613,
+       "raw4": 134242484,
+       "nameOff": 4626,
+       "hideFlag": 0,
+       "rowSet": 1744,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1591,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 4,
+       "raw0": 2265,
+       "raw4": 100810511,
+       "nameOff": 2184,
+       "hideFlag": 0,
+       "rowSet": 1930,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1927,
+         "revCount": 104
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134235090,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134235092,
+       "nameOff": 4640,
+       "hideFlag": 0,
+       "rowSet": 696,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 220,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 1655,
+       "raw4": 134237066,
+       "nameOff": 4657,
+       "hideFlag": 0,
+       "rowSet": 986,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 999,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 4674,
+       "raw4": 134240388,
+       "nameOff": 4687,
+       "hideFlag": 0,
+       "rowSet": 1273,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1221,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 3,
+       "raw0": 1242,
+       "raw4": 134242485,
+       "nameOff": 1249,
+       "hideFlag": 0,
+       "rowSet": 1749,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1586,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 4,
+       "raw0": 2265,
+       "raw4": 100810512,
+       "nameOff": 2265,
+       "hideFlag": 0,
+       "rowSet": 1933,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1924,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134235094,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134235095,
+     "raw8": 96,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 4701,
+     "raw4": 134235096,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 4722,
+     "raw4": 134235097,
+     "raw8": 96,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 3637,
+     "raw4": 134235098,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 3655,
+     "raw4": 134235099,
+     "raw8": 96,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134235100,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134235101,
+     "raw8": 96,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 8,
+     "dataRaw": 4743,
+     "raw4": 134235102,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       8,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 9,
+     "dataRaw": 4767,
+     "raw4": 134235103,
+     "raw8": 84,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       9,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 10,
+     "dataRaw": 4791,
+     "raw4": 134235104,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       10,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 11,
+     "dataRaw": 4809,
+     "raw4": 134235105,
+     "raw8": 96,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       11,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 12,
+     "dataRaw": 4827,
+     "raw4": 134235106,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       12,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 13,
+     "dataRaw": 4848,
+     "raw4": 134235107,
+     "raw8": 84,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       13,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 14,
+     "dataRaw": 2449,
+     "raw4": 134235108,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       2,
+       0
+      ],
+      [
+       1,
+       14,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 15,
+     "dataRaw": 2467,
+     "raw4": 134235109,
+     "raw8": 96,
+     "nodes": [
+      [
+       0,
+       3,
+       0
+      ],
+      [
+       1,
+       15,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 4592,
+   "recLen": 4592
+  },
+  {
+   "index": 20,
+   "m0Raw": 4869,
+   "m4Raw": 134235774,
+   "uid": 18,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 17,
+     "tagRaw": 134235856,
+     "baseSet": 215,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 32,
+     "tagRaw": 134235775,
+     "baseSet": 191,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 2,
+     "linkRaw": 36,
+     "tagRaw": 134235776,
+     "baseSet": 215,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134235778,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134235780,
+       "nameOff": 4879,
+       "hideFlag": 0,
+       "rowSet": 676,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 280,
+         "revCount": 0
+        },
+        {
+         "layerIdx": 2,
+         "imgSet": 280,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 2
+      },
+      {
+       "index": 1,
+       "raw0": 4896,
+       "raw4": 134238176,
+       "nameOff": 4909,
+       "hideFlag": 0,
+       "rowSet": 970,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1061,
+         "revCount": 0
+        },
+        {
+         "layerIdx": 2,
+         "imgSet": 1061,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 2
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134235777,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134235779,
+       "nameOff": 4923,
+       "hideFlag": 0,
+       "rowSet": 695,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 232,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 2235,
+       "raw4": 134238177,
+       "nameOff": 4940,
+       "hideFlag": 0,
+       "rowSet": 991,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1057,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134235781,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       8,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ],
+      [
+       2,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134235782,
+     "raw8": 96,
+     "nodes": [
+      [
+       0,
+       8,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ],
+      [
+       2,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 2,
+     "dataRaw": 4957,
+     "raw4": 134235783,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       8,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ],
+      [
+       2,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 3,
+     "dataRaw": 4975,
+     "raw4": 134235784,
+     "raw8": 94,
+     "nodes": [
+      [
+       0,
+       8,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ],
+      [
+       2,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 4,
+     "dataRaw": 4993,
+     "raw4": 134235785,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       8,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ],
+      [
+       2,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 5,
+     "dataRaw": 5017,
+     "raw4": 134235786,
+     "raw8": 94,
+     "nodes": [
+      [
+       0,
+       8,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ],
+      [
+       2,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134235787,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       8,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ],
+      [
+       2,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134235788,
+     "raw8": 96,
+     "nodes": [
+      [
+       0,
+       8,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ],
+      [
+       2,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 3
+    }
+   ],
+   "streamEnd": 776,
+   "recLen": 776
+  },
+  {
+   "index": 21,
+   "m0Raw": 5041,
+   "m4Raw": 134236372,
+   "uid": 31,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134236373,
+     "baseSet": 463,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 1043,
+     "tagRaw": 134236374,
+     "baseSet": 464,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134236376,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134236377,
+       "nameOff": 3527,
+       "hideFlag": 0,
+       "rowSet": 958,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 598,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134236375,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134236378,
+       "nameOff": 5051,
+       "hideFlag": 0,
+       "rowSet": 979,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 597,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134236379,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134236380,
+     "raw8": 92,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 2293,
+     "raw4": 134236381,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 2314,
+     "raw4": 134236382,
+     "raw8": 103,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 1824,
+     "raw4": 134236383,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 1842,
+     "raw4": 134236384,
+     "raw8": 85,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134236385,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134236386,
+     "raw8": 96,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 528,
+   "recLen": 528
+  },
+  {
+   "index": 22,
+   "m0Raw": 5068,
+   "m4Raw": 134237751,
+   "uid": 19,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134237756,
+     "baseSet": 708,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 48,
+     "tagRaw": 134237757,
+     "baseSet": 709,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134237759,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134237761,
+       "nameOff": 4879,
+       "hideFlag": 0,
+       "rowSet": 971,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1043,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 5078,
+       "raw4": 134240456,
+       "nameOff": 4909,
+       "hideFlag": 0,
+       "rowSet": 1269,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1226,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134237758,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134237760,
+       "nameOff": 1297,
+       "hideFlag": 0,
+       "rowSet": 992,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1038,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 5078,
+       "raw4": 134240457,
+       "nameOff": 5085,
+       "hideFlag": 0,
+       "rowSet": 1274,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1219,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134237762,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134237763,
+     "raw8": 104,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 5102,
+     "raw4": 134237764,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 5123,
+     "raw4": 134237765,
+     "raw8": 97,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 1824,
+     "raw4": 134237766,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 1842,
+     "raw4": 134237767,
+     "raw8": 104,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134237768,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 5144,
+     "raw4": 134237769,
+     "raw8": 104,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 632,
+   "recLen": 632
+  },
+  {
+   "index": 23,
+   "m0Raw": 5162,
+   "m4Raw": 134237752,
+   "uid": 20,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134238760,
+     "baseSet": 710,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 48,
+     "tagRaw": 134238762,
+     "baseSet": 714,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134238764,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134238765,
+       "nameOff": 1066,
+       "hideFlag": 0,
+       "rowSet": 1325,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1044,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134238763,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1188,
+       "raw4": 134238766,
+       "nameOff": 3152,
+       "hideFlag": 0,
+       "rowSet": 1335,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1039,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134238767,
+     "raw8": 20,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134238768,
+     "raw8": 93,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 5172,
+     "raw4": 134238769,
+     "raw8": 20,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 5190,
+     "raw4": 134238770,
+     "raw8": 88,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 1824,
+     "raw4": 134238771,
+     "raw8": 20,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 1842,
+     "raw4": 134238772,
+     "raw8": 94,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134238773,
+     "raw8": 20,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134238774,
+     "raw8": 93,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 528,
+   "recLen": 528
+  },
+  {
+   "index": 24,
+   "m0Raw": 5208,
+   "m4Raw": 134237753,
+   "uid": 22,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134239349,
+     "baseSet": 711,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 1043,
+     "tagRaw": 134239350,
+     "baseSet": 715,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134239352,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134239353,
+       "nameOff": 5218,
+       "hideFlag": 0,
+       "rowSet": 1270,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1045,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134239351,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 5232,
+       "raw4": 134239354,
+       "nameOff": 5246,
+       "hideFlag": 0,
+       "rowSet": 1275,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1040,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134239355,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134239356,
+     "raw8": 99,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 5172,
+     "raw4": 134239357,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 5190,
+     "raw4": 134239358,
+     "raw8": 96,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 1824,
+     "raw4": 134239359,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 1842,
+     "raw4": 134239360,
+     "raw8": 96,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134239361,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134239362,
+     "raw8": 96,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 528,
+   "recLen": 528
+  },
+  {
+   "index": 25,
+   "m0Raw": 5263,
+   "m4Raw": 134237754,
+   "uid": 21,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134239896,
+     "baseSet": 712,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 1043,
+     "tagRaw": 134239897,
+     "baseSet": 716,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134239899,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134239900,
+       "nameOff": 2495,
+       "hideFlag": 0,
+       "rowSet": 1326,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1046,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134239898,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 5232,
+       "raw4": 134239901,
+       "nameOff": 5273,
+       "hideFlag": 0,
+       "rowSet": 1336,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1041,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134239902,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134239903,
+     "raw8": 88,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 5172,
+     "raw4": 134239904,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 5190,
+     "raw4": 134239905,
+     "raw8": 88,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 1824,
+     "raw4": 134239906,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 1842,
+     "raw4": 134239907,
+     "raw8": 88,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134239908,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134239909,
+     "raw8": 94,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 528,
+   "recLen": 528
+  },
+  {
+   "index": 26,
+   "m0Raw": 5286,
+   "m4Raw": 134237755,
+   "uid": 24,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134241026,
+     "baseSet": 873,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 48,
+     "tagRaw": 134241027,
+     "baseSet": 874,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134241029,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134241030,
+       "nameOff": 5296,
+       "hideFlag": 0,
+       "rowSet": 1328,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1352,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 5309,
+       "raw4": 134242365,
+       "nameOff": 5319,
+       "hideFlag": 0,
+       "rowSet": 1745,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1594,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 5329,
+       "raw4": 100810091,
+       "nameOff": 5309,
+       "hideFlag": 0,
+       "rowSet": 1918,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1915,
+         "revCount": 54
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134241028,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 5232,
+       "raw4": 134241031,
+       "nameOff": 5346,
+       "hideFlag": 0,
+       "rowSet": 1338,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1350,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 1,
+       "raw0": 5360,
+       "raw4": 134242366,
+       "nameOff": 5367,
+       "hideFlag": 0,
+       "rowSet": 1750,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1589,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      },
+      {
+       "index": 2,
+       "raw0": 5329,
+       "raw4": 100810092,
+       "nameOff": 5381,
+       "hideFlag": 0,
+       "rowSet": 1921,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1913,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134241032,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134241033,
+     "raw8": 94,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 2906,
+     "raw4": 134241034,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 2927,
+     "raw4": 134241035,
+     "raw8": 89,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 1824,
+     "raw4": 134241036,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 1842,
+     "raw4": 134241037,
+     "raw8": 88,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134241038,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134241039,
+     "raw8": 94,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 2464,
+   "recLen": 2464
+  },
+  {
+   "index": 27,
+   "m0Raw": 5398,
+   "m4Raw": 134241566,
+   "uid": 23,
+   "layers": [
+    {
+     "index": 0,
+     "linkRaw": 32,
+     "tagRaw": 134241567,
+     "baseSet": 875,
+     "partLink": 1,
+     "anchorX": 0,
+     "anchorY": 0
+    },
+    {
+     "index": 1,
+     "linkRaw": 1043,
+     "tagRaw": 134241568,
+     "baseSet": 876,
+     "partLink": 0,
+     "anchorX": 0,
+     "anchorY": 0
+    }
+   ],
+   "parts": [
+    {
+     "index": 0,
+     "nameOff": 48,
+     "raw4": 134241571,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 1053,
+       "raw4": 134241572,
+       "nameOff": 5408,
+       "hideFlag": 0,
+       "rowSet": 1327,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 1,
+         "imgSet": 1353,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    },
+    {
+     "index": 1,
+     "nameOff": 32,
+     "raw4": 134241569,
+     "raw8": 4294967295,
+     "costumes": [
+      {
+       "index": 0,
+       "raw0": 5232,
+       "raw4": 134241573,
+       "nameOff": 5418,
+       "hideFlag": 0,
+       "rowSet": 1337,
+       "rowCut": 0,
+       "raw18": 0,
+       "priceKey": 0,
+       "matches": [
+        {
+         "layerIdx": 0,
+         "imgSet": 1351,
+         "revCount": 0
+        }
+       ],
+       "matchCount": 1
+      }
+     ]
+    }
+   ],
+   "anims": [
+    {
+     "index": 0,
+     "dataRaw": 1746,
+     "raw4": 134241574,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       0,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 1,
+     "dataRaw": 1764,
+     "raw4": 134241575,
+     "raw8": 116,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       1,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 2,
+     "dataRaw": 5428,
+     "raw4": 134241576,
+     "raw8": 10,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       2,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 3,
+     "dataRaw": 5446,
+     "raw4": 134241577,
+     "raw8": 95,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       3,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 4,
+     "dataRaw": 1824,
+     "raw4": 134241578,
+     "raw8": 11,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       4,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 5,
+     "dataRaw": 1842,
+     "raw4": 134241579,
+     "raw8": 86,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       5,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 6,
+     "dataRaw": 1860,
+     "raw4": 134241580,
+     "raw8": 9,
+     "nodes": [
+      [
+       0,
+       0,
+       0
+      ],
+      [
+       1,
+       6,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    },
+    {
+     "index": 7,
+     "dataRaw": 1878,
+     "raw4": 134241581,
+     "raw8": 117,
+     "nodes": [
+      [
+       0,
+       1,
+       0
+      ],
+      [
+       1,
+       7,
+       0
+      ]
+     ],
+     "nodeCount": 2
+    }
+   ],
+   "streamEnd": 528,
+   "recLen": 528
+  }
+ ],
+ "samples": {
+  "uid0": {
+   "p0": [
+    {
+     "name": "삐친 머리",
+     "idx": 0,
+     "set": 661,
+     "cut": 0,
+     "raw18": 0,
+     "priceKey": 0,
+     "matches": [
+      {
+       "layerIdx": 1,
+       "imgSet": 173
+      }
+     ]
+    },
+    {
+     "name": "붕대 착용",
+     "idx": 1,
+     "set": 960,
+     "cut": 0,
+     "raw18": 0,
+     "priceKey": 0,
+     "matches": [
+      {
+       "layerIdx": 1,
+       "imgSet": 1003
+      }
+     ]
+    },
+    {
+     "name": "올백 머리",
+     "idx": 2,
+     "set": 954,
+     "cut": 0,
+     "raw18": 0,
+     "priceKey": 0,
+     "matches": [
+      {
+       "layerIdx": 1,
+       "imgSet": 176
+      }
+     ]
+    },
+    {
+     "name": "젖은 머리",
+     "idx": 3,
+     "set": 972,
+     "cut": 0,
+     "raw18": 0,
+     "priceKey": 0,
+     "matches": [
+      {
+       "layerIdx": 1,
+       "imgSet": 1222
+      }
+     ]
+    },
+    {
+     "name": "반올림 부상",
+     "idx": 4,
+     "set": 1916,
+     "cut": 0,
+     "raw18": 0,
+     "priceKey": 0,
+     "matches": [
+      {
+       "layerIdx": 1,
+       "imgSet": 1911
+      }
+     ]
+    }
+   ],
+   "p1": [
+    {
+     "name": "가죽 코트",
+     "idx": 0,
+     "set": 680,
+     "cut": 0,
+     "raw18": 0,
+     "priceKey": 0,
+     "matches": [
+      {
+       "layerIdx": 0,
+       "imgSet": 172
+      }
+     ]
+    },
+    {
+     "name": "청색 셔츠",
+     "idx": 1,
+     "set": 981,
+     "cut": 0,
+     "raw18": 0,
+     "priceKey": 0,
+     "matches": [
+      {
+       "layerIdx": 0,
+       "imgSet": 997
+      }
+     ]
+    },
+    {
+     "name": "검은 정장",
+     "idx": 2,
+     "set": 975,
+     "cut": 0,
+     "raw18": 0,
+     "priceKey": 0,
+     "matches": [
+      {
+       "layerIdx": 0,
+       "imgSet": 175
+      }
+     ]
+    },
+    {
+     "name": "잠입 점퍼",
+     "idx": 3,
+     "set": 993,
+     "cut": 0,
+     "raw18": 0,
+     "priceKey": 0,
+     "matches": [
+      {
+       "layerIdx": 0,
+       "imgSet": 1215
+      }
+     ]
+    },
+    {
+     "name": "겨울 교복",
+     "idx": 4,
+     "set": 1919,
+     "cut": 0,
+     "raw18": 0,
+     "priceKey": 0,
+     "matches": [
+      {
+       "layerIdx": 0,
+       "imgSet": 1910
+      }
+     ]
+    }
+   ]
+  },
+  "uid8": {
+   "p0": [
+    {
+     "name": "삐친 머리",
+     "idx": 0,
+     "set": 669,
+     "cut": 0,
+     "raw18": 0,
+     "priceKey": 0,
+     "matches": [
+      {
+       "layerIdx": 1,
+       "imgSet": 259
+      }
+     ]
+    },
+    {
+     "name": "신입 머리",
+     "idx": 1,
+     "set": 955,
+     "cut": 0,
+     "raw18": 0,
+     "priceKey": 0,
+     "matches": [
+      {
+       "layerIdx": 1,
+       "imgSet": 749
+      }
+     ]
+    },
+    {
+     "name": "취기 어림",
+     "idx": 2,
+     "set": 1334,
+     "cut": 0,
+     "raw18": 0,
+     "priceKey": 0,
+     "matches": [
+      {
+       "layerIdx": 1,
+       "imgSet": 1450
+      }
+     ]
+    },
+    {
+     "name": "MC 헤어",
+     "idx": 3,
+     "set": 1742,
+     "cut": 0,
+     "raw18": 0,
+     "priceKey": 0,
+     "matches": [
+      {
+       "layerIdx": 1,
+       "imgSet": 1593
+      }
+     ]
+    }
+   ],
+   "p1": [
+    {
+     "name": "남색 재킷",
+     "idx": 0,
+     "set": 688,
+     "cut": 0,
+     "raw18": 0,
+     "priceKey": 0,
+     "matches": [
+      {
+       "layerIdx": 0,
+       "imgSet": 211
+      }
+     ]
+    },
+    {
+     "name": "신입 정장",
+     "idx": 1,
+     "set": 976,
+     "cut": 0,
+     "raw18": 0,
+     "priceKey": 0,
+     "matches": [
+      {
+       "layerIdx": 0,
+       "imgSet": 746
+      }
+     ]
+    },
+    {
+     "name": "경찰 정복",
+     "idx": 2,
+     "set": 1344,
+     "cut": 0,
+     "raw18": 0,
+     "priceKey": 0,
+     "matches": [
+      {
+       "layerIdx": 0,
+       "imgSet": 1443
+      }
+     ]
+    },
+    {
+     "name": "MC 정장",
+     "idx": 3,
+     "set": 1747,
+     "cut": 0,
+     "raw18": 0,
+     "priceKey": 0,
+     "matches": [
+      {
+       "layerIdx": 0,
+       "imgSet": 1588
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

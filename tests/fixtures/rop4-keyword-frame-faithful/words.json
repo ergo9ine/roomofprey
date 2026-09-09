@@ -1,0 +1,158 @@
+{
+  "comment": "Pack-4 KEYWORD frame (5,7)/(2,7) pinned native words, jump tables (PC+8 applied), and classifications.",
+  "binary": ".analysis/rop4/native/libroomofprey4.arm32",
+  "dispatchTables": [
+    {
+      "name": "CreateFrame @0x97f88",
+      "cmp": "0x00097fa8",
+      "cmpWord": "0xe350001e",
+      "addls": "0x00097fac",
+      "addlsWord": "0x908ff100",
+      "base": "0x00097fb4",
+      "default": "0x00098770",
+      "slot7": "0x00097fd0",
+      "target7": "0x0009861c"
+    },
+    {
+      "name": "CreateFrame scene setup @0x98090",
+      "cmp": "0x0009808c",
+      "cmpWord": "0xe356001d",
+      "addls": "0x00098090",
+      "addlsWord": "0x908ff106",
+      "base": "0x00098098",
+      "default": "0x00098120",
+      "slot7": "0x000980b4",
+      "target7": "0x00098274"
+    },
+    {
+      "name": "Keyword::KW_TabInit @0xa59c0",
+      "sub": "0x000a59c8",
+      "subWord": "0xe2413009",
+      "cmp": "0x000a59d8",
+      "cmpWord": "0xe3530003",
+      "addls": "0x000a59dc",
+      "addlsWord": "0x908ff103",
+      "base": "0x000a59e4",
+      "default": "0x000a5a08",
+      "cases": [
+        { "tab": 9, "name": "04_c_tep_all", "tabIdx": 3, "slot": "0x000a59e4", "target": "0x000a5b04", "strId": "0xc2" },
+        { "tab": 10, "name": "04_c_tep_k01", "tabIdx": 0, "slot": "0x000a59e8", "target": "0x000a5aec", "strId": "0xc3" },
+        { "tab": 11, "name": "04_c_tep_k02", "tabIdx": 1, "slot": "0x000a59ec", "target": "0x000a5ad4", "strId": "0xc4" },
+        { "tab": 12, "name": "04_c_tep_k03", "tabIdx": 2, "slot": "0x000a59f0", "target": "0x000a59f4", "strId": "0xc5" }
+      ]
+    },
+    {
+      "name": "Keyword::KW_GetKeyListMaxCount @0xa4638",
+      "cmp": "0x000a4640",
+      "cmpWord": "0xe3510003",
+      "addls": "0x000a4644",
+      "addlsWord": "0x908ff101",
+      "base": "0x000a464c",
+      "default": "0x000a4678",
+      "cases": [
+        { "cat": 0, "slot": "0x000a464c", "target": "0x000a46bc", "bankOffset": "0x1938" },
+        { "cat": 1, "slot": "0x000a4650", "target": "0x000a469c", "bankOffset": "0x193a" },
+        { "cat": 2, "slot": "0x000a4654", "target": "0x000a465c", "bankOffset": "0x193c" },
+        { "cat": 3, "slot": "0x000a4658", "target": "0x000a467c", "bankOffset": "0x193e" }
+      ]
+    },
+    {
+      "name": "Keyword::onReleasedComponent @0xa5b24",
+      "sub": "0x000a5b2c",
+      "subWord": "0xe2413004",
+      "cmp": "0x000a5b3c",
+      "cmpWord": "0xe3530019",
+      "addls": "0x000a5b40",
+      "addlsWord": "0x908ff103",
+      "base": "0x000a5b48",
+      "default": "0x000a5c18",
+      "cases": [
+        { "comp": 4, "name": "04_c_m_pro", "role": "nav ProfileBase (5,4)", "slot": "0x000a5b48", "target": "0x000a5c24", "sfx": "0x656" },
+        { "comp": 5, "name": "04_c_m_key", "role": "self Keyword (5,7) no-op", "slot": "0x000a5b4c", "target": "0x000a5c18", "sfx": null },
+        { "comp": 6, "name": "04_c_m_end", "role": "nav ColEnd (5,8)", "slot": "0x000a5b50", "target": "0x000a5c64", "sfx": "0x656" },
+        { "comp": 7, "name": "04_c_m_miss", "role": "nav Mission (5,9)", "slot": "0x000a5b54", "target": "0x000a5c70", "sfx": "0x656" },
+        { "comp": 8, "name": "04_c_box", "role": "container box no-op", "slot": "0x000a5b58", "target": "0x000a5c18", "sfx": null },
+        { "comp": 9, "name": "04_c_tep_all", "role": "tab 0 ALL", "slot": "0x000a5b5c", "target": "0x000a5c7c", "sfx": "0x656" },
+        { "comp": 10, "name": "04_c_tep_k01", "role": "tab 1 Category 0", "slot": "0x000a5b60", "target": "0x000a5c7c", "sfx": "0x656" },
+        { "comp": 11, "name": "04_c_tep_k02", "role": "tab 2 Category 1", "slot": "0x000a5b64", "target": "0x000a5c7c", "sfx": "0x656" },
+        { "comp": 12, "name": "04_c_tep_k03", "role": "tab 3 Category 2", "slot": "0x000a5b68", "target": "0x000a5c7c", "sfx": "0x656" },
+        { "comp": 13, "name": "04_c_box_nex", "role": "next page arrow", "slot": "0x000a5b6c", "target": "0x000a5d08", "sfx": "0x656" },
+        { "comp": 14, "name": "04_c_box_pre", "role": "prev page arrow", "slot": "0x000a5b70", "target": "0x000a5e24", "sfx": "0x656" },
+        { "comp": 15, "name": "04_c_scrollbar", "role": "achievement track no-op", "slot": "0x000a5b74", "target": "0x000a5c18", "sfx": null },
+        { "comp": 16, "name": "04_c_boxmore", "role": "detail toggle / open CollectDetail (2,6)", "slot": "0x000a5b78", "target": "0x000a5eb4", "sfx": "0x656" },
+        { "comp": 17, "name": "04_c_key01", "role": "cell 0 select / detail", "slot": "0x000a5b7c", "target": "0x000a5f44", "sfx": "0x66a" },
+        { "comp": 18, "name": "04_c_key02", "role": "cell 1 select / detail", "slot": "0x000a5b80", "target": "0x000a5f44", "sfx": "0x66a" },
+        { "comp": 19, "name": "04_c_key03", "role": "cell 2 select / detail", "slot": "0x000a5b84", "target": "0x000a5f44", "sfx": "0x66a" },
+        { "comp": 20, "name": "04_c_key04", "role": "cell 3 select / detail", "slot": "0x000a5b88", "target": "0x000a5f44", "sfx": "0x66a" },
+        { "comp": 21, "name": "04_c_key05", "role": "cell 4 select / detail", "slot": "0x000a5b8c", "target": "0x000a5f44", "sfx": "0x66a" },
+        { "comp": 22, "name": "04_c_key06", "role": "cell 5 select / detail", "slot": "0x000a5b90", "target": "0x000a5f44", "sfx": "0x66a" },
+        { "comp": 23, "name": "04_c_key07", "role": "cell 6 select / detail", "slot": "0x000a5b94", "target": "0x000a5f44", "sfx": "0x66a" },
+        { "comp": 24, "name": "04_c_key08", "role": "cell 7 select / detail", "slot": "0x000a5b98", "target": "0x000a5f44", "sfx": "0x66a" },
+        { "comp": 25, "name": "04_c_key09", "role": "cell 8 select / detail", "slot": "0x000a5b9c", "target": "0x000a5f44", "sfx": "0x66a" },
+        { "comp": 26, "name": "04_c_key10", "role": "cell 9 select / detail", "slot": "0x000a5ba0", "target": "0x000a5f44", "sfx": "0x66a" },
+        { "comp": 27, "name": "04_c_key11", "role": "cell 10 select / detail", "slot": "0x000a5ba4", "target": "0x000a5f44", "sfx": "0x66a" },
+        { "comp": 28, "name": "04_c_key12", "role": "cell 11 select / detail", "slot": "0x000a5ba8", "target": "0x000a5f44", "sfx": "0x66a" },
+        { "comp": 29, "name": "00_c_close", "role": "close frame TopState (4,0)/(4,2)", "slot": "0x000a5bac", "target": "0x000a5bb0", "sfx": "0x652" }
+      ]
+    }
+  ],
+  "readersAndWriters": {
+    "keywordBank": "GameData + 0x10b",
+    "keywordBankBitWidth": 2,
+    "getSwitchKeyword": "0x00090474",
+    "setSwitchKeyword": "0x00090494",
+    "setSwitchKeywordRead": "0x000904b8",
+    "readMarkValue": 2,
+    "readMarkWriterSites": [
+      "0x000a62c4",
+      "0x000a631c",
+      "0x00053fa8"
+    ],
+    "pagePaintReader": "0x000a4b48",
+    "pagePaintArms": {
+      "field0": { "state": "LOCKED", "activated": 1, "action": 8, "site": "0x000a4bc8" },
+      "field1": { "state": "UNREAD", "activated": 1, "action": "1 or 5", "site": "0x000a4c58" },
+      "field2": { "state": "READ", "activated": 1, "action": "0 or 4", "site": "0x000a4cd4" },
+      "field3": { "state": "UNUSED", "activated": 0, "action": null, "site": "0x000a4bf4" }
+    }
+  },
+  "detailPage": {
+    "framePair": [2, 6],
+    "className": "CollectDetail",
+    "ctor": "0x00054e88",
+    "uiScene": "6_COLLEC_DTAIL",
+    "textSources": {
+      "keywordCsv": { "id": 1587, "rowWidth": 16, "titleOffset": 8, "bodyOffset": 12, "imgIdxOffset": 4 },
+      "roomCsv": { "id": 1591, "rowWidth": 12, "nameOffset": 4 },
+      "episodeCsv": { "id": 1585, "rowWidth": 24, "nameOffset": 12 }
+    },
+    "imageRecordBase": 531,
+    "imageRecordFormula": "df(531 + imgIdx)_0",
+    "imageLoadProc": "0x000540bc",
+    "imageFreeProc": "0x00054098"
+  },
+  "classifications": {
+    "IMMEDIATE": [
+      "comp IDs 4..7, 8, 9..12, 13, 14, 15, 16, 17..28, 29 in Keyword",
+      "comp IDs 4..15 in CollectDetail",
+      "Action IDs 0, 1, 2, 4, 5, 8",
+      "Colors 0xff000000, 0x00260b00, dim alpha 0xbe (190)",
+      "SFX IDs 0x652 (1618), 0x656 (1622), 0x66a (1642)",
+      "Keyword detail offsets: X = W/2 - 86, Y = H/2 + 91; X = W/2 - 69, Y = H/2 + 90; X = W/2 + 114, Y = H/2 + 90",
+      "CollectDetail text offsets: X = W/2 + 24, Y = H/2 - 62; X = W/2 - 76, Y = H/2 - 27; X = W/2 - 76, Y = H/2 - 5, wrap width 220",
+      "ChangeFrame pairs (5,4), (5,7), (5,8), (5,9), (2,6), (4,0), (4,2)",
+      "Allocations: 0xcc (204 bytes) for Keyword, 0xe8 (232 bytes) for CollectDetail"
+    ],
+    "CONSTANT-RAM": [
+      "Color pool: 0x00222222, 0x00645a4e, 0x00cbc4ba, 0x00948b7f",
+      "UI Scene 7 (7_COLLEC_KEY, 32 comps) in df1882_0",
+      "UI Scene 6 (6_COLLEC_DTAIL, 20 comps) in df1882_0",
+      "CSVData tables: keyword df1587_0 (stride 16), room df1591_0 (stride 12), episode df1585_0 (stride 24)",
+      "Image record base 531 (df(531 + imgIdx)_0)",
+      "Wire arts: 35, 34, 30..33, 36, 37..40, 46, 47, 48, 49, 51, 2"
+    ],
+    "DEVICE-DERIVED": [
+      "Live display halves: W/2 = [graphics+0x20] >> 1 and H/2 = [graphics+0x24] >> 1"
+    ]
+  }
+}

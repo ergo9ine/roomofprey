@@ -1,0 +1,259 @@
+{
+ "ending": 23,
+ "status": "VERIFIED-MODEL",
+ "title": "추리 실패",
+ "section": 0,
+ "site": {
+  "scene": 141,
+  "funcChunk": 3,
+  "byteOffset": 75,
+  "op": 18,
+  "arg": 23
+ },
+ "needs": [],
+ "steps": [
+  {
+   "n": 0,
+   "beforeMap": 1,
+   "action": {
+    "enter": 164
+   },
+   "bank": {
+    "mapId": 141,
+    "wait": "gameover",
+    "events": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     16,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1
+    ],
+    "char": [
+     80
+    ],
+    "keyword": [
+     170,
+     168,
+     0,
+     0,
+     0,
+     32
+    ],
+    "select": [],
+    "situ": [],
+    "mission": [
+     16
+    ],
+    "profile": [
+     128,
+     0,
+     8
+    ],
+    "passChar": [
+     16
+    ],
+    "inventory": [
+     54,
+     0
+    ],
+    "heroChar": 0,
+    "useDataChar": 0,
+    "useData": [
+     -1,
+     -1
+    ],
+    "cursorType": 0,
+    "charHp": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "rTimerOn": false,
+    "tickTimeS": -1,
+    "tickEvtNum": -1,
+    "timerLimit": 0,
+    "profileEndings": [
+     0,
+     0,
+     128,
+     0
+    ],
+    "clearCount": 0
+   }
+  }
+ ],
+ "picks": [
+  0,
+  0
+ ],
+ "openingBank": {
+  "mapId": 1,
+  "wait": null,
+  "events": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   16
+  ],
+  "char": [
+   80
+  ],
+  "keyword": [
+   170,
+   168,
+   0,
+   0,
+   0,
+   32
+  ],
+  "select": [],
+  "situ": [],
+  "mission": [],
+  "profile": [
+   128,
+   0,
+   8
+  ],
+  "passChar": [
+   16
+  ],
+  "inventory": [
+   54,
+   0
+  ],
+  "heroChar": 0,
+  "useDataChar": 0,
+  "useData": [
+   -1,
+   -1
+  ],
+  "cursorType": 0,
+  "charHp": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "rTimerOn": false,
+  "tickTimeS": -1,
+  "tickEvtNum": -1,
+  "timerLimit": 0,
+  "profileEndings": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "clearCount": 0
+ },
+ "terminal": {
+  "kind": "gameover",
+  "mapId": 141,
+  "gameoverId": 23,
+  "profileEndings": [
+   0,
+   0,
+   128,
+   0
+  ]
+ },
+ "navigation": {
+  "navigated": false,
+  "facadeEnters": 1,
+  "inEngineTransitions": 0
+ }
+}

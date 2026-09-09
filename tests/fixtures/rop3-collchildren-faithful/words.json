@@ -1,0 +1,1725 @@
+{
+ "branches": {
+  "char.bl_cntenable": {
+   "addr": "0x3402c",
+   "target": "0x4c98c",
+   "targetSym": "GameData_getCountEnableChar"
+  },
+  "char.bl_selchar": {
+   "addr": "0x33cd8",
+   "target": "0x33460",
+   "targetSym": "CharMenu_selChar"
+  },
+  "char.bl_selchar6": {
+   "addr": "0x33d1c",
+   "target": "0x33460",
+   "targetSym": "CharMenu_selChar"
+  },
+  "char.bl_setmenu": {
+   "addr": "0x34048",
+   "target": "0x7745c",
+   "targetSym": "MenuFrame_setMenu"
+  },
+  "char.bl_setpage": {
+   "addr": "0x34054",
+   "target": "0x775f0",
+   "targetSym": "MenuFrame_setPage"
+  },
+  "char.key_b_charinfo": {
+   "addr": "0x33ecc",
+   "target": "0x329c4",
+   "targetSym": "CharInfoMenu_OnMsgOpen"
+  },
+  "char.key_b_collmain": {
+   "addr": "0x33f10",
+   "target": "0x8e05c",
+   "targetSym": "CollMain_OnMsgOpen"
+  },
+  "char.key_b_gmleft": {
+   "addr": "0x33ef0",
+   "target": "0x56318",
+   "targetSym": "GameMenu_LeftRight"
+  },
+  "char.page10_b": {
+   "addr": "0x34144",
+   "target": "0x90154",
+   "targetSym": "stuSetPage"
+  },
+  "char.page11_b": {
+   "addr": "0x34134",
+   "target": "0x90154",
+   "targetSym": "stuSetPage"
+  },
+  "char.pct_bl": {
+   "addr": "0x33fb8",
+   "target": "0x8ccc0",
+   "targetSym": "CollMain_drawPercent"
+  },
+  "collmain.case0_b": {
+   "addr": "0x8cc78",
+   "target": "0x8ccb4",
+   "targetSym": null
+  },
+  "collmain.case1_b": {
+   "addr": "0x8cc7c",
+   "target": "0x8cca8",
+   "targetSym": null
+  },
+  "collmain.case2_b": {
+   "addr": "0x8cc80",
+   "target": "0x8cc9c",
+   "targetSym": null
+  },
+  "collmain.case3_b": {
+   "addr": "0x8cc84",
+   "target": "0x8cc88",
+   "targetSym": null
+  },
+  "collmain.default_b": {
+   "addr": "0x8cc74",
+   "target": "0x8cc90",
+   "targetSym": null
+  },
+  "collmain.default_bl_popup": {
+   "addr": "0x8cc98",
+   "target": "0x7759c",
+   "targetSym": "MenuFrame_keyPressPopupMsg"
+  },
+  "collmain.row0_bl_charmenu": {
+   "addr": "0x8ccb8",
+   "target": "0x34064",
+   "targetSym": "CharMenu_OnMsgOpen"
+  },
+  "collmain.row1_bl_keyword": {
+   "addr": "0x8ccac",
+   "target": "0x6c94c",
+   "targetSym": "KeywordMenu_OnMsgOpen"
+  },
+  "collmain.row2_bl_ending": {
+   "addr": "0x8cca0",
+   "target": "0x8c754",
+   "targetSym": "EndingMenu_OnMsgOpen"
+  },
+  "collmain.row3_bl_mission": {
+   "addr": "0x8cc8c",
+   "target": "0x87998",
+   "targetSym": "MissionMenu_OnMsgOpen"
+  },
+  "enddsc.close_b": {
+   "addr": "0x8c854",
+   "target": "0x8c754",
+   "targetSym": "EndingMenu_OnMsgOpen"
+  },
+  "ending.back_b_collmain": {
+   "addr": "0x8e1e0",
+   "target": "0x8e05c",
+   "targetSym": "CollMain_OnMsgOpen"
+  },
+  "ending.bar_bl": {
+   "addr": "0x8d004",
+   "target": "0x78304",
+   "targetSym": "MenuFrame_drawScrollBar"
+  },
+  "ending.bl_setmenu": {
+   "addr": "0x8c738",
+   "target": "0x7745c",
+   "targetSym": "MenuFrame_setMenu"
+  },
+  "ending.bl_setpage": {
+   "addr": "0x8c748",
+   "target": "0x775f0",
+   "targetSym": "MenuFrame_setPage"
+  },
+  "ending.confirm_b_enddsc": {
+   "addr": "0x8e1d8",
+   "target": "0x8c338",
+   "targetSym": "EndDscMenu_OnMsgOpen"
+  },
+  "ending.pct_bl": {
+   "addr": "0x8ce68",
+   "target": "0x8ccc0",
+   "targetSym": "CollMain_drawPercent"
+  },
+  "ending.touch_range_bls": {
+   "addr": "0x8c638",
+   "target": "0x8c684",
+   "targetSym": null
+  },
+  "ending.writer_bls": {
+   "addr": "0x4f468",
+   "target": "0x4f470",
+   "targetSym": null
+  },
+  "hud.bl_minimap": {
+   "addr": "0x51148",
+   "target": "0x86e04",
+   "targetSym": "MiniMap_OnMsgOpen"
+  },
+  "hud.bl_mission": {
+   "addr": "0x510f4",
+   "target": "0x87998",
+   "targetSym": "MissionMenu_OnMsgOpen"
+  },
+  "minimap.award_bl": {
+   "addr": "0x86f78",
+   "target": "0x4eda4",
+   "targetSym": "GameData_setMissionSwitch"
+  },
+  "mission.bar_bl": {
+   "addr": "0x87630",
+   "target": "0x78304",
+   "targetSym": "MenuFrame_drawScrollBar"
+  },
+  "mission.key_default": {
+   "addr": "0x86fd4",
+   "target": "0x870fc",
+   "targetSym": null
+  },
+  "mission.key_m5": {
+   "addr": "0x87004",
+   "target": "0x870fc",
+   "targetSym": null
+  },
+  "mission.pct_bl": {
+   "addr": "0x8779c",
+   "target": "0x8ccc0",
+   "targetSym": "CollMain_drawPercent"
+  },
+  "mission.render_beq": {
+   "addr": "0x878a0",
+   "target": "0x878ac",
+   "targetSym": null
+  }
+ },
+ "classifications": {
+  "PC8": "applied @0x8cc70 and @0x86fd0 (addls+4 = DEFAULT, verified in tests above)",
+  "charIds": "IMMEDIATE bound 10 @0x4ca14; table _enAbledCharIdx @0xb2d14 (12 B, u8)",
+  "endingsCount": "IMMEDIATE 0x1e @0x8c734; writer gate 0x1d @0x4f45c",
+  "grids": "origins/pitches DEVICE-DERIVED CX/CY +/- IMMEDIATE offsets; art children + colours IMMEDIATE; switch banks + paper gate CONSTANT-RAM",
+  "missionCount": "IMMEDIATE 20 @0x87978; recount bound @0x87a88",
+  "missionShift": "NONE - render gate @0x8789c cmp #0x11 / @0x878a0 beq; chrome y-values context-identical (bar+label+count in-game vs subtitle+percent out-of-game)",
+  "percents": "positions DEVICE-DERIVED (live _lcdG +0x48/+0x4a); denominators IMMEDIATE 30/20/100; numerators CONSTANT-RAM _iEndingCnt 0xbf312 / _iOpenMission 0xbf29c / _iCharCnt 0xbf35e"
+ },
+ "endingTouch": {
+  "base": 15003,
+  "cancel": 15000,
+  "down": 15002,
+  "gridHigh": 15023,
+  "gridLow": 15003,
+  "up": 15001
+ },
+ "got": {
+  "bInGame": {
+   "sym": "_bInGame",
+   "val": "0xbe36c"
+  },
+  "cGMImage_drawIcon": {
+   "sym": "_cGMImage",
+   "val": "0xbcc14"
+  },
+  "cGUIImage_plate": {
+   "sym": "_cGUIImage",
+   "val": "0xbcba8"
+  },
+  "cMMImage_plate": {
+   "sym": "_cMMImage",
+   "val": "0xbe320"
+  },
+  "cMiniFloorImg": {
+   "sym": "_cMiniFloorImg",
+   "val": "0xbf250"
+  },
+  "cSprMiniMap": {
+   "sym": "_cSprMiniMap",
+   "val": "0xbf258"
+  },
+  "charMenu": {
+   "sym": "_charMenu",
+   "val": "0xb786c"
+  },
+  "enAbledCharIdx": {
+   "sym": "_enAbledCharIdx",
+   "val": "0xb2d14"
+  },
+  "endMenu": {
+   "sym": "_endMenu",
+   "val": "0xbf328"
+  },
+  "iCharCnt": {
+   "sym": "_iCharCnt",
+   "val": "0xbf35e"
+  },
+  "iCollAllCnt": {
+   "sym": "_iCollAllCnt",
+   "val": "0xbf310"
+  },
+  "iCompPercent": {
+   "sym": "_iCompPercent",
+   "val": "0xbf340"
+  },
+  "iEndingCnt": {
+   "sym": "_iEndingCnt",
+   "val": "0xbf312"
+  },
+  "iGmPaperSprMot": {
+   "sym": "_iGmUiFrm",
+   "val": "0xbcd4d"
+  },
+  "iKeyCnt": {
+   "sym": "_iKeyCnt",
+   "val": "0xbf314"
+  },
+  "iMiniMapIdx": {
+   "sym": "_iSceneBgmIdx",
+   "val": "0xbe365"
+  },
+  "iMnMapFloor": {
+   "sym": "_iMnMapFloor",
+   "val": "0xbf240"
+  },
+  "iMnMapMotIdx": {
+   "sym": "_iMnMapMotIdx",
+   "val": "0xbf2cc"
+  },
+  "iOpenMission": {
+   "sym": "_iOpenMission",
+   "val": "0xbf29c"
+  },
+  "isMipimapOn": {
+   "sym": "_isMipimapOn",
+   "val": "0xbf24e"
+  },
+  "lcdG": {
+   "sym": "_lcdG",
+   "val": "0xbc1d4"
+  },
+  "missionMenu": {
+   "sym": "_missionMenu",
+   "val": "0xbf2b4"
+  },
+  "sprCMEff": {
+   "sym": "_SprCMEff",
+   "val": "0xbe370"
+  },
+  "sprCharMenu": {
+   "sym": "_sprCharMenu",
+   "val": "0xb7828"
+  }
+ },
+ "gotBase": "0xa6900",
+ "missionKeySlots": {
+  "-1": {
+   "slot": "0x87014",
+   "target": "0x87100"
+  },
+  "-16": {
+   "slot": "0x86fd8",
+   "target": "0x87114"
+  },
+  "-2": {
+   "slot": "0x87010",
+   "target": "0x87100"
+  },
+  "-3": {
+   "slot": "0x8700c",
+   "target": "0x8713c"
+  },
+  "-4": {
+   "slot": "0x87008",
+   "target": "0x8713c"
+  },
+  "-5": {
+   "slot": "0x87004",
+   "target": "0x870fc"
+  },
+  "49": {
+   "slot": "0x870dc",
+   "target": "0x870fc"
+  },
+  "50": {
+   "slot": "0x870e0",
+   "target": "0x87100"
+  },
+  "51": {
+   "slot": "0x870e4",
+   "target": "0x870fc"
+  },
+  "52": {
+   "slot": "0x870e8",
+   "target": "0x8713c"
+  },
+  "53": {
+   "slot": "0x870ec",
+   "target": "0x870fc"
+  },
+  "54": {
+   "slot": "0x870f0",
+   "target": "0x8713c"
+  },
+  "55": {
+   "slot": "0x870f4",
+   "target": "0x87114"
+  },
+  "56": {
+   "slot": "0x870f8",
+   "target": "0x87100"
+  }
+ },
+ "source": {
+  "bin": ".analysis/rop3/native/guest3.arm32",
+  "bytes": 1135454,
+  "sha_note": "VA == file offset"
+ },
+ "words": {
+  "char.and_total": {
+   "addr": "0x34034",
+   "note": "and r1,r0,#0xff (rows = enabled count)",
+   "word": "0xe20010ff"
+  },
+  "char.bl_cntenable": {
+   "addr": "0x3402c",
+   "note": "bl GameData_getCountEnableChar(1)",
+   "word": "0xeb006256"
+  },
+  "char.bl_selchar": {
+   "addr": "0x33cd8",
+   "note": "bl CharMenu_selChar (move row)",
+   "word": "0xebfffde0"
+  },
+  "char.bl_selchar6": {
+   "addr": "0x33d1c",
+   "note": "bl CharMenu_selChar",
+   "word": "0xebfffdcf"
+  },
+  "char.bl_setmenu": {
+   "addr": "0x34048",
+   "note": "bl MenuFrame_setMenu",
+   "word": "0xeb010d03"
+  },
+  "char.bl_setpage": {
+   "addr": "0x34054",
+   "note": "bl MenuFrame_setPage",
+   "word": "0xeb010d65"
+  },
+  "char.grid_x0": {
+   "addr": "0x33528",
+   "note": "sub r5,r5,#0x6f (x0 = CX-0x6f)",
+   "word": "0xe245506f"
+  },
+  "char.grid_y0_in": {
+   "addr": "0x334ec",
+   "note": "sub sl,sl,#0xf (y0 = CY-0xf in-game)",
+   "word": "0xe24aa00f"
+  },
+  "char.grid_y0_out": {
+   "addr": "0x33a7c",
+   "note": "sub sl,sl,#0x1b (y0 = CY-0x1b out-of-game)",
+   "word": "0xe24aa01b"
+  },
+  "char.id_read": {
+   "addr": "0x33678",
+   "note": "ldrb r7,[lr,r8,asr#24] (id = _enAbledCharIdx[row])",
+   "word": "0xe7de7c48"
+  },
+  "char.idbound_10": {
+   "addr": "0x4ca14",
+   "note": "cmp r0,#0xa000000 (ids 0..9: reader stops at 10)",
+   "word": "0xe350040a"
+  },
+  "char.idbound_exit": {
+   "addr": "0x4ca18",
+   "note": "beq -> exit",
+   "word": "0xa000018"
+  },
+  "char.job_bl": {
+   "addr": "0x3369c",
+   "note": "bl ItemData_getCharJob",
+   "word": "0xeb00dbf1"
+  },
+  "char.job_x": {
+   "addr": "0x335b8",
+   "note": "add r2,r2,#0x2b (job column +0x2b)",
+   "word": "0xe282202b"
+  },
+  "char.key16_arm": {
+   "addr": "0x33e64",
+   "note": "beq 0x33ef4 (-16 close)",
+   "word": "0xa000022"
+  },
+  "char.key_b_charinfo": {
+   "addr": "0x33ecc",
+   "note": "b CharInfoMenu_OnMsgOpen (confirm -5/0x35)",
+   "word": "0xeafffabc"
+  },
+  "char.key_b_collmain": {
+   "addr": "0x33f10",
+   "note": "b CollMain_OnMsgOpen (back out-of-game)",
+   "word": "0xea016851"
+  },
+  "char.key_b_gmleft": {
+   "addr": "0x33ef0",
+   "note": "b GameMenu_LeftRight (0x31/0x33 in-game)",
+   "word": "0xea008908"
+  },
+  "char.mov_r0": {
+   "addr": "0x34044",
+   "note": "mov r0,r6 (menu)",
+   "word": "0xe1a00006"
+  },
+  "char.mov_r1_7": {
+   "addr": "0x34050",
+   "note": "mov r1,#7 (setPage 7)",
+   "word": "0xe3a01007"
+  },
+  "char.mov_r2_1": {
+   "addr": "0x34040",
+   "note": "mov r2,#1 (cols = 1: it is a ROW LIST)",
+   "word": "0xe3a02001"
+  },
+  "char.mov_r3": {
+   "addr": "0x34038",
+   "note": "mov r3,r1 (total arg)",
+   "word": "0xe1a03001"
+  },
+  "char.name_bl": {
+   "addr": "0x33690",
+   "note": "bl ItemData_getCharName",
+   "word": "0xeb00dbf9"
+  },
+  "char.page10": {
+   "addr": "0x34138",
+   "note": "mov r0,#0x10 (page 0x10)",
+   "word": "0xe3a00010"
+  },
+  "char.page10_b": {
+   "addr": "0x34144",
+   "note": "b stuSetPage(0x10)",
+   "word": "0xea017002"
+  },
+  "char.page11": {
+   "addr": "0x34128",
+   "note": "mov r0,#0x11 (curSel>=7 -> T_D_MM page 0x11)",
+   "word": "0xe3a00011"
+  },
+  "char.page11_b": {
+   "addr": "0x34134",
+   "note": "b stuSetPage(0x11)",
+   "word": "0xea017006"
+  },
+  "char.page3": {
+   "addr": "0x34148",
+   "note": "mov r0,#3 (in-game base page 3)",
+   "word": "0xe3a00003"
+  },
+  "char.page_cmp": {
+   "addr": "0x34120",
+   "note": "cmp r3, perPage (curSel vs 7)",
+   "word": "0xe1530842"
+  },
+  "char.pct_bl": {
+   "addr": "0x33fb8",
+   "note": "bl CollMain_drawPercent",
+   "word": "0xeb016340"
+  },
+  "char.pct_denom": {
+   "addr": "0x33fb4",
+   "note": "mov r2,#0x64 (denominator 100)",
+   "word": "0xe3a02064"
+  },
+  "char.pct_x": {
+   "addr": "0x33f98",
+   "note": "sub r0,r0,#0x6b (CX-0x6b)",
+   "word": "0xe240006b"
+  },
+  "char.pct_y": {
+   "addr": "0x33f94",
+   "note": "sub r1,r1,#0x33 (CY-0x33, NOT 0x32)",
+   "word": "0xe2411033"
+  },
+  "char.render_gate": {
+   "addr": "0x33fdc",
+   "note": "cmp r3,#6 (in-game render gate _iGmPaperSprMot==6)",
+   "word": "0xe3530006"
+  },
+  "char.row_guard": {
+   "addr": "0x33574",
+   "note": "cmp r3,#0xb000000 (start>11 draws nothing)",
+   "word": "0xe353040b"
+  },
+  "char.row_pitch": {
+   "addr": "0x33664",
+   "note": "add sl,sl,#0x14 (row pitch 20)",
+   "word": "0xe28aa014"
+  },
+  "char.sub_mova": {
+   "addr": "0x33f60",
+   "note": "mov r1,#0xa (subtitle Text(5,0xa))",
+   "word": "0xe3a0100a"
+  },
+  "char.sub_x": {
+   "addr": "0x33f78",
+   "note": "add r1,r1,#0x1c (drawSubTitle CX+0x1c)",
+   "word": "0xe281101c"
+  },
+  "char.switch_bl": {
+   "addr": "0x336c8",
+   "note": "bl GameData_getSwitchChar",
+   "word": "0xeb006497"
+  },
+  "char.touch_cancel": {
+   "addr": "0x33c60",
+   "note": "add r1,#0x18 (15000 cancel)",
+   "word": "0xe2811018"
+  },
+  "char.touch_confirm": {
+   "addr": "0x33df4",
+   "note": "mvn r0,#4 (-5 on the cursor row)",
+   "word": "0xe3e00004"
+  },
+  "char.touch_equal": {
+   "addr": "0x33cd4",
+   "note": "beq -> confirm on cursor row",
+   "word": "0xa000046"
+  },
+  "char.touch_mvn16": {
+   "addr": "0x33e00",
+   "note": "mvn r0,#0xf (-16)",
+   "word": "0xe3e0000f"
+  },
+  "char.touch_next": {
+   "addr": "0x33c58",
+   "note": "add r0,#0x20 (15008 next page)",
+   "word": "0xe2800020"
+  },
+  "char.touch_prev": {
+   "addr": "0x33c5c",
+   "note": "add ip,#0x21 (15009 prev page)",
+   "word": "0xe28cc021"
+  },
+  "char.touch_prev_sub": {
+   "addr": "0x33d10",
+   "note": "sub r0,r0,#1 (prev -> selChar(perPage-1)=6)",
+   "word": "0xe2400001"
+  },
+  "char.touch_row0": {
+   "addr": "0x33c68",
+   "note": "add r3,#0x19 (15001 row 0)",
+   "word": "0xe2833019"
+  },
+  "char.touch_rowend": {
+   "addr": "0x33c64",
+   "note": "add r2,#0x1f (15007 last row)",
+   "word": "0xe282201f"
+  },
+  "char.touch_rsb": {
+   "addr": "0x33c94",
+   "note": "rsb r7,r3,r7 (idx = act-15001)",
+   "word": "0xe0637007"
+  },
+  "char.face_y_add": {
+   "addr": "0x33808",
+   "note": "add ip,ip,#0x28 (list face y = CY+0x28)",
+   "word": "0xe28cc028"
+  },
+  "char.face_y_oog_add": {
+   "addr": "0x33818",
+   "note": "addeq ip,ip,#0xb after cmp r3,#0 @0x33810 (OOG face y += 0xb -> CY+0x33)",
+   "word": "0x028cc00b"
+  },
+  "char.face_x_add": {
+   "addr": "0x33834",
+   "note": "add lr,lr,#0xf (list face x = CX+0xf)",
+   "word": "0xe28ee00f"
+  },
+  "char.face_act20": {
+   "addr": "0x33a40",
+   "note": "moveq r2,#0x14 (face action 20)",
+   "word": "0x03a02014"
+  },
+  "char.face_act21": {
+   "addr": "0x33a44",
+   "note": "movne r2,#0x15 (face action 21 on cursor)",
+   "word": "0x13a02015"
+  },
+  "collmain.addls_pc": {
+   "addr": "0x8cc70",
+   "note": "addls pc,pc,r0,lsl#2 (table base 0x8cc78 = PC+8)",
+   "word": "0x908ff100"
+  },
+  "collmain.case0_b": {
+   "addr": "0x8cc78",
+   "note": "row0 -> CharMenu arm",
+   "word": "0xea00000d"
+  },
+  "collmain.case1_b": {
+   "addr": "0x8cc7c",
+   "note": "row1 -> KeywordMenu arm",
+   "word": "0xea000009"
+  },
+  "collmain.case2_b": {
+   "addr": "0x8cc80",
+   "note": "row2 -> EndingMenu arm",
+   "word": "0xea000005"
+  },
+  "collmain.case3_b": {
+   "addr": "0x8cc84",
+   "note": "row3 -> MissionMenu arm (backward b)",
+   "word": "0xeaffffff"
+  },
+  "collmain.cmp_r0_3": {
+   "addr": "0x8cc6c",
+   "note": "cmp r0,#3",
+   "word": "0xe3500003"
+  },
+  "collmain.default_b": {
+   "addr": "0x8cc74",
+   "note": "DEFAULT (+4 slot) -> 0x8cc90",
+   "word": "0xea000005"
+  },
+  "collmain.default_bl_popup": {
+   "addr": "0x8cc98",
+   "note": "b MenuFrame_keyPressPopupMsg",
+   "word": "0xeaffaa3f"
+  },
+  "collmain.default_mvn": {
+   "addr": "0x8cc90",
+   "note": "mvn r0,#4 (DEFAULT key -5 popup)",
+   "word": "0xe3e00004"
+  },
+  "collmain.row0_bl_charmenu": {
+   "addr": "0x8ccb8",
+   "note": "bl CharMenu_OnMsgOpen",
+   "word": "0xebfe9ce9"
+  },
+  "collmain.row0_mov1": {
+   "addr": "0x8ccb4",
+   "note": "mov r0,#1 (CharMenu arg)",
+   "word": "0xe3a00001"
+  },
+  "collmain.row1_bl_keyword": {
+   "addr": "0x8ccac",
+   "note": "bl KeywordMenu_OnMsgOpen",
+   "word": "0xebff7f26"
+  },
+  "collmain.row1_mov1": {
+   "addr": "0x8cca8",
+   "note": "mov r0,#1 (Keyword arg)",
+   "word": "0xe3a00001"
+  },
+  "collmain.row2_bl_ending": {
+   "addr": "0x8cca0",
+   "note": "bl EndingMenu_OnMsgOpen",
+   "word": "0xebfffeab"
+  },
+  "collmain.row2_mov1": {
+   "addr": "0x8cc9c",
+   "note": "mov r0,#1 (Ending arg)",
+   "word": "0xe3a00001"
+  },
+  "collmain.row3_bl_mission": {
+   "addr": "0x8cc8c",
+   "note": "bl MissionMenu_OnMsgOpen",
+   "word": "0xebffeb41"
+  },
+  "collmain.row3_mov1": {
+   "addr": "0x8cc88",
+   "note": "mov r0,#1 (Mission arg)",
+   "word": "0xe3a00001"
+  },
+  "enddsc.btn1_arm": {
+   "addr": "0x8bc00",
+   "note": "add r3,#0x19 (15001)",
+   "word": "0xe2833019"
+  },
+  "enddsc.btn1_key": {
+   "addr": "0x8bc4c",
+   "note": "mvn r0,#2 (-3 LEFT-pages the text)",
+   "word": "0xe3e00002"
+  },
+  "enddsc.btn2_arm": {
+   "addr": "0x8bc10",
+   "note": "add r3,#0x1a (15002)",
+   "word": "0xe283301a"
+  },
+  "enddsc.btn2_key": {
+   "addr": "0x8bc40",
+   "note": "mvn r0,#3 (-4 RIGHT-pages the text)",
+   "word": "0xe3e00003"
+  },
+  "enddsc.close": {
+   "addr": "0x8bc34",
+   "note": "mvn r0,#0xf (15000 -> -16)",
+   "word": "0xe3e0000f"
+  },
+  "enddsc.close_b": {
+   "addr": "0x8c854",
+   "note": "b EndingMenu_OnMsgOpen",
+   "word": "0xeaffffbe"
+  },
+  "enddsc.close_r0": {
+   "addr": "0x8c84c",
+   "note": "mov r0,#0 (cancel/OK -> reopen ending list arg 0)",
+   "word": "0xe3a00000"
+  },
+  "ending.back_b_collmain": {
+   "addr": "0x8e1e0",
+   "note": "b CollMain_OnMsgOpen (-16)",
+   "word": "0xeaffff9d"
+  },
+  "ending.bar_bl": {
+   "addr": "0x8d004",
+   "note": "bl MenuFrame_drawScrollBar",
+   "word": "0xebffacbe"
+  },
+  "ending.bar_gate": {
+   "addr": "0x8cfcc",
+   "note": "cmp r2,#1 (pageCount>1 -> scrollbar)",
+   "word": "0xe3520001"
+  },
+  "ending.bar_len": {
+   "addr": "0x8cff8",
+   "note": "mov ip,#0x51 (len 81)",
+   "word": "0xe3a0c051"
+  },
+  "ending.bar_x": {
+   "addr": "0x8cfe0",
+   "note": "add r0,r1,#0x69 (x = CX+0x69)",
+   "word": "0xe2810069"
+  },
+  "ending.bar_y": {
+   "addr": "0x8cfe4",
+   "note": "sub r1,r3,#0xc (y = CY-0xc)",
+   "word": "0xe243100c"
+  },
+  "ending.bl_drawicon": {
+   "addr": "0x8cf60",
+   "note": "bl EndingMenu_drawIcon",
+   "word": "0xebfffe46"
+  },
+  "ending.bl_getswitchend": {
+   "addr": "0x8cf04",
+   "note": "bl GameData_getSwitchEnd",
+   "word": "0xebfeffc9"
+  },
+  "ending.bl_setmenu": {
+   "addr": "0x8c738",
+   "note": "bl MenuFrame_setMenu",
+   "word": "0xebffab47"
+  },
+  "ending.bl_setpage": {
+   "addr": "0x8c748",
+   "note": "b MenuFrame_setPage",
+   "word": "0xeaffaba8"
+  },
+  "ending.confirm_b_enddsc": {
+   "addr": "0x8e1d8",
+   "note": "b EndDscMenu_OnMsgOpen",
+   "word": "0xeafff856"
+  },
+  "ending.dot_rgb_lit": {
+   "addr": "0x8cb38",
+   "note": "literal 0x565149 (dot colour)",
+   "word": "0x565149"
+  },
+  "ending.footer_cursel": {
+   "addr": "0x8d010",
+   "note": "ldrsh r0,[r4] (curSel)",
+   "word": "0xe1d400f0"
+  },
+  "ending.footer_locked_r0": {
+   "addr": "0x8d168",
+   "note": "mov r0,#5",
+   "word": "0xe3a00005"
+  },
+  "ending.footer_locked_r1": {
+   "addr": "0x8d16c",
+   "note": "mov r1,#0x12 (locked -> Text(5,0x12))",
+   "word": "0xe3a01012"
+  },
+  "ending.footer_switch": {
+   "addr": "0x8d014",
+   "note": "bl GameData_getSwitchEnd",
+   "word": "0xebfeff85"
+  },
+  "ending.footer_title": {
+   "addr": "0x8d024",
+   "note": "bl ItemData_getEndTitle",
+   "word": "0xebff757b"
+  },
+  "ending.grid_sentinel": {
+   "addr": "0x8cebc",
+   "note": "add sb,r8,#0x41 (x sentinel CX+0x41)",
+   "word": "0xe2889041"
+  },
+  "ending.grid_totalguard": {
+   "addr": "0x8cef4",
+   "note": "ldrsh r3,[r1,#2] (idx < total=30 stop)",
+   "word": "0xe1d130f2"
+  },
+  "ending.grid_x0": {
+   "addr": "0x8cec0",
+   "note": "sub r8,r8,#0x61 (x0 = CX-0x61)",
+   "word": "0xe2488061"
+  },
+  "ending.grid_xpitch": {
+   "addr": "0x8cedc",
+   "note": "add r8,r8,#0x1b (col pitch 27)",
+   "word": "0xe288801b"
+  },
+  "ending.grid_y0": {
+   "addr": "0x8ce7c",
+   "note": "sub r3,r3,#0x12 (y0 = CY-0x12)",
+   "word": "0xe2433012"
+  },
+  "ending.grid_ypitch": {
+   "addr": "0x8cfa8",
+   "note": "add r3,r2,#0x1e (row pitch 30)",
+   "word": "0xe282301e"
+  },
+  "ending.icon_alpha_100": {
+   "addr": "0x8ca08",
+   "note": "movne r0,#0x64",
+   "word": "0x13a00064"
+  },
+  "ending.icon_alpha_50": {
+   "addr": "0x8ca0c",
+   "note": "moveq r0,#0x32",
+   "word": "0x3a00032"
+  },
+  "ending.icon_child_norm": {
+   "addr": "0x8c8d4",
+   "note": "moveq r1,#0xb (art child)",
+   "word": "0x3a0100b"
+  },
+  "ending.icon_child_sel": {
+   "addr": "0x8c8d0",
+   "note": "movne r1,#0xd (selected art child)",
+   "word": "0x13a0100d"
+  },
+  "ending.icon_de_bl": {
+   "addr": "0x8ca78",
+   "note": "bl DM_DrawEffect",
+   "word": "0xebfec3f1"
+  },
+  "ending.icon_dot_alpha": {
+   "addr": "0x8c8f0",
+   "note": "mov lr,#0x64 (dot alpha 100)",
+   "word": "0xe3a0e064"
+  },
+  "ending.icon_dot_bl": {
+   "addr": "0x8c930",
+   "note": "bl DM_FillRoundRectRGB",
+   "word": "0xebfec79e"
+  },
+  "ending.icon_dot_w": {
+   "addr": "0x8c920",
+   "note": "mov r3,ip (w arg)",
+   "word": "0xe1a0300c"
+  },
+  "ending.icon_dot_w4": {
+   "addr": "0x8c900",
+   "note": "mov ip,#4 (dot w=h=4)",
+   "word": "0xe3a0c004"
+  },
+  "ending.icon_dot_x": {
+   "addr": "0x8c918",
+   "note": "add r1,r1,#6 (dot x+6)",
+   "word": "0xe2811006"
+  },
+  "ending.icon_dot_y": {
+   "addr": "0x8c91c",
+   "note": "add r2,r2,#8 (dot y+8)",
+   "word": "0xe2822008"
+  },
+  "ending.icon_gbm_bl": {
+   "addr": "0x8c9fc",
+   "note": "bl Gbm_getGbm",
+   "word": "0xebff365c"
+  },
+  "ending.mov_r1_21": {
+   "addr": "0x8c740",
+   "note": "mov r1,#0x15 (setPage 21)",
+   "word": "0xe3a01015"
+  },
+  "ending.mov_r1_3": {
+   "addr": "0x8c728",
+   "note": "mov r1,#3 (rows)",
+   "word": "0xe3a01003"
+  },
+  "ending.mov_r2_7": {
+   "addr": "0x8c72c",
+   "note": "mov r2,#7 (cols/UD)",
+   "word": "0xe3a02007"
+  },
+  "ending.mov_r3_30": {
+   "addr": "0x8c734",
+   "note": "mov r3,#0x1e (TOTAL 30 endings)",
+   "word": "0xe3a0301e"
+  },
+  "ending.panel_bl": {
+   "addr": "0x8d068",
+   "note": "bl DM_FillRectBlendingRGB",
+   "word": "0xebfeafd0"
+  },
+  "ending.panel_h": {
+   "addr": "0x8d034",
+   "note": "mov ip,#0x27 (panel h 39)",
+   "word": "0xe3a0c027"
+  },
+  "ending.panel_rgb_lit": {
+   "addr": "0x8d18c",
+   "note": "literal 0xdfdfdf (footer panel colour)",
+   "word": "0xdfdfdf"
+  },
+  "ending.panel_w": {
+   "addr": "0x8d038",
+   "note": "mov r3,#0xe1 (panel w 225)",
+   "word": "0xe3a030e1"
+  },
+  "ending.panel_x": {
+   "addr": "0x8d05c",
+   "note": "sub r1,r1,#0x70 (panel x CX-0x70)",
+   "word": "0xe2411070"
+  },
+  "ending.panel_y": {
+   "addr": "0x8d060",
+   "note": "add r2,r2,#0x56 (panel y CY+0x56)",
+   "word": "0xe2822056"
+  },
+  "ending.pct_bl": {
+   "addr": "0x8ce68",
+   "note": "bl CollMain_drawPercent",
+   "word": "0xebffff94"
+  },
+  "ending.pct_denom": {
+   "addr": "0x8ce60",
+   "note": "mov r2,#0x1e (denominator 30)",
+   "word": "0xe3a0201e"
+  },
+  "ending.pct_x": {
+   "addr": "0x8ce38",
+   "note": "sub r2,r2,#0x6b (CX-0x6b)",
+   "word": "0xe242206b"
+  },
+  "ending.pct_y": {
+   "addr": "0x8ce40",
+   "note": "sub r1,r1,#0x32 (CY-0x32)",
+   "word": "0xe2411032"
+  },
+  "ending.plate_x": {
+   "addr": "0x8d1e8",
+   "note": "sub r2,r2,#0x6e (plate x CX-0x6e)",
+   "word": "0xe242206e"
+  },
+  "ending.plate_y": {
+   "addr": "0x8d1f0",
+   "note": "sub r3,r3,#0x50 (plate y CY-0x50)",
+   "word": "0xe2433050"
+  },
+  "ending.render_gate": {
+   "addr": "0x8d1b8",
+   "note": "cmp r3,#0x11 (_iGmPaperSprMot paper-settled)",
+   "word": "0xe3530011"
+  },
+  "ending.section_add14": {
+   "addr": "0x8d100",
+   "note": "add r1,r1,#0x14 (section label Text(5,0x14+sec))",
+   "word": "0xe2811014"
+  },
+  "ending.state_locked": {
+   "addr": "0x8cf30",
+   "note": "movne r0,#0 (locked -> state 0)",
+   "word": "0x13a00000"
+  },
+  "ending.state_unlocked": {
+   "addr": "0x8cf2c",
+   "note": "moveq r0,#3 (unlocked -> state 3)",
+   "word": "0x3a00003"
+  },
+  "ending.subtitle_r0": {
+   "addr": "0x8d1fc",
+   "note": "mov r0,#5 (t/T_MAINM)",
+   "word": "0xe3a00005"
+  },
+  "ending.subtitle_r1": {
+   "addr": "0x8d1f8",
+   "note": "mov r1,#0xa (subtitle id 10)",
+   "word": "0xe3a0100a"
+  },
+  "ending.summary_x": {
+   "addr": "0x8d13c",
+   "note": "add r7,r7,#0x68 (2nd line x CX+0x68)",
+   "word": "0xe2877068"
+  },
+  "ending.summary_y": {
+   "addr": "0x8d138",
+   "note": "add r5,r5,#0x6d (2nd line y CY+0x6d)",
+   "word": "0xe285506d"
+  },
+  "ending.title_bl": {
+   "addr": "0x8d0b0",
+   "note": "bl CharInfoMenu_drawTitle",
+   "word": "0xebfe9510"
+  },
+  "ending.title_x": {
+   "addr": "0x8d080",
+   "note": "sub r0,r0,#0x68 (title x CX-0x68)",
+   "word": "0xe2400068"
+  },
+  "ending.title_y": {
+   "addr": "0x8d084",
+   "note": "add r1,r1,#0x5b (title y CY+0x5b)",
+   "word": "0xe281105b"
+  },
+  "ending.touch_15000": {
+   "addr": "0x8c674",
+   "note": "mvn r0,#0xf (15000 -> -16 back)",
+   "word": "0xe3e0000f"
+  },
+  "ending.touch_15001": {
+   "addr": "0x8c700",
+   "note": "mvn r0,#0 (15001 -> -1)",
+   "word": "0xe3e00000"
+  },
+  "ending.touch_15002": {
+   "addr": "0x8c6f4",
+   "note": "mvn r0,#1 (15002 -> -2)",
+   "word": "0xe3e00001"
+  },
+  "ending.touch_a18": {
+   "addr": "0x8c668",
+   "note": "add r3,#0x18 (15000 arm)",
+   "word": "0xe2833018"
+  },
+  "ending.touch_a19": {
+   "addr": "0x8c648",
+   "note": "add r3,#0x19 (15001 arm)",
+   "word": "0xe2833019"
+  },
+  "ending.touch_a1a": {
+   "addr": "0x8c658",
+   "note": "add r3,#0x1a (15002 arm)",
+   "word": "0xe283301a"
+  },
+  "ending.touch_base_101": {
+   "addr": "0x8c6b8",
+   "note": "add r4,r4,#0x65 (idx = act-15003)",
+   "word": "0xe2844065"
+  },
+  "ending.touch_bl_key": {
+   "addr": "0x8c6ec",
+   "note": "bl MainFrame_KeyPressed",
+   "word": "0xebff84e5"
+  },
+  "ending.touch_confirm": {
+   "addr": "0x8c6e8",
+   "note": "mvn r0,#4 (-5 on cursor cell)",
+   "word": "0xe3e00004"
+  },
+  "ending.touch_range_bls": {
+   "addr": "0x8c638",
+   "note": "bls -> grid handler @0x8c684",
+   "word": "0x9a000011"
+  },
+  "ending.touch_range_cmp": {
+   "addr": "0x8c62c",
+   "note": "cmp r2,#0x140000 (grid 15003..15023)",
+   "word": "0xe3520705"
+  },
+  "ending.writer_bls": {
+   "addr": "0x4f468",
+   "note": "bls 0x4f470 (id>29 refuses)",
+   "word": "0x9a000000"
+  },
+  "ending.writer_cmp_29": {
+   "addr": "0x4f45c",
+   "note": "cmp r0,#0x1d (setSwitchEndOn: id<=29)",
+   "word": "0xe350001d"
+  },
+  "hub.comp360": {
+   "addr": "0x8ddac",
+   "note": "mov r3,#0x168 (achievement total 360)",
+   "word": "0xe3a03f5a"
+  },
+  "hub.comp_x100": {
+   "addr": "0x8de40",
+   "note": "smulbb (sum*100)",
+   "word": "0xe1600083"
+  },
+  "hub.title_add0d": {
+   "addr": "0x8d70c",
+   "note": "add r1,r5,#0xd (Text(5, 0xd+row))",
+   "word": "0xe285100d"
+  },
+  "hub.title_r0_5": {
+   "addr": "0x8d710",
+   "note": "mov r0,#5 (t/T_MAINM)",
+   "word": "0xe3a00005"
+  },
+  "hud.bl_minimap": {
+   "addr": "0x51148",
+   "note": "bl MiniMap_OnMsgOpen (key 0x39)",
+   "word": "0xeb00d72d"
+  },
+  "hud.bl_mission": {
+   "addr": "0x510f4",
+   "note": "bl MissionMenu_OnMsgOpen (key 0x37)",
+   "word": "0xeb00da27"
+  },
+  "hud.minimap_r0": {
+   "addr": "0x51144",
+   "note": "mov r0,#1",
+   "word": "0xe3a00001"
+  },
+  "hud.mission_r0": {
+   "addr": "0x510f0",
+   "note": "mov r0,#1",
+   "word": "0xe3a00001"
+  },
+  "minimap.act_15000": {
+   "addr": "0x86648",
+   "note": "add r3,r3,#0x18 (15000)",
+   "word": "0xe2833018"
+  },
+  "minimap.award_bl": {
+   "addr": "0x86f78",
+   "note": "bl GameData_setMissionSwitch",
+   "word": "0xebff1f89"
+  },
+  "minimap.award_r0": {
+   "addr": "0x86f70",
+   "note": "mov r0,#0xf (mission switch 15)",
+   "word": "0xe3a0000f"
+  },
+  "minimap.award_r1": {
+   "addr": "0x86f74",
+   "note": "mov r1,#1",
+   "word": "0xe3a01001"
+  },
+  "minimap.bg_h": {
+   "addr": "0x86a3c",
+   "note": "mov ip,#0x27 (panel h 39)",
+   "word": "0xe3a0c027"
+  },
+  "minimap.bg_rgb_lit": {
+   "addr": "0x86bb8",
+   "note": "literal 0xdfdfdf (panel colour)",
+   "word": "0xdfdfdf"
+  },
+  "minimap.bg_w": {
+   "addr": "0x86a64",
+   "note": "mov r3,#0xd7 (panel w 215)",
+   "word": "0xe3a030d7"
+  },
+  "minimap.bg_x": {
+   "addr": "0x86a5c",
+   "note": "sub r1,r1,#0x6d (panel x CX-0x6d)",
+   "word": "0xe241106d"
+  },
+  "minimap.bg_y": {
+   "addr": "0x86a60",
+   "note": "add r2,r2,#0x5b (panel y CY+0x5b)",
+   "word": "0xe282205b"
+  },
+  "minimap.close_child": {
+   "addr": "0x86aac",
+   "note": "mov r1,#0xf (close child i/MGR_GM)",
+   "word": "0xe3a0100f"
+  },
+  "minimap.close_x": {
+   "addr": "0x86aa0",
+   "note": "add r2,r2,#0x4e (close x CX+0x4e)",
+   "word": "0xe282204e"
+  },
+  "minimap.close_y": {
+   "addr": "0x86aa4",
+   "note": "add r3,r3,#0x4f (close y CY+0x4f)",
+   "word": "0xe283304f"
+  },
+  "minimap.dash_w": {
+   "addr": "0x86b68",
+   "note": "mov r3,#8 (dash w)",
+   "word": "0xe3a03008"
+  },
+  "minimap.dash_x": {
+   "addr": "0x86b60",
+   "note": "sub r1,r1,#4 (dash x CX-4)",
+   "word": "0xe2411004"
+  },
+  "minimap.dash_y1": {
+   "addr": "0x86b64",
+   "note": "add r2,r2,#0x65 (dash 1 y CY+0x65)",
+   "word": "0xe2822065"
+  },
+  "minimap.dash_y2": {
+   "addr": "0x86b80",
+   "note": "add r2,r2,#0x79 (dash 2 y CY+0x79)",
+   "word": "0xe2822079"
+  },
+  "minimap.div_h2": {
+   "addr": "0x869b8",
+   "note": "mov r7,#2 (divider/dash h 2)",
+   "word": "0xe3a07002"
+  },
+  "minimap.div_x": {
+   "addr": "0x86a80",
+   "note": "sub r1,r1,#0x6d (divider x)",
+   "word": "0xe241106d"
+  },
+  "minimap.div_y": {
+   "addr": "0x86a84",
+   "note": "add r2,r2,#0x6f (divider y CY+0x6f)",
+   "word": "0xe282206f"
+  },
+  "minimap.dsc_rgb_lit": {
+   "addr": "0x86bcc",
+   "note": "literal 0x2c2a27 (goal dsc colour)",
+   "word": "0x2c2a27"
+  },
+  "minimap.floor_anchor": {
+   "addr": "0x869a4",
+   "note": "mov r6,#9",
+   "word": "0xe3a06009"
+  },
+  "minimap.floor_x": {
+   "addr": "0x8699c",
+   "note": "sub r2,r2,#0x6e (floor x CX-0x6e)",
+   "word": "0xe242206e"
+  },
+  "minimap.floor_y": {
+   "addr": "0x869a8",
+   "note": "sub r3,r3,#0x4e (floor y CY-0x4e)",
+   "word": "0xe243304e"
+  },
+  "minimap.goal_dsc_w": {
+   "addr": "0x86b34",
+   "note": "mov r3,#0xd1 (goal dsc w 209)",
+   "word": "0xe3a030d1"
+  },
+  "minimap.goal_dsc_y": {
+   "addr": "0x86b30",
+   "note": "add r2,r2,#0x74 (goal dsc y CY+0x74)",
+   "word": "0xe2822074"
+  },
+  "minimap.goal_title_y": {
+   "addr": "0x86af0",
+   "note": "add r2,r2,#0x5f (goal title y CY+0x5f)",
+   "word": "0xe282205f"
+  },
+  "minimap.here_flags": {
+   "addr": "0x86a30",
+   "note": "mov ip,#0x12",
+   "word": "0xe3a0c012"
+  },
+  "minimap.here_y": {
+   "addr": "0x86a1c",
+   "note": "add ip,ip,#0x12 (here sprite y CY+0x12)",
+   "word": "0xe28cc012"
+  },
+  "minimap.idx_gate": {
+   "addr": "0x86efc",
+   "note": "cmp r0,#0x2a (roomIdx <= 42 stamp gate)",
+   "word": "0xe350002a"
+  },
+  "minimap.idx_m1": {
+   "addr": "0x86c04",
+   "note": "cmn r3,#1 (_iMiniMapIdx==-1 -> OFF popup)",
+   "word": "0xe3730001"
+  },
+  "minimap.off_args_r0": {
+   "addr": "0x86f18",
+   "note": "mov r0,#3",
+   "word": "0xe3a00003"
+  },
+  "minimap.off_args_r1": {
+   "addr": "0x86f1c",
+   "note": "mov r1,#2",
+   "word": "0xe3a01002"
+  },
+  "minimap.off_dismiss": {
+   "addr": "0x866a4",
+   "note": "mvn r0,#4 (OFF popup full-screen -> -5)",
+   "word": "0xe3e00004"
+  },
+  "minimap.off_msg": {
+   "addr": "0x86f24",
+   "note": "bl MenuFrame_setPopupMsg (3,2,0x50)",
+   "word": "0xebffc178"
+  },
+  "minimap.on_close": {
+   "addr": "0x866b0",
+   "note": "mvn r0,#0xf (act 15000 -> -16)",
+   "word": "0xe3e0000f"
+  },
+  "minimap.outline_lit": {
+   "addr": "0x86bc8",
+   "note": "literal 0x404040 (goal outline / dash fg)",
+   "word": "0x404040"
+  },
+  "minimap.render_gate": {
+   "addr": "0x86c20",
+   "note": "cmp r3,#0x11 (paper settle)",
+   "word": "0xe3530011"
+  },
+  "minimap.title_rgb_lit": {
+   "addr": "0x86bac",
+   "note": "literal 0x3b352c (room title colour)",
+   "word": "0x3b352c"
+  },
+  "minimap.title_x": {
+   "addr": "0x869e8",
+   "note": "sub r1,r1,#0x54 (room title x CX-0x54)",
+   "word": "0xe2411054"
+  },
+  "minimap.title_y": {
+   "addr": "0x869ec",
+   "note": "sub r2,r2,#0x46 (room title y CY-0x46)",
+   "word": "0xe2422046"
+  },
+  "mission.bank3": {
+   "addr": "0x873f0",
+   "note": "mov r5,#3 (t/T_GAME bank + bar-blend 3)",
+   "word": "0xe3a05003"
+  },
+  "mission.bar_bl": {
+   "addr": "0x87630",
+   "note": "bl MenuFrame_drawScrollBar",
+   "word": "0xebffc333"
+  },
+  "mission.bar_h": {
+   "addr": "0x8740c",
+   "note": "str ip,[sp] with ip=#0x13 (bar h 19)",
+   "word": "0xe58dc000"
+  },
+  "mission.bar_len": {
+   "addr": "0x87610",
+   "note": "mov ip,#0x3f (scrollbar 63)",
+   "word": "0xe3a0c03f"
+  },
+  "mission.bar_rgb_lit": {
+   "addr": "0x87828",
+   "note": "literal 0xa2a09d (in-game header bar colour)",
+   "word": "0xa2a09d"
+  },
+  "mission.bar_w": {
+   "addr": "0x873fc",
+   "note": "mov r3,#0x5c (bar w 92)",
+   "word": "0xe3a0305c"
+  },
+  "mission.bar_x": {
+   "addr": "0x87418",
+   "note": "sub r1,r1,#0x2e (bar x CX-0x2e)",
+   "word": "0xe241102e"
+  },
+  "mission.bar_x2": {
+   "addr": "0x8762c",
+   "note": "add r0,r0,#0x68 (scrollbar x CX+0x68)",
+   "word": "0xe2800068"
+  },
+  "mission.bar_y": {
+   "addr": "0x87414",
+   "note": "sub r2,r2,#0x2d (bar y CY-0x2d)",
+   "word": "0xe242202d"
+  },
+  "mission.bar_y2": {
+   "addr": "0x87628",
+   "note": "sub r1,r1,#0xb (scrollbar y CY-0xb)",
+   "word": "0xe241100b"
+  },
+  "mission.bl_icon": {
+   "addr": "0x875b8",
+   "note": "bl MissionMenu_drawIcon",
+   "word": "0xebfffee9"
+  },
+  "mission.bl_switch": {
+   "addr": "0x87580",
+   "note": "bl GameData_getMissionSwitch (reader)",
+   "word": "0xebff1696"
+  },
+  "mission.cnt_loop": {
+   "addr": "0x4d040",
+   "note": "cmp r2,#0x14000000 (getOpenMissionCnt over 20)",
+   "word": "0xe3520305"
+  },
+  "mission.count_rgb_lit": {
+   "addr": "0x87834",
+   "note": "literal 0xccc1a2 (count colour)",
+   "word": "0xccc1a2"
+  },
+  "mission.count_x": {
+   "addr": "0x874a4",
+   "note": "add r7,r7,#0x12 (count x CX+0x12)",
+   "word": "0xe2877012"
+  },
+  "mission.div_x": {
+   "addr": "0x87688",
+   "note": "sub r1,r1,#0x6a (divider x)",
+   "word": "0xe241106a"
+  },
+  "mission.div_y": {
+   "addr": "0x8768c",
+   "note": "add r2,r2,#0x58 (divider y CY+0x58)",
+   "word": "0xe2822058"
+  },
+  "mission.dsc_w": {
+   "addr": "0x87740",
+   "note": "mov r3,#0xc2 (dsc w 194)",
+   "word": "0xe3a030c2"
+  },
+  "mission.dsc_x": {
+   "addr": "0x87728",
+   "note": "sub r6,r6,#0x61 (dsc x CX-0x61)",
+   "word": "0xe2466061"
+  },
+  "mission.dsc_y": {
+   "addr": "0x87724",
+   "note": "add r4,r4,#0x60 (dsc y CY+0x60)",
+   "word": "0xe2844060"
+  },
+  "mission.grid_sent": {
+   "addr": "0x87524",
+   "note": "add r3,fp,#0x24 (row sentinel CY+0x24)",
+   "word": "0xe28b3024"
+  },
+  "mission.grid_x0": {
+   "addr": "0x87558",
+   "note": "sub r5,r5,#0x66 (grid x0 CX-0x66)",
+   "word": "0xe2455066"
+  },
+  "mission.grid_xpitch": {
+   "addr": "0x875bc",
+   "note": "add r5,r5,#0x28 (col pitch 40)",
+   "word": "0xe2855028"
+  },
+  "mission.grid_y0": {
+   "addr": "0x8752c",
+   "note": "sub fp,fp,#0x12 (grid y0 CY-0x12)",
+   "word": "0xe24bb012"
+  },
+  "mission.grid_ypitch": {
+   "addr": "0x875e0",
+   "note": "add fp,fp,#0x1b (row pitch 27)",
+   "word": "0xe28bb01b"
+  },
+  "mission.key_addls": {
+   "addr": "0x86fd0",
+   "note": "addls pc,pc,r2,lsl#2 (table 0x86fd8 = PC+8)",
+   "word": "0x908ff102"
+  },
+  "mission.key_cmp": {
+   "addr": "0x86fcc",
+   "note": "cmp r2,#0x48",
+   "word": "0xe3520048"
+  },
+  "mission.key_default": {
+   "addr": "0x86fd4",
+   "note": "DEFAULT (+4 slot) -> nothing",
+   "word": "0xea000048"
+  },
+  "mission.key_idx": {
+   "addr": "0x86fc8",
+   "note": "add r2,r4,#0x10 (index = key+0x10)",
+   "word": "0xe2842010"
+  },
+  "mission.key_m5": {
+   "addr": "0x87004",
+   "note": "slot key -5 -> nothing (0x870fc)",
+   "word": "0xea00003c"
+  },
+  "mission.label_r0": {
+   "addr": "0x87430",
+   "note": "mov r0,r5 (bank arg)",
+   "word": "0xe1a00005"
+  },
+  "mission.label_r1": {
+   "addr": "0x87434",
+   "note": "mov r1,#1 (label id 1)",
+   "word": "0xe3a01001"
+  },
+  "mission.label_x": {
+   "addr": "0x87448",
+   "note": "sub r6,r6,#0x22 (label x CX-0x22)",
+   "word": "0xe2466022"
+  },
+  "mission.label_y": {
+   "addr": "0x87438",
+   "note": "sub r5,r5,#0x29 (label y CY-0x29)",
+   "word": "0xe2435029"
+  },
+  "mission.mov_r1_15": {
+   "addr": "0x87984",
+   "note": "mov r1,#0xf (setPage 15)",
+   "word": "0xe3a0100f"
+  },
+  "mission.mov_r1_3": {
+   "addr": "0x8796c",
+   "note": "mov r1,#3 (rows)",
+   "word": "0xe3a01003"
+  },
+  "mission.mov_r2_5": {
+   "addr": "0x87970",
+   "note": "mov r2,#5 (cols)",
+   "word": "0xe3a02005"
+  },
+  "mission.mov_r3_20": {
+   "addr": "0x87978",
+   "note": "mov r3,#0x14 (total 20)",
+   "word": "0xe3a03014"
+  },
+  "mission.open_lit": {
+   "addr": "0x8782c",
+   "note": "literal GOT-offset 0x890 (_iOpenMission)",
+   "word": "0x890"
+  },
+  "mission.page_a": {
+   "addr": "0x87aa4",
+   "note": "mov r0,#0xa (in-game stuSetPage T_D_IG 0xa)",
+   "word": "0xe3a0000a"
+  },
+  "mission.page_f": {
+   "addr": "0x87a28",
+   "note": "mov r0,#0xf (out-of-game stuSetPage T_D_MM 0xf)",
+   "word": "0xe3a0000f"
+  },
+  "mission.panel_h": {
+   "addr": "0x87638",
+   "note": "mov ip,#0x3c (panel h 60)",
+   "word": "0xe3a0c03c"
+  },
+  "mission.panel_w": {
+   "addr": "0x8763c",
+   "note": "mov r3,#0xd4 (panel w 212)",
+   "word": "0xe3a030d4"
+  },
+  "mission.panel_x": {
+   "addr": "0x87660",
+   "note": "sub r1,r1,#0x6a (panel x CX-0x6a)",
+   "word": "0xe241106a"
+  },
+  "mission.panel_y": {
+   "addr": "0x87664",
+   "note": "add r2,r2,#0x44 (panel y CY+0x44)",
+   "word": "0xe2822044"
+  },
+  "mission.pct_bl": {
+   "addr": "0x8779c",
+   "note": "bl CollMain_drawPercent",
+   "word": "0xeb001547"
+  },
+  "mission.pct_denom": {
+   "addr": "0x87760",
+   "note": "mov r2,#0x14 (denominator 20)",
+   "word": "0xe3a02014"
+  },
+  "mission.pct_x": {
+   "addr": "0x87778",
+   "note": "sub r0,r0,#0x6b (out-of-game percent CX-0x6b)",
+   "word": "0xe240006b"
+  },
+  "mission.pct_y": {
+   "addr": "0x87780",
+   "note": "sub r1,r1,#0x32 (percent CY-0x32)",
+   "word": "0xe2411032"
+  },
+  "mission.plate_child": {
+   "addr": "0x878b4",
+   "note": "mov r1,#0x15 (title plate child)",
+   "word": "0xe3a01015"
+  },
+  "mission.plate_x": {
+   "addr": "0x878cc",
+   "note": "sub r2,r2,#0x6c (plate x CX-0x6c)",
+   "word": "0xe242206c"
+  },
+  "mission.plate_y": {
+   "addr": "0x878d4",
+   "note": "sub r3,r3,#0x51 (plate y CY-0x51)",
+   "word": "0xe2433051"
+  },
+  "mission.recount_bound": {
+   "addr": "0x87a88",
+   "note": "cmp r6,#0x14 (open-count recount over 20 on open)",
+   "word": "0xe3560014"
+  },
+  "mission.redact_cmp": {
+   "addr": "0x87700",
+   "note": "cmp r0,#4 (curSel<=4 readable)",
+   "word": "0xe3500004"
+  },
+  "mission.redact_r1": {
+   "addr": "0x877c0",
+   "note": "mov r1,#0x18 (Text(0,0x18) redacted)",
+   "word": "0xe3a01018"
+  },
+  "mission.render_beq": {
+   "addr": "0x878a0",
+   "note": "beq 0x878ac (NO y-shift exists in any context)",
+   "word": "0xa000001"
+  },
+  "mission.render_gate": {
+   "addr": "0x8789c",
+   "note": "cmp r3,#0x11 (in-game paper-settle gate)",
+   "word": "0xe3530011"
+  },
+  "mission.sub_r0": {
+   "addr": "0x87914",
+   "note": "mov r0,#5 (t/T_MAINM)",
+   "word": "0xe3a00005"
+  },
+  "mission.sub_r1": {
+   "addr": "0x87910",
+   "note": "mov r1,#0xa (out-of-game subtitle id)",
+   "word": "0xe3a0100a"
+  },
+  "mission.sub_x": {
+   "addr": "0x87920",
+   "note": "sub r1,r1,#0x20 (subtitle CX-0x20)",
+   "word": "0xe2411020"
+  },
+  "mission.title_bl": {
+   "addr": "0x876c0",
+   "note": "bl ItemData_getMissionTitle",
+   "word": "0xebff8ba7"
+  },
+  "mission.title_y": {
+   "addr": "0x876b8",
+   "note": "add r6,r6,#0x49 (detail title y CY+0x49)",
+   "word": "0xe2866049"
+  },
+  "mission.touch_base": {
+   "addr": "0x86720",
+   "note": "add r0,#0x65 (idx = act-15003)",
+   "word": "0xe2800065"
+  },
+  "mission.touch_confirm": {
+   "addr": "0x867c0",
+   "note": "mvn r0,#4 (-5 on cursor cell)",
+   "word": "0xe3e00004"
+  },
+  "mission.touch_hi": {
+   "addr": "0x866ec",
+   "note": "add ip,#0x29 (15017 top of grid)",
+   "word": "0xe28cc029"
+  },
+  "mission.touch_lo": {
+   "addr": "0x866f0",
+   "note": "add r2,#0x1a (15002 boundary)",
+   "word": "0xe282201a"
+  },
+  "mission.touch_m1": {
+   "addr": "0x867cc",
+   "note": "mvn r0,#0 (15001 -> -1)",
+   "word": "0xe3e00000"
+  },
+  "mission.touch_m16": {
+   "addr": "0x867b4",
+   "note": "mvn r0,#0xf (15000 -> -16)",
+   "word": "0xe3e0000f"
+  },
+  "mission.touch_m2": {
+   "addr": "0x867a8",
+   "note": "mvn r0,#1 (15002 -> -2)",
+   "word": "0xe3e00001"
+  }
+ }
+}

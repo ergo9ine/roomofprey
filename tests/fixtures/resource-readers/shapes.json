@@ -1,0 +1,25 @@
+{
+ "shapes": [
+  {
+   "name": "agree-small-value",
+   "byte": 1,
+   "pool": [0, 1],
+   "nativeAO": 0,
+   "indexAO": 0
+  },
+  {
+   "name": "null-divergence",
+   "byte": 44,
+   "pool": [0, 1, 44, 45],
+   "nativeAO": 43,
+   "indexAO": null
+  },
+  {
+   "name": "wrong-asset-divergence",
+   "byte": 2,
+   "pool": [0, 2, 3],
+   "nativeAO": 1,
+   "indexAO": 2
+  }
+ ]
+}

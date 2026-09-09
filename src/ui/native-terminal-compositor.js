@@ -1,0 +1,131 @@
+/** Local staged terminal compositor (GO/credits/network).
+ *
+ * The shared `src/render/renderer.js` stays protected (root choice lane
+ * owns prepareScene/commitPreparedScene/paintComposedScene). This helper
+ * stages a full terminal plan offscreen using the same image sources and
+ * op semantics as the accepted render modules, then commits with a single
+ * synchronous canvas blit only after the caller revalidates current
+ * ownership. A late painter exception therefore leaves the previous
+ * complete visible frame untouched (zero partial writes), publishes zero
+ * receipts, and arms no completion. Callers freeze on 'failed' via a
+ * bounded retained plan (exactly one retained op list) instead of
+ * stepping to later frames.
+ */
+
+import { applyAnchor } from '../render/anchors.js';
+import { paintNativeAlphaImage } from '../render/native-alpha.js';
+
+export const TERMINAL_STAGE_W = 240;
+export const TERMINAL_STAGE_H = 400;
+
+function requireStageDocument() {
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+    throw new Error('native-terminal-compositor: document required for staging');
+  }
+}
+
+/**
+ * Build an offscreen 2d context with the same font. Images are the already
+ * resolved canvases from the caller's assets (renderer.loadImage cache);
+ * no new asset loads happen here.
+ */
+export function createTerminalStage(renderer) {
+  requireStageDocument();
+  const stage = document.createElement('canvas');
+  stage.width = TERMINAL_STAGE_W;
+  stage.height = TERMINAL_STAGE_H;
+  const ctx = stage.getContext('2d');
+  if (!ctx) throw new Error('native-terminal-compositor: 2d context unavailable');
+  try { ctx.imageSmoothingEnabled = false; } catch { /* best-effort */ }
+  return { stage, ctx, font: renderer?.font ?? null };
+}
+
+/** Facade mimicking the Renderer methods used by terminal painters. */
+function stageFacade(stage, font) {
+  return {
+    ctx: stage.ctx,
+    font,
+    clear() {
+      stage.ctx.globalAlpha = 1;
+      stage.ctx.fillStyle = '#000';
+      stage.ctx.fillRect(0, 0, TERMINAL_STAGE_W, TERMINAL_STAGE_H);
+    },
+    drawAnchored(source, x, y, anchor, alpha = 1, nativeAlpha = false) {
+      const [left, top] = applyAnchor(x, y, source.width, source.height, anchor);
+      if (nativeAlpha && alpha !== 1) {
+        // Honor the painter's blend on the private frame, never the visible
+        // renderer. A failed raster read still aborts the whole staged paint.
+        const raster = { w: source.width, h: source.height,
+          data: source.getContext('2d').getImageData(0, 0, source.width, source.height).data };
+        paintNativeAlphaImage(stage.ctx, raster, Math.round(left), Math.round(top), Math.round(alpha * 255));
+        return;
+      }
+      stage.ctx.globalAlpha = alpha;
+      stage.ctx.drawImage(source, Math.round(left), Math.round(top));
+      stage.ctx.globalAlpha = 1;
+    },
+    drawSpriteParts(images, parts, originX, originY, alpha = 1, nativeAlpha = false) {
+      stage.ctx.globalAlpha = alpha;
+      for (const part of parts) {
+        const source = images[part.image];
+        if (!source) throw new Error(`native-terminal-compositor: sprite part images[${part.image}] missing`);
+        const x = Math.round(originX + part.x), y = Math.round(originY + part.y);
+        if (nativeAlpha && alpha !== 1) {
+          const raster = { w: source.width, h: source.height,
+            data: source.getContext('2d').getImageData(0, 0, source.width, source.height).data };
+          paintNativeAlphaImage(stage.ctx, raster, x, y, Math.round(alpha * 255));
+        } else stage.ctx.drawImage(source, x, y);
+      }
+      stage.ctx.globalAlpha = 1;
+    },
+    drawRunText(text, x, y, color, align = 'left') {
+      if (!font) throw new Error('native-terminal-compositor: recovered font required for text');
+      let left = x;
+      if (align === 'center' || align === 'right') {
+        const width = font.measureLine(text).width;
+        left = align === 'center' ? x - (width >> 1) : x - width;
+      }
+      font.drawLine(stage.ctx, text, left, y, { color: color || '#fff' });
+    },
+  };
+}
+
+/**
+ * Stage `paint(facade, assets, plan)` offscreen, then commit with one
+ * synchronous blit after `isCurrent()` revalidates. Returns
+ * 'painted' | 'stale' | 'failed'. 'failed' touches zero visible pixels.
+ * `paint` must be synchronous (no awaits between final draw and commit).
+ */
+export function stageAndCommitTerminalPlan(renderer, assets, plan, paint, isCurrent) {
+  if (!renderer || !renderer.ctx || typeof renderer.ctx.drawImage !== 'function') {
+    throw new TypeError('native-terminal-compositor: visible renderer required');
+  }
+  if (typeof paint !== 'function') throw new TypeError('native-terminal-compositor: paint function required');
+  if (typeof isCurrent !== 'function') throw new TypeError('native-terminal-compositor: isCurrent function required');
+  if (isCurrent() !== true) return 'stale';
+  let stage;
+  try {
+    stage = createTerminalStage(renderer);
+  } catch {
+    return 'failed';
+  }
+  const facade = stageFacade(stage, stage.font);
+  try {
+    const out = paint(facade, assets, plan);
+    if (out !== 'painted' && out !== undefined) return out === 'stale' ? 'stale' : 'failed';
+  } catch {
+    return 'failed';
+  }
+  if (isCurrent() !== true) return 'stale';
+  try {
+    const ctx = renderer.ctx;
+    const prevAlpha = ctx.globalAlpha;
+    ctx.globalAlpha = 1;
+    ctx.drawImage(stage.stage, 0, 0);
+    ctx.globalAlpha = prevAlpha;
+    renderer.present?.();
+  } catch {
+    return 'failed';
+  }
+  return 'painted';
+}

@@ -1,0 +1,9 @@
+{
+ "ending": 23,
+ "status": "NOT-DERIVED",
+ "fail": "ending 23: all 1 site(s) stand in unreachable scene(s) {88} — dark in the original per reach2 (88/157/161); no route derivable without fabricating an arrival",
+ "scenes": [
+  88
+ ],
+ "note": "NOT a route: no honest static route derives from the scenario bytes (see fail). This record says \"we cannot derive the route\", never \"the game has no route\". tests/rop4-routes.test.js FAILS LOUDLY if a future derivation derives this ending without updating the marker set."
+}

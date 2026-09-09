@@ -1,0 +1,15 @@
+.serena/
+.analysis/
+.analysis/qa/
+# All six games ship extracted runtime assets in ordinary Git.
+# Keep the alternate test staging tree local; the build uses assets6/ only.
+public/assets6.next/
+node_modules/
+dist/
+__pycache__/
+*.pyc
+*.[aA][pP][kK]
+*.arm32
+*.so
+# Local audit/tool outputs (tools/rop-audit/README.md writes results under scratch/).
+scratch/

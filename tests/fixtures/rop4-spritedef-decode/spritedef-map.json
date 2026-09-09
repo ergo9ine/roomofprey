@@ -1,0 +1,2483 @@
+{
+  "format": "roomofprey4-spritedef-map-v1",
+  "censusCount": 36,
+  "census": [
+    {
+      "id": 1527,
+      "name": "df1527_0",
+      "index": 586,
+      "hash": "e746e1ad",
+      "size": 5678,
+      "sha256": "382ccb22a54e1ef54a260621b479e04baf68b74c2abf74b8f2299c42b034fa4d",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 2,
+      "exactEof": true
+    },
+    {
+      "id": 1528,
+      "name": "df1528_0",
+      "index": 587,
+      "hash": "e746e5ee",
+      "size": 567,
+      "sha256": "d28e361905d902b4f81f9cc013597141547d8a01d2e182227ff5635b95d95c02",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 4,
+      "exactEof": true
+    },
+    {
+      "id": 1529,
+      "name": "df1529_0",
+      "index": 588,
+      "hash": "e746ea2f",
+      "size": 812,
+      "sha256": "30cfb2c4e956048bed10664a604ebff0abee150730a88a27c7b6ef345eaacf19",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 1,
+      "exactEof": true
+    },
+    {
+      "id": 1530,
+      "name": "df1530_0",
+      "index": 590,
+      "hash": "e7475047",
+      "size": 9193,
+      "sha256": "4b8bf6553d8e4ababf789094439dcda0c0e41223af26e77b984fe13a9d159376",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 3,
+      "exactEof": true
+    },
+    {
+      "id": 1531,
+      "name": "df1531_0",
+      "index": 591,
+      "hash": "e7475488",
+      "size": 557,
+      "sha256": "c5022cc1941c2e4682905fe235d54d995282b1af7c3aa0ace08bbf528c815a0a",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 4,
+      "exactEof": true
+    },
+    {
+      "id": 1532,
+      "name": "df1532_0",
+      "index": 592,
+      "hash": "e74758c9",
+      "size": 6746,
+      "sha256": "5e3f2988becc6004c15d138633112817685c95cfb36e3d1375f7328b34db4bd6",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 25,
+      "exactEof": true
+    },
+    {
+      "id": 1533,
+      "name": "df1533_0",
+      "index": 593,
+      "hash": "e7475d0a",
+      "size": 6033,
+      "sha256": "f0e6be8e2cecba283f459776f518a99079b3123472db614a57240b6783327166",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 6,
+      "exactEof": true
+    },
+    {
+      "id": 1534,
+      "name": "df1534_0",
+      "index": 594,
+      "hash": "e747614b",
+      "size": 1281,
+      "sha256": "6d8b562434bcf7010a3d7eb38449b6a4995a8f8d435435f487b01d79758cb67f",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 5,
+      "exactEof": true
+    },
+    {
+      "id": 1535,
+      "name": "df1535_0",
+      "index": 595,
+      "hash": "e747658c",
+      "size": 18362,
+      "sha256": "d5e5877b0634bb5ce4ea8625e04abdd77bcf0fdd78b3e69859355c36a6191307",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 4,
+      "exactEof": true
+    },
+    {
+      "id": 1536,
+      "name": "df1536_0",
+      "index": 596,
+      "hash": "e74769cd",
+      "size": 6746,
+      "sha256": "5e3f2988becc6004c15d138633112817685c95cfb36e3d1375f7328b34db4bd6",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 25,
+      "exactEof": true
+    },
+    {
+      "id": 1537,
+      "name": "df1537_0",
+      "index": 597,
+      "hash": "e7476e0e",
+      "size": 4976,
+      "sha256": "b4c5bdccca5e90f11e4e1715c6bb695e270fef1628ba1f53aef2db94a5506c04",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 6,
+      "exactEof": true
+    },
+    {
+      "id": 1538,
+      "name": "df1538_0",
+      "index": 598,
+      "hash": "e747724f",
+      "size": 281,
+      "sha256": "5319ec1b9d85e08b7fd83f80a35f8fca44399ed3a732eae168feb3d32e334361",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 1,
+      "exactEof": true
+    },
+    {
+      "id": 1539,
+      "name": "df1539_0",
+      "index": 599,
+      "hash": "e7477690",
+      "size": 523,
+      "sha256": "1ba24c0e5dfd2c2ffcda5a8a2e04aa46ea163d1618f484362c5d6b4815978740",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 3,
+      "exactEof": true
+    },
+    {
+      "id": 1540,
+      "name": "df1540_0",
+      "index": 601,
+      "hash": "e747dca8",
+      "size": 2036,
+      "sha256": "e95c16b5278ed6ed5c080d2473516a92981ecc2281f909215ddf01c1be323d08",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 3,
+      "exactEof": true
+    },
+    {
+      "id": 1541,
+      "name": "df1541_0",
+      "index": 602,
+      "hash": "e747e0e9",
+      "size": 498,
+      "sha256": "aa38d0ec86b34891af4541f10ebedcf40685420f111893c60acb58ef88e91cc4",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 1,
+      "exactEof": true
+    },
+    {
+      "id": 1542,
+      "name": "df1542_0",
+      "index": 603,
+      "hash": "e747e52a",
+      "size": 1906,
+      "sha256": "d84d85a8740a73aa1cabdebee8cc0c73858342af8249c5040534bfb14107e3f6",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 3,
+      "exactEof": true
+    },
+    {
+      "id": 1543,
+      "name": "df1543_0",
+      "index": 604,
+      "hash": "e747e96b",
+      "size": 372,
+      "sha256": "ae00210bffd49fa34f30e12581ca3d06e966fb1b0099ef9694efc55cca9beebe",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 1,
+      "exactEof": true
+    },
+    {
+      "id": 1544,
+      "name": "df1544_0",
+      "index": 605,
+      "hash": "e747edac",
+      "size": 1445,
+      "sha256": "ad12bab8b8cf3071f372ae8e5af40937cb34643918ab4af3fbcc5dfb74c2776b",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 3,
+      "exactEof": true
+    },
+    {
+      "id": 1545,
+      "name": "df1545_0",
+      "index": 606,
+      "hash": "e747f1ed",
+      "size": 917,
+      "sha256": "4289d0b7c4b7d37ae22ac017787c0ac66f5d5a6a40b2b7acb058559c4a944e04",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 1,
+      "exactEof": true
+    },
+    {
+      "id": 1546,
+      "name": "df1546_0",
+      "index": 607,
+      "hash": "e747f62e",
+      "size": 19,
+      "sha256": "1003221b2f37548345042fa411b8b45ea656c050dc194df0f4d842ee493d6771",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 1,
+      "exactEof": true
+    },
+    {
+      "id": 1547,
+      "name": "df1547_0",
+      "index": 608,
+      "hash": "e747fa6f",
+      "size": 19,
+      "sha256": "e7e7ea2d2f6e3db726606fb4cb62c2fb74a0afc758b71edab524f371ed2f5616",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 1,
+      "exactEof": true
+    },
+    {
+      "id": 1548,
+      "name": "df1548_0",
+      "index": 609,
+      "hash": "e747feb0",
+      "size": 1210,
+      "sha256": "f1af036f33cdf15d2cf80bff677ff3e44491d6e7bcb38d9e6fff17495f2af650",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 3,
+      "exactEof": true
+    },
+    {
+      "id": 1549,
+      "name": "df1549_0",
+      "index": 610,
+      "hash": "e74802f1",
+      "size": 133,
+      "sha256": "25f95b83c38b33dc4f3f5c2ec2b52e95e493344182a0ad9686c1cc0ea6291f58",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 3,
+      "exactEof": true
+    },
+    {
+      "id": 1550,
+      "name": "df1550_0",
+      "index": 612,
+      "hash": "e7486909",
+      "size": 655,
+      "sha256": "c7a93cb74cf15de60d366579ec73b1590cb259bd7e579ffb64718e3435f024cc",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 4,
+      "exactEof": true
+    },
+    {
+      "id": 1551,
+      "name": "df1551_0",
+      "index": 613,
+      "hash": "e7486d4a",
+      "size": 19,
+      "sha256": "4b10672db758f4fc03d204824da8dc92d3294016aa16bd9551e6d2caa018d4bc",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 1,
+      "exactEof": true
+    },
+    {
+      "id": 1552,
+      "name": "df1552_0",
+      "index": 614,
+      "hash": "e748718b",
+      "size": 126,
+      "sha256": "8782ac9a820886119ff5927e7acb6e635bbaa43eeb2bbd029a9929b5e1fe7221",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 7,
+      "exactEof": true
+    },
+    {
+      "id": 1553,
+      "name": "df1553_0",
+      "index": 615,
+      "hash": "e74875cc",
+      "size": 3943,
+      "sha256": "a49f93fe8442bd6129a983a4fa7b690b29a69d1546d3f7ae6fa2f99ad3129c5f",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 9,
+      "exactEof": true
+    },
+    {
+      "id": 1554,
+      "name": "df1554_0",
+      "index": 616,
+      "hash": "e7487a0d",
+      "size": 1090,
+      "sha256": "ebe10033fc05b084edd54b2aa73dd21993091d219acbb70797eaaafdb475a667",
+      "relImgCount": 1,
+      "relImgs": [
+        1
+      ],
+      "actionCount": 6,
+      "exactEof": true
+    },
+    {
+      "id": 1555,
+      "name": "df1555_0",
+      "index": 617,
+      "hash": "e7487e4e",
+      "size": 30,
+      "sha256": "b52d52f14743635c2321c45264fe7abced58c6a3c1f62500b016a8910ad895ad",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 1,
+      "exactEof": true
+    },
+    {
+      "id": 1556,
+      "name": "df1556_0",
+      "index": 618,
+      "hash": "e748828f",
+      "size": 7092,
+      "sha256": "ffc57217fd669c2f5ccd3bcf46a0e5d7092638a238e855791fdd27999af3489a",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 1,
+      "exactEof": true
+    },
+    {
+      "id": 1557,
+      "name": "df1557_0",
+      "index": 619,
+      "hash": "e74886d0",
+      "size": 7752,
+      "sha256": "4ca642796b7001c3f6272d7e9c688530b84197daef3e3c589b066de33a47e3d5",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 1,
+      "exactEof": true
+    },
+    {
+      "id": 1558,
+      "name": "df1558_0",
+      "index": 620,
+      "hash": "e7488b11",
+      "size": 3040,
+      "sha256": "e27bf1066b39ec1e2b85b7f2c0f325446dca16c4f3d4cff417a86868c4e82897",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 15,
+      "exactEof": true
+    },
+    {
+      "id": 1559,
+      "name": "df1559_0",
+      "index": 621,
+      "hash": "e7488f52",
+      "size": 3040,
+      "sha256": "e27bf1066b39ec1e2b85b7f2c0f325446dca16c4f3d4cff417a86868c4e82897",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 15,
+      "exactEof": true
+    },
+    {
+      "id": 1560,
+      "name": "df1560_0",
+      "index": 623,
+      "hash": "e748f56a",
+      "size": 3040,
+      "sha256": "e27bf1066b39ec1e2b85b7f2c0f325446dca16c4f3d4cff417a86868c4e82897",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 15,
+      "exactEof": true
+    },
+    {
+      "id": 1561,
+      "name": "df1561_0",
+      "index": 624,
+      "hash": "e748f9ab",
+      "size": 3040,
+      "sha256": "e27bf1066b39ec1e2b85b7f2c0f325446dca16c4f3d4cff417a86868c4e82897",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 15,
+      "exactEof": true
+    },
+    {
+      "id": 1562,
+      "name": "df1562_0",
+      "index": 625,
+      "hash": "e748fdec",
+      "size": 4632,
+      "sha256": "acc7a2dfab3284cc214995a5bf1772f7fd5464657079ef7e21fb141e2456235c",
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 20,
+      "exactEof": true
+    }
+  ],
+  "crossCheck": {
+    "df2134_0": {
+      "byte0": 0,
+      "flag18": false,
+      "flag2c": false,
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 6,
+      "actions": [
+        {
+          "actionIdx": 0,
+          "subCount": 1,
+          "subActions": [
+            {
+              "seqCount": 1,
+              "sequences": [
+                {
+                  "offset": 7,
+                  "frameCount": 2,
+                  "frames": [
+                    {
+                      "offset": 8,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": 77,
+                      "extY": 33,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        255,
+                        12
+                      ]
+                    },
+                    {
+                      "offset": 19,
+                      "actionByte": 0,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": 73,
+                      "extY": 29,
+                      "extended": false
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "actionIdx": 1,
+          "subCount": 1,
+          "subActions": [
+            {
+              "seqCount": 5,
+              "sequences": [
+                {
+                  "offset": 27,
+                  "frameCount": 2,
+                  "frames": [
+                    {
+                      "offset": 28,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": -41,
+                      "extY": 33,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        50,
+                        12
+                      ]
+                    },
+                    {
+                      "offset": 39,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": -45,
+                      "extY": 29,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        50,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "offset": 50,
+                  "frameCount": 2,
+                  "frames": [
+                    {
+                      "offset": 51,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": 0,
+                      "extY": 33,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        100,
+                        12
+                      ]
+                    },
+                    {
+                      "offset": 62,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": -4,
+                      "extY": 29,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        100,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "offset": 73,
+                  "frameCount": 2,
+                  "frames": [
+                    {
+                      "offset": 74,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": 43,
+                      "extY": 33,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        150,
+                        12
+                      ]
+                    },
+                    {
+                      "offset": 85,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": 39,
+                      "extY": 29,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        150,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "offset": 96,
+                  "frameCount": 2,
+                  "frames": [
+                    {
+                      "offset": 97,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": 60,
+                      "extY": 33,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        200,
+                        12
+                      ]
+                    },
+                    {
+                      "offset": 108,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": 56,
+                      "extY": 29,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        200,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "offset": 119,
+                  "frameCount": 2,
+                  "frames": [
+                    {
+                      "offset": 120,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": 77,
+                      "extY": 33,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        255,
+                        12
+                      ]
+                    },
+                    {
+                      "offset": 131,
+                      "actionByte": 0,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": 73,
+                      "extY": 29,
+                      "extended": false
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "actionIdx": 2,
+          "subCount": 1,
+          "subActions": [
+            {
+              "seqCount": 3,
+              "sequences": [
+                {
+                  "offset": 139,
+                  "frameCount": 2,
+                  "frames": [
+                    {
+                      "offset": 140,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": 60,
+                      "extY": 33,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        200,
+                        12
+                      ]
+                    },
+                    {
+                      "offset": 151,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": 56,
+                      "extY": 29,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        200,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "offset": 162,
+                  "frameCount": 2,
+                  "frames": [
+                    {
+                      "offset": 163,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": 43,
+                      "extY": 33,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        150,
+                        12
+                      ]
+                    },
+                    {
+                      "offset": 174,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": 39,
+                      "extY": 29,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        150,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "offset": 185,
+                  "frameCount": 2,
+                  "frames": [
+                    {
+                      "offset": 186,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": 0,
+                      "extY": 33,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        100,
+                        12
+                      ]
+                    },
+                    {
+                      "offset": 197,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": -4,
+                      "extY": 29,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        100,
+                        0
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "actionIdx": 3,
+          "subCount": 1,
+          "subActions": [
+            {
+              "seqCount": 1,
+              "sequences": [
+                {
+                  "offset": 210,
+                  "frameCount": 2,
+                  "frames": [
+                    {
+                      "offset": 211,
+                      "actionByte": 160,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": -78,
+                      "extY": 34,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        255,
+                        13
+                      ]
+                    },
+                    {
+                      "offset": 222,
+                      "actionByte": 0,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": -74,
+                      "extY": 30,
+                      "extended": false
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "actionIdx": 4,
+          "subCount": 1,
+          "subActions": [
+            {
+              "seqCount": 5,
+              "sequences": [
+                {
+                  "offset": 230,
+                  "frameCount": 2,
+                  "frames": [
+                    {
+                      "offset": 231,
+                      "actionByte": 160,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": 35,
+                      "extY": 34,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        50,
+                        13
+                      ]
+                    },
+                    {
+                      "offset": 242,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": 39,
+                      "extY": 30,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        50,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "offset": 253,
+                  "frameCount": 2,
+                  "frames": [
+                    {
+                      "offset": 254,
+                      "actionByte": 160,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": -2,
+                      "extY": 34,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        100,
+                        13
+                      ]
+                    },
+                    {
+                      "offset": 265,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": 2,
+                      "extY": 30,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        100,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "offset": 276,
+                  "frameCount": 2,
+                  "frames": [
+                    {
+                      "offset": 277,
+                      "actionByte": 160,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": -37,
+                      "extY": 34,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        150,
+                        13
+                      ]
+                    },
+                    {
+                      "offset": 288,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": -33,
+                      "extY": 30,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        150,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "offset": 299,
+                  "frameCount": 2,
+                  "frames": [
+                    {
+                      "offset": 300,
+                      "actionByte": 160,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": -61,
+                      "extY": 34,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        200,
+                        13
+                      ]
+                    },
+                    {
+                      "offset": 311,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": -57,
+                      "extY": 30,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        200,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "offset": 322,
+                  "frameCount": 2,
+                  "frames": [
+                    {
+                      "offset": 323,
+                      "actionByte": 160,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": -78,
+                      "extY": 34,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        255,
+                        13
+                      ]
+                    },
+                    {
+                      "offset": 334,
+                      "actionByte": 0,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": -74,
+                      "extY": 30,
+                      "extended": false
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "actionIdx": 5,
+          "subCount": 1,
+          "subActions": [
+            {
+              "seqCount": 3,
+              "sequences": [
+                {
+                  "offset": 342,
+                  "frameCount": 2,
+                  "frames": [
+                    {
+                      "offset": 343,
+                      "actionByte": 160,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": -37,
+                      "extY": 34,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        150,
+                        13
+                      ]
+                    },
+                    {
+                      "offset": 354,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": -33,
+                      "extY": 30,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        150,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "offset": 365,
+                  "frameCount": 2,
+                  "frames": [
+                    {
+                      "offset": 366,
+                      "actionByte": 160,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": -2,
+                      "extY": 34,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        100,
+                        13
+                      ]
+                    },
+                    {
+                      "offset": 377,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": 2,
+                      "extY": 30,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        100,
+                        0
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "offset": 388,
+                  "frameCount": 2,
+                  "frames": [
+                    {
+                      "offset": 389,
+                      "actionByte": 160,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": 35,
+                      "extY": 34,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        50,
+                        13
+                      ]
+                    },
+                    {
+                      "offset": 400,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": 39,
+                      "extY": 30,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        50,
+                        0
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "consumed": 411,
+      "exactEof": true,
+      "id": 2134,
+      "name": "df2134_0",
+      "index": 1261,
+      "hash": "e95427e8",
+      "size": 411,
+      "sha256": "4a169d72ecc297b44db1bc8531a447330d94ddc1e4c6bc86c9c2ca8dc406a4f9"
+    },
+    "df1529_0": {
+      "byte0": 0,
+      "flag18": false,
+      "flag2c": false,
+      "relImgCount": 1,
+      "relImgs": [
+        0
+      ],
+      "actionCount": 1,
+      "actions": [
+        {
+          "actionIdx": 0,
+          "subCount": 1,
+          "subActions": [
+            {
+              "seqCount": 5,
+              "sequences": [
+                {
+                  "offset": 7,
+                  "frameCount": 16,
+                  "frames": [
+                    {
+                      "offset": 8,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": -143,
+                      "extY": -77,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        180,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 19,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": -66,
+                      "extY": -105,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        180,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 30,
+                      "actionByte": 192,
+                      "childIdx": 0,
+                      "subChild": 3,
+                      "extX": -97,
+                      "extY": -117,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        255,
+                        18
+                      ]
+                    },
+                    {
+                      "offset": 41,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": -4,
+                      "extY": -84,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        200,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 52,
+                      "actionByte": 192,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": -161,
+                      "extY": -1,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        45,
+                        200,
+                        18
+                      ]
+                    },
+                    {
+                      "offset": 63,
+                      "actionByte": 192,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": -143,
+                      "extY": 75,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        200,
+                        18
+                      ]
+                    },
+                    {
+                      "offset": 74,
+                      "actionByte": 192,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": -8,
+                      "extY": 79,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        200,
+                        18
+                      ]
+                    },
+                    {
+                      "offset": 85,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": 51,
+                      "extY": 96,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        90,
+                        195,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 96,
+                      "actionByte": 160,
+                      "childIdx": 0,
+                      "subChild": 3,
+                      "extX": 88,
+                      "extY": 103,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        200,
+                        17
+                      ]
+                    },
+                    {
+                      "offset": 107,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 3,
+                      "extX": 86,
+                      "extY": -108,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        90,
+                        220,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 118,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": 160,
+                      "extY": 1,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        45,
+                        200,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 129,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": 142,
+                      "extY": 74,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        90,
+                        200,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 140,
+                      "actionByte": 192,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": -59,
+                      "extY": 102,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        150,
+                        18
+                      ]
+                    },
+                    {
+                      "offset": 151,
+                      "actionByte": 160,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": 50,
+                      "extY": -93,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        150,
+                        17
+                      ]
+                    },
+                    {
+                      "offset": 162,
+                      "actionByte": 160,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": 143,
+                      "extY": -78,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        200,
+                        17
+                      ]
+                    },
+                    {
+                      "offset": 173,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 3,
+                      "extX": -87,
+                      "extY": 99,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        200,
+                        16
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "offset": 184,
+                  "frameCount": 16,
+                  "frames": [
+                    {
+                      "offset": 185,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": -149,
+                      "extY": -83,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        180,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 196,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": -61,
+                      "extY": -94,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        100,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 207,
+                      "actionByte": 192,
+                      "childIdx": 0,
+                      "subChild": 3,
+                      "extX": -94,
+                      "extY": -105,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        100,
+                        18
+                      ]
+                    },
+                    {
+                      "offset": 218,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": -4,
+                      "extY": -90,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        180,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 229,
+                      "actionByte": 192,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": -167,
+                      "extY": -1,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        45,
+                        180,
+                        18
+                      ]
+                    },
+                    {
+                      "offset": 240,
+                      "actionByte": 192,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": -149,
+                      "extY": 81,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        180,
+                        18
+                      ]
+                    },
+                    {
+                      "offset": 251,
+                      "actionByte": 192,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": -8,
+                      "extY": 85,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        180,
+                        18
+                      ]
+                    },
+                    {
+                      "offset": 262,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": 50,
+                      "extY": 101,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        90,
+                        150,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 273,
+                      "actionByte": 160,
+                      "childIdx": 0,
+                      "subChild": 3,
+                      "extX": 93,
+                      "extY": 115,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        200,
+                        17
+                      ]
+                    },
+                    {
+                      "offset": 284,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 3,
+                      "extX": 91,
+                      "extY": -115,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        90,
+                        220,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 295,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": 166,
+                      "extY": 1,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        45,
+                        180,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 306,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": 148,
+                      "extY": 80,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        90,
+                        180,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 317,
+                      "actionByte": 192,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": -63,
+                      "extY": 119,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        150,
+                        18
+                      ]
+                    },
+                    {
+                      "offset": 328,
+                      "actionByte": 160,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": 54,
+                      "extY": -107,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        150,
+                        17
+                      ]
+                    },
+                    {
+                      "offset": 339,
+                      "actionByte": 160,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": 149,
+                      "extY": -84,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        180,
+                        17
+                      ]
+                    },
+                    {
+                      "offset": 350,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 3,
+                      "extX": -90,
+                      "extY": 106,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        200,
+                        16
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "offset": 361,
+                  "frameCount": 16,
+                  "frames": [
+                    {
+                      "offset": 362,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": -143,
+                      "extY": -77,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        195,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 373,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": -65,
+                      "extY": -103,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        180,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 384,
+                      "actionByte": 192,
+                      "childIdx": 0,
+                      "subChild": 3,
+                      "extX": -97,
+                      "extY": -117,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        255,
+                        18
+                      ]
+                    },
+                    {
+                      "offset": 395,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": -4,
+                      "extY": -84,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        195,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 406,
+                      "actionByte": 192,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": -161,
+                      "extY": -1,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        45,
+                        195,
+                        18
+                      ]
+                    },
+                    {
+                      "offset": 417,
+                      "actionByte": 192,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": -143,
+                      "extY": 75,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        195,
+                        18
+                      ]
+                    },
+                    {
+                      "offset": 428,
+                      "actionByte": 192,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": -8,
+                      "extY": 79,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        195,
+                        18
+                      ]
+                    },
+                    {
+                      "offset": 439,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": 50,
+                      "extY": 96,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        90,
+                        195,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 450,
+                      "actionByte": 160,
+                      "childIdx": 0,
+                      "subChild": 3,
+                      "extX": 88,
+                      "extY": 103,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        200,
+                        17
+                      ]
+                    },
+                    {
+                      "offset": 461,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 3,
+                      "extX": 86,
+                      "extY": -108,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        90,
+                        220,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 472,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": 160,
+                      "extY": 1,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        45,
+                        195,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 483,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": 142,
+                      "extY": 74,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        90,
+                        195,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 494,
+                      "actionByte": 192,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": -59,
+                      "extY": 102,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        150,
+                        18
+                      ]
+                    },
+                    {
+                      "offset": 505,
+                      "actionByte": 160,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": 50,
+                      "extY": -93,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        150,
+                        17
+                      ]
+                    },
+                    {
+                      "offset": 516,
+                      "actionByte": 160,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": 143,
+                      "extY": -78,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        195,
+                        17
+                      ]
+                    },
+                    {
+                      "offset": 527,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 3,
+                      "extX": -87,
+                      "extY": 99,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        200,
+                        16
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "offset": 538,
+                  "frameCount": 16,
+                  "frames": [
+                    {
+                      "offset": 539,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": -151,
+                      "extY": -85,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        180,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 550,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": -60,
+                      "extY": -93,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        100,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 561,
+                      "actionByte": 192,
+                      "childIdx": 0,
+                      "subChild": 3,
+                      "extX": -94,
+                      "extY": -105,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        100,
+                        18
+                      ]
+                    },
+                    {
+                      "offset": 572,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": -4,
+                      "extY": -92,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        180,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 583,
+                      "actionByte": 192,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": -169,
+                      "extY": -1,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        45,
+                        180,
+                        18
+                      ]
+                    },
+                    {
+                      "offset": 594,
+                      "actionByte": 192,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": -151,
+                      "extY": 83,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        180,
+                        18
+                      ]
+                    },
+                    {
+                      "offset": 605,
+                      "actionByte": 192,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": -8,
+                      "extY": 87,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        180,
+                        18
+                      ]
+                    },
+                    {
+                      "offset": 616,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": 50,
+                      "extY": 103,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        90,
+                        150,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 627,
+                      "actionByte": 160,
+                      "childIdx": 0,
+                      "subChild": 3,
+                      "extX": 91,
+                      "extY": 112,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        200,
+                        17
+                      ]
+                    },
+                    {
+                      "offset": 638,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 3,
+                      "extX": 93,
+                      "extY": -117,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        90,
+                        220,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 649,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 0,
+                      "extX": 168,
+                      "extY": 1,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        45,
+                        180,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 660,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": 149,
+                      "extY": 82,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        90,
+                        180,
+                        16
+                      ]
+                    },
+                    {
+                      "offset": 671,
+                      "actionByte": 192,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": -63,
+                      "extY": 116,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        150,
+                        18
+                      ]
+                    },
+                    {
+                      "offset": 682,
+                      "actionByte": 160,
+                      "childIdx": 0,
+                      "subChild": 1,
+                      "extX": 51,
+                      "extY": -112,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        150,
+                        17
+                      ]
+                    },
+                    {
+                      "offset": 693,
+                      "actionByte": 160,
+                      "childIdx": 0,
+                      "subChild": 2,
+                      "extX": 151,
+                      "extY": -86,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        180,
+                        17
+                      ]
+                    },
+                    {
+                      "offset": 704,
+                      "actionByte": 128,
+                      "childIdx": 0,
+                      "subChild": 3,
+                      "extX": -90,
+                      "extY": 107,
+                      "extended": true,
+                      "extra": [
+                        100,
+                        100,
+                        0,
+                        200,
+                        16
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "offset": 715,
+                  "frameCount": 16,
+                  "frames": [
+                    {
+                      "offset": 716,
+                      "actionByte": 127,
+                      "childIdx": 31,
+                      "subChild": 0,
+                      "extX": -1,
+                      "extY": -1,
+                      "extended": false
+                    },
+                    {
+                      "offset": 722,
+                      "actionByte": 127,
+                      "childIdx": 31,
+                      "subChild": 0,
+                      "extX": -1,
+                      "extY": -1,
+                      "extended": false
+                    },
+                    {
+                      "offset": 728,
+                      "actionByte": 127,
+                      "childIdx": 31,
+                      "subChild": 0,
+                      "extX": -1,
+                      "extY": -1,
+                      "extended": false
+                    },
+                    {
+                      "offset": 734,
+                      "actionByte": 127,
+                      "childIdx": 31,
+                      "subChild": 0,
+                      "extX": -1,
+                      "extY": -1,
+                      "extended": false
+                    },
+                    {
+                      "offset": 740,
+                      "actionByte": 127,
+                      "childIdx": 31,
+                      "subChild": 0,
+                      "extX": -1,
+                      "extY": -1,
+                      "extended": false
+                    },
+                    {
+                      "offset": 746,
+                      "actionByte": 127,
+                      "childIdx": 31,
+                      "subChild": 0,
+                      "extX": -1,
+                      "extY": -1,
+                      "extended": false
+                    },
+                    {
+                      "offset": 752,
+                      "actionByte": 127,
+                      "childIdx": 31,
+                      "subChild": 0,
+                      "extX": -1,
+                      "extY": -1,
+                      "extended": false
+                    },
+                    {
+                      "offset": 758,
+                      "actionByte": 127,
+                      "childIdx": 31,
+                      "subChild": 0,
+                      "extX": -1,
+                      "extY": -1,
+                      "extended": false
+                    },
+                    {
+                      "offset": 764,
+                      "actionByte": 127,
+                      "childIdx": 31,
+                      "subChild": 0,
+                      "extX": -1,
+                      "extY": -1,
+                      "extended": false
+                    },
+                    {
+                      "offset": 770,
+                      "actionByte": 127,
+                      "childIdx": 31,
+                      "subChild": 0,
+                      "extX": -1,
+                      "extY": -1,
+                      "extended": false
+                    },
+                    {
+                      "offset": 776,
+                      "actionByte": 127,
+                      "childIdx": 31,
+                      "subChild": 0,
+                      "extX": -1,
+                      "extY": -1,
+                      "extended": false
+                    },
+                    {
+                      "offset": 782,
+                      "actionByte": 127,
+                      "childIdx": 31,
+                      "subChild": 0,
+                      "extX": -1,
+                      "extY": -1,
+                      "extended": false
+                    },
+                    {
+                      "offset": 788,
+                      "actionByte": 127,
+                      "childIdx": 31,
+                      "subChild": 0,
+                      "extX": -1,
+                      "extY": -1,
+                      "extended": false
+                    },
+                    {
+                      "offset": 794,
+                      "actionByte": 127,
+                      "childIdx": 31,
+                      "subChild": 0,
+                      "extX": -1,
+                      "extY": -1,
+                      "extended": false
+                    },
+                    {
+                      "offset": 800,
+                      "actionByte": 127,
+                      "childIdx": 31,
+                      "subChild": 0,
+                      "extX": -1,
+                      "extY": -1,
+                      "extended": false
+                    },
+                    {
+                      "offset": 806,
+                      "actionByte": 127,
+                      "childIdx": 31,
+                      "subChild": 0,
+                      "extX": -1,
+                      "extY": -1,
+                      "extended": false
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "consumed": 812,
+      "exactEof": true,
+      "id": 1529,
+      "name": "df1529_0",
+      "index": 588,
+      "hash": "e746ea2f",
+      "size": 812,
+      "sha256": "30cfb2c4e956048bed10664a604ebff0abee150730a88a27c7b6ef345eaacf19"
+    }
+  }
+}

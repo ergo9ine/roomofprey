@@ -1,0 +1,138 @@
+{
+ "census": {
+  "condSites": 5514,
+  "funcSites": 53820
+ },
+ "closure": {
+  "banks": 107,
+  "endings": 32,
+  "scenes": 153
+ },
+ "coverage": {
+  "served": 1376,
+  "total": "2881/2881"
+ },
+ "drain": {
+  "baseline": 4596,
+  "chunks": 4596
+ },
+ "endings": {
+  "dark": [
+   22,
+   23,
+   24,
+   25
+  ],
+  "free": 22,
+  "freeIds": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21
+  ],
+  "purchased": 36
+ },
+ "images": {
+  "alphaMismatch": 0,
+  "firstRoomBytes": 130492,
+  "servedChildren": 1407,
+  "servedVsRawMismatch": 0,
+  "stagedImagesBytes": 16123131,
+  "totalPixels": 11268693
+ },
+ "note": "Headline pins for .analysis/PORT-STATUS.md. Owned by the port-audit job. Values re-asserted against committed fixtures by tests/rop4-portaudit.test.js; update here AND in PORT-STATUS.md if a committed fixture moves them.",
+ "opcodes": {
+  "failClosed": 15,
+  "implemented": 106,
+  "implementedConds": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   14,
+   15,
+   18
+  ],
+  "total": 121
+ },
+ "packs23": {
+  "pack2": {
+   "defined": 78,
+   "zeroSites": [
+    0,
+    9,
+    35,
+    47
+   ]
+  },
+  "pack3": {
+   "defined": 107,
+   "zeroSites": [
+    0,
+    42,
+    63,
+    65,
+    66,
+    100
+   ]
+  }
+ },
+ "rankingHead": [
+  8,
+  30,
+  31,
+  32,
+  62,
+  70,
+  83,
+  84,
+  85,
+  86
+ ],
+ "reachBase": {
+  "banks": 95,
+  "endings": 14,
+  "scenes": 60
+ },
+ "reachStatic": {
+  "banks": 95,
+  "endings": 29,
+  "scenes": 134
+ },
+ "registry": {
+  "pack4Phone": 20,
+  "total": 191,
+  "tracked": 182
+ },
+ "tallies": {
+  "op111sites": 124,
+  "op35sites": 311,
+  "op38sites": 125
+ }
+}

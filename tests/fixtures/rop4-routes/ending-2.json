@@ -1,0 +1,56 @@
+{
+ "ending": 2,
+ "status": "VERIFIED-STATIC",
+ "site": {
+  "bank": "scene",
+  "scene": 7,
+  "asset": 179,
+  "funcChunk": 55,
+  "byteOffset": 215,
+  "rawHex": "6f02"
+ },
+ "gate": {
+  "condChunk": 31,
+  "refOffset": 7
+ },
+ "guardClass": "satisfiable",
+ "satisfiedBy": [
+  "select answer (switch 55 row 0)"
+ ],
+ "arrival": {
+  "verb": "tap",
+  "evidence": "scene 7 cond 31 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+ },
+ "steps": [
+  {
+   "enter": 7,
+   "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+  },
+  {
+   "dispatch": 31,
+   "via": "tap",
+   "bank": "scene:7",
+   "gate": [
+    {
+     "code": 10,
+     "name": "selectSwitchEq",
+     "operands": [
+      55,
+      0
+     ]
+    }
+   ],
+   "gateNote": "gate satisfied by: select answer (switch 55 row 0)"
+  },
+  {
+   "run": 55,
+   "op": 111,
+   "ending": 2,
+   "byteOffset": 215,
+   "rawHex": "6f02",
+   "note": "op111[2] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F55@215"
+  }
+ ],
+ "alternatives": 0,
+ "provenance": "static derivation from scenario bytes only (derive.mjs); no VM, no session"
+}

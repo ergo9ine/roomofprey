@@ -1,0 +1,199 @@
+{
+ "generator": "tools/rop-audit/rop4-ui-assets-cpu.py",
+ "frames": {
+  "MenuFrame": [
+   1,
+   0
+  ],
+  "TitleFrame": [
+   1,
+   1
+  ],
+  "GameStart": [
+   1,
+   10
+  ],
+  "NewLoad": [
+   1,
+   11
+  ],
+  "Option": [
+   1,
+   27
+  ],
+  "Help": [
+   1,
+   25
+  ],
+  "Contact": [
+   1,
+   24
+  ],
+  "SelSaveSlotFrame": [
+   1,
+   28
+  ],
+  "PopupFrame": [
+   1,
+   30
+  ],
+  "CharMenu": [
+   1,
+   4
+  ]
+ },
+ "names": [
+  "df1886_0",
+  "df1888_0",
+  "df1889_0",
+  "df1892_0",
+  "df1896_0",
+  "df1898_0",
+  "df1903_0",
+  "df1904_0",
+  "df1905_0",
+  "df1906_0",
+  "df1907_0",
+  "df1908_0",
+  "df1910_0",
+  "df1914_0",
+  "df1922_0",
+  "df1925_0",
+  "df1926_0",
+  "df1927_0",
+  "df1928_0",
+  "df1929_0",
+  "df1930_0",
+  "df1938_0",
+  "df1942_0",
+  "df2129_0",
+  "df2130_0",
+  "df2131_0",
+  "df2132_0",
+  "df2137_0",
+  "df2184_0",
+  "df2197_0"
+ ],
+ "usedBy": {
+  "df1886_0": [
+   "CharMenu",
+   "Contact",
+   "GameStart",
+   "Help",
+   "MenuFrame",
+   "NewLoad",
+   "Option",
+   "SelSaveSlotFrame"
+  ],
+  "df1888_0": [
+   "GameStart",
+   "NewLoad"
+  ],
+  "df1889_0": [
+   "Contact",
+   "GameStart",
+   "Help",
+   "NewLoad",
+   "Option",
+   "SelSaveSlotFrame"
+  ],
+  "df1892_0": [
+   "GameStart",
+   "MenuFrame",
+   "NewLoad"
+  ],
+  "df1896_0": [
+   "CharMenu"
+  ],
+  "df1898_0": [
+   "Option"
+  ],
+  "df1903_0": [
+   "CharMenu"
+  ],
+  "df1904_0": [
+   "CharMenu"
+  ],
+  "df1905_0": [
+   "CharMenu"
+  ],
+  "df1906_0": [
+   "CharMenu"
+  ],
+  "df1907_0": [
+   "CharMenu"
+  ],
+  "df1908_0": [
+   "CharMenu"
+  ],
+  "df1910_0": [
+   "NewLoad"
+  ],
+  "df1914_0": [
+   "Help"
+  ],
+  "df1922_0": [
+   "Contact",
+   "GameStart",
+   "Help",
+   "NewLoad",
+   "Option",
+   "SelSaveSlotFrame"
+  ],
+  "df1925_0": [
+   "MenuFrame"
+  ],
+  "df1926_0": [
+   "GameStart"
+  ],
+  "df1927_0": [
+   "NewLoad",
+   "SelSaveSlotFrame"
+  ],
+  "df1928_0": [
+   "Option"
+  ],
+  "df1929_0": [
+   "Option"
+  ],
+  "df1930_0": [
+   "Option"
+  ],
+  "df1938_0": [
+   "Help"
+  ],
+  "df1942_0": [
+   "Option"
+  ],
+  "df2129_0": [
+   "Contact"
+  ],
+  "df2130_0": [
+   "Contact"
+  ],
+  "df2131_0": [
+   "Help"
+  ],
+  "df2132_0": [
+   "GameStart"
+  ],
+  "df2137_0": [
+   "CharMenu"
+  ],
+  "df2184_0": [
+   "GameStart"
+  ],
+  "df2197_0": [
+   "CharMenu",
+   "Contact",
+   "GameStart",
+   "Help",
+   "MenuFrame",
+   "NewLoad",
+   "Option",
+   "PopupFrame",
+   "SelSaveSlotFrame",
+   "TitleFrame"
+  ]
+ }
+}

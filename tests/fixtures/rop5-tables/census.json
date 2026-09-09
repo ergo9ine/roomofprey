@@ -1,0 +1,3490 @@
+{
+  "file": {
+    "entry": "xlsx.png",
+    "size": 101615,
+    "sha256": "88a83c9a64423c865c01f9b674e9b0568aab041353774325ad660579ecf7bde8"
+  },
+  "container": {
+    "magic": 0,
+    "flags": 16842753,
+    "totalSize": 101615,
+    "topChildren": 2,
+    "branchChildren": 45
+  },
+  "info": {
+    "setCount": 41,
+    "poolSize": 253444,
+    "poolSha256": "83b9530a9a6d7e7e4793a2e0eb654513bb41fd21b2bcac6ad32fa4172c9857c1"
+  },
+  "pool": {
+    "bytes": 253444,
+    "chars": 144440,
+    "strings": 7214,
+    "hangul": 54501,
+    "ascii": 89938,
+    "other": [
+      {
+        "cp": "U+2026",
+        "n": 1
+      }
+    ],
+    "roundTrip": true
+  },
+  "sets": [
+    {
+      "index": 0,
+      "name": "SET_00",
+      "count": 0,
+      "stride": 0,
+      "fileOffset": 63427,
+      "codec": 0,
+      "csize": 12,
+      "claimedSize": 12,
+      "actualSize": 12,
+      "rowsSha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "slackBytes": 4,
+      "slackSha256": "507503b51960cceda8d924904fb85377fe7d177fb8dfcf56b24e4557644ed486",
+      "columns": [],
+      "subfields": [],
+      "samples": []
+    },
+    {
+      "index": 1,
+      "name": "SOUND",
+      "count": 4177,
+      "stride": 20,
+      "fileOffset": 63447,
+      "codec": 6,
+      "csize": 21313,
+      "claimedSize": 83548,
+      "actualSize": 83548,
+      "rowsSha256": "3148d7a1774fe81aba16fa79eeafb72f2d09754e7720f99d372db9ac120a2555",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET01_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET01_C1"
+        },
+        {
+          "slot": 2,
+          "kind": "u32",
+          "name": "UNKNOWN_SET01_C2"
+        },
+        {
+          "slot": 3,
+          "kind": "u32",
+          "name": "UNKNOWN_SET01_C3"
+        },
+        {
+          "slot": 4,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET01_C4_STR"
+        }
+      ],
+      "subfields": [
+        {
+          "name": "FILE_INDEX",
+          "off": 6,
+          "type": "u16"
+        }
+      ],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            50462720,
+            0,
+            4294967295,
+            1518,
+            0
+          ],
+          "strings": {
+            "c4": "g8b081918.mp3"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            50462721,
+            65537,
+            4294967295,
+            2153349,
+            14
+          ],
+          "strings": {
+            "c4": "hc04d16.mp3"
+          }
+        },
+        {
+          "row": 4176,
+          "u32": [
+            50466896,
+            273678337,
+            4294967295,
+            24820,
+            64772
+          ],
+          "strings": {
+            "c4": "jba36565114.mp3"
+          }
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "name": "SOUND_FILE",
+      "count": 4177,
+      "stride": 4,
+      "fileOffset": 84772,
+      "codec": 6,
+      "csize": 2240,
+      "claimedSize": 16716,
+      "actualSize": 16716,
+      "rowsSha256": "9c583e558724ec18381a762fd409586bd1bcc196cfbd2d94e2323eaf7ab64e11",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "pool-offset",
+          "name": "FILE_NAME_OFF"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            0
+          ],
+          "strings": {
+            "c0": "g8b081918.mp3"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            14
+          ],
+          "strings": {
+            "c0": "hc04d16.mp3"
+          }
+        },
+        {
+          "row": 4176,
+          "u32": [
+            64772
+          ],
+          "strings": {
+            "c0": "jba36565114.mp3"
+          }
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "name": "ITEM",
+      "count": 181,
+      "stride": 20,
+      "fileOffset": 87024,
+      "codec": 6,
+      "csize": 670,
+      "claimedSize": 3628,
+      "actualSize": 3628,
+      "rowsSha256": "849ee9b84d936740b28e0326322f6000bf85661c4e87da2ba8df143a7b3bc5f5",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET03_C0_STR"
+        },
+        {
+          "slot": 1,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET03_C1_STR"
+        },
+        {
+          "slot": 2,
+          "kind": "u32",
+          "name": "UNKNOWN_SET03_C2"
+        },
+        {
+          "slot": 3,
+          "kind": "u32",
+          "name": "UNKNOWN_SET03_C3"
+        },
+        {
+          "slot": 4,
+          "kind": "u32",
+          "name": "UNKNOWN_SET03_C4"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            64788,
+            64793,
+            4294967295,
+            4294967295,
+            981
+          ],
+          "strings": {
+            "c0": "none",
+            "c1": "없당"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            64800,
+            64819,
+            6,
+            4294967295,
+            982
+          ],
+          "strings": {
+            "c0": "노루발못뽑이",
+            "c1": "부식된 금속 지렛대. 속칭 \"빠루\""
+          }
+        },
+        {
+          "row": 180,
+          "u32": [
+            69533,
+            69533,
+            4294967295,
+            4294967295,
+            11796495
+          ],
+          "strings": {
+            "c0": "NONE",
+            "c1": "NONE"
+          }
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "name": "SET_04",
+      "count": 2,
+      "stride": 12,
+      "fileOffset": 87706,
+      "codec": 0,
+      "csize": 32,
+      "claimedSize": 32,
+      "actualSize": 32,
+      "rowsSha256": "b2ce57948346573776f818bddf13a141d157b36175a7748e799ba6db941bf126",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET04_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET04_C1"
+        },
+        {
+          "slot": 2,
+          "kind": "u32",
+          "name": "UNKNOWN_SET04_C2"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            131073,
+            4294901763,
+            65535
+          ],
+          "strings": {}
+        },
+        {
+          "row": 1,
+          "u32": [
+            262145,
+            4294901765,
+            65535
+          ],
+          "strings": {}
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "name": "SET_05",
+      "count": 2,
+      "stride": 8,
+      "fileOffset": 87750,
+      "codec": 0,
+      "csize": 24,
+      "claimedSize": 24,
+      "actualSize": 24,
+      "rowsSha256": "d5afe45c5500aa0163b7a6acafaa3f07dcdbaf77cb4465cee717250c5722633e",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET05_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET05_C1"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            65539,
+            4294901762
+          ],
+          "strings": {}
+        },
+        {
+          "row": 1,
+          "u32": [
+            65541,
+            4294901764
+          ],
+          "strings": {}
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "name": "CHARACTER",
+      "count": 53,
+      "stride": 52,
+      "fileOffset": 87786,
+      "codec": 6,
+      "csize": 756,
+      "claimedSize": 2764,
+      "actualSize": 2764,
+      "rowsSha256": "b0cd5694fb2f2b66d2c949eddfec6ce336f2ae08952d23277a0ddfde5def9578",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET06_C0_STR"
+        },
+        {
+          "slot": 1,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET06_C1_STR"
+        },
+        {
+          "slot": 2,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET06_C2_STR"
+        },
+        {
+          "slot": 3,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET06_C3_STR"
+        },
+        {
+          "slot": 4,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET06_C4_STR"
+        },
+        {
+          "slot": 5,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET06_C5_STR"
+        },
+        {
+          "slot": 6,
+          "kind": "u32",
+          "name": "UNKNOWN_SET06_C6"
+        },
+        {
+          "slot": 7,
+          "kind": "u32",
+          "name": "UNKNOWN_SET06_C7"
+        },
+        {
+          "slot": 8,
+          "kind": "u32",
+          "name": "UNKNOWN_SET06_C8"
+        },
+        {
+          "slot": 9,
+          "kind": "u32",
+          "name": "UNKNOWN_SET06_C9"
+        },
+        {
+          "slot": 10,
+          "kind": "u32",
+          "name": "UNKNOWN_SET06_C10"
+        },
+        {
+          "slot": 11,
+          "kind": "u32",
+          "name": "UNKNOWN_SET06_C11"
+        },
+        {
+          "slot": 12,
+          "kind": "u32",
+          "name": "UNKNOWN_SET06_C12"
+        }
+      ],
+      "subfields": [
+        {
+          "name": "CHAR_KEY",
+          "off": 30,
+          "type": "s16"
+        }
+      ],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            69538,
+            69551,
+            69561,
+            69565,
+            69577,
+            69579,
+            11927579,
+            76,
+            2162688,
+            15925480,
+            20381997,
+            21692737,
+            278
+          ],
+          "strings": {
+            "c0": "Yang Si-baek",
+            "c1": "양시백",
+            "c2": "남",
+            "c3": "12월 12일",
+            "c4": "A",
+            "c5": "태권도 사범"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            69596,
+            69610,
+            69620,
+            69624,
+            69635,
+            69637,
+            10485786,
+            65586,
+            2228225,
+            15991017,
+            4294902062,
+            21823487,
+            279
+          ],
+          "strings": {
+            "c0": "Kwon Hye-yeon",
+            "c1": "권혜연",
+            "c2": "여",
+            "c3": "2월 14일",
+            "c4": "B",
+            "c5": "경찰(순경)"
+          }
+        },
+        {
+          "row": 52,
+          "u32": [
+            70958,
+            70970,
+            69561,
+            70732,
+            69635,
+            70881,
+            11272235,
+            3080262,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295
+          ],
+          "strings": {
+            "c0": "Heo Hyun-oh",
+            "c1": "허현오",
+            "c2": "남",
+            "c3": "4월 19일",
+            "c4": "B",
+            "c5": "직원"
+          }
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "name": "SET_07",
+      "count": 198,
+      "stride": 16,
+      "fileOffset": 88554,
+      "codec": 6,
+      "csize": 457,
+      "claimedSize": 3176,
+      "actualSize": 3176,
+      "rowsSha256": "6e74f8de3406cb0054ecb47038994e7b2aac0042ef08634f217292a07b1445a6",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET07_C0_STR"
+        },
+        {
+          "slot": 1,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET07_C1_STR"
+        },
+        {
+          "slot": 2,
+          "kind": "u32",
+          "name": "UNKNOWN_SET07_C2"
+        },
+        {
+          "slot": 3,
+          "kind": "u32",
+          "name": "UNKNOWN_SET07_C3"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            70980,
+            71000,
+            0,
+            655360
+          ],
+          "strings": {
+            "c0": "폐쇄된 공사장",
+            "c1": "서대문구 북아현동"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            71026,
+            71047,
+            1,
+            655360
+          ],
+          "strings": {
+            "c0": "도장 앞 사거리",
+            "c1": "종로구 효제동"
+          }
+        },
+        {
+          "row": 197,
+          "u32": [
+            72848,
+            72848,
+            0,
+            655360
+          ],
+          "strings": {
+            "c0": "???",
+            "c1": "???"
+          }
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "name": "SET_08",
+      "count": 298,
+      "stride": 12,
+      "fileOffset": 89023,
+      "codec": 6,
+      "csize": 897,
+      "claimedSize": 3584,
+      "actualSize": 3584,
+      "rowsSha256": "ac718dc8c21cee1e4a7434bb34736c590efaef762d9ff909e56eff8d006ed87e",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET08_C0_STR"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET08_C1"
+        },
+        {
+          "slot": 2,
+          "kind": "u32",
+          "name": "UNKNOWN_SET08_C2"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            72852,
+            4294901760,
+            4
+          ],
+          "strings": {
+            "c0": "공사현장에서 나가라"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            72881,
+            1,
+            4294901760
+          ],
+          "strings": {
+            "c0": "좌측의 문을 닫는다"
+          }
+        },
+        {
+          "row": 297,
+          "u32": [
+            82112,
+            4294901760,
+            4194309
+          ],
+          "strings": {
+            "c0": "후일담을 진행하라"
+          }
+        }
+      ]
+    },
+    {
+      "index": 9,
+      "name": "SET_09",
+      "count": 33,
+      "stride": 12,
+      "fileOffset": 89932,
+      "codec": 6,
+      "csize": 130,
+      "claimedSize": 404,
+      "actualSize": 404,
+      "rowsSha256": "0aa1ab8ba7b89c7a33dbdb527e919dc5a5682181312e5317d81d37a44a344a80",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET09_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET09_C1_STR"
+        },
+        {
+          "slot": 2,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET09_C2_STR"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            0,
+            82138,
+            82158
+          ],
+          "strings": {
+            "c1": "개같은 내인생",
+            "c2": "에피소드1 내용"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            0,
+            82179,
+            82158
+          ],
+          "strings": {
+            "c1": "어느 개같은 날의 오후",
+            "c2": "에피소드1 내용"
+          }
+        },
+        {
+          "row": 32,
+          "u32": [
+            16,
+            82681,
+            82690
+          ],
+          "strings": {
+            "c1": "더미17",
+            "c2": "엔딩 이후 내용?"
+          }
+        }
+      ]
+    },
+    {
+      "index": 10,
+      "name": "SET_10",
+      "count": 47,
+      "stride": 12,
+      "fileOffset": 90074,
+      "codec": 6,
+      "csize": 216,
+      "claimedSize": 572,
+      "actualSize": 572,
+      "rowsSha256": "4ab914f8f2e5f4ba7db75e9866801cebd3e54e7a6493949dc62cfef5b44c0882",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET10_C0_STR"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET10_C1"
+        },
+        {
+          "slot": 2,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET10_C2_STR"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            82712,
+            6553600,
+            82729
+          ],
+          "strings": {
+            "c0": "위기의 남자",
+            "c2": "1부 1편 클리어"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            82749,
+            6553600,
+            82763
+          ],
+          "strings": {
+            "c0": "단독 순찰",
+            "c2": "1부 2편 클리어"
+          }
+        },
+        {
+          "row": 46,
+          "u32": [
+            84795,
+            196608002,
+            84808
+          ],
+          "strings": {
+            "c0": "마스터리",
+            "c2": "모든 도전과제\n달성 완료"
+          }
+        }
+      ]
+    },
+    {
+      "index": 11,
+      "name": "SET_11",
+      "count": 39,
+      "stride": 16,
+      "fileOffset": 90302,
+      "codec": 6,
+      "csize": 160,
+      "claimedSize": 632,
+      "actualSize": 632,
+      "rowsSha256": "8d9e14b73f22f9e4325376a65789c618db5a7d4bf43ca13f1cbfb99e5d051836",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET11_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET11_C1"
+        },
+        {
+          "slot": 2,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET11_C2_STR"
+        },
+        {
+          "slot": 3,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET11_C3_STR"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            4294901760,
+            1,
+            84842,
+            84856
+          ],
+          "strings": {
+            "c2": "Twilight City",
+            "c3": "BGM"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            4294901760,
+            2,
+            84860,
+            84856
+          ],
+          "strings": {
+            "c2": "방황",
+            "c3": "BGM"
+          }
+        },
+        {
+          "row": 38,
+          "u32": [
+            4294901761,
+            4135,
+            85319,
+            85051
+          ],
+          "strings": {
+            "c2": "슬로건-박희은",
+            "c3": "보너스"
+          }
+        }
+      ]
+    },
+    {
+      "index": 12,
+      "name": "SET_12",
+      "count": 55,
+      "stride": 24,
+      "fileOffset": 90474,
+      "codec": 6,
+      "csize": 279,
+      "claimedSize": 1328,
+      "actualSize": 1328,
+      "rowsSha256": "948de6ff09b728a0b5cb767a7e62a6b5ce5526d8b98286eec1a6dd25e358f5b6",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET12_C0_STR"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET12_C1"
+        },
+        {
+          "slot": 2,
+          "kind": "u32",
+          "name": "UNKNOWN_SET12_C2"
+        },
+        {
+          "slot": 3,
+          "kind": "u32",
+          "name": "UNKNOWN_SET12_C3"
+        },
+        {
+          "slot": 4,
+          "kind": "u32",
+          "name": "UNKNOWN_SET12_C4"
+        },
+        {
+          "slot": 5,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET12_C5_STR"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            85339,
+            1,
+            4294901760,
+            4294967295,
+            4294967295,
+            85356
+          ],
+          "strings": {
+            "c0": "빗나간 추궁",
+            "c5": "권혜연 탐문 실패\n\u00070[특기 실패]\u000b"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            85399,
+            1,
+            4294901760,
+            4294967295,
+            4294967295,
+            85419
+          ],
+          "strings": {
+            "c0": "잃어버린 표적",
+            "c5": "권혜연 추적 실패\n\u00070[선택지 오답]\u000b"
+          }
+        },
+        {
+          "row": 54,
+          "u32": [
+            83245,
+            131072,
+            4294901760,
+            4294967295,
+            4294967295,
+            87188
+          ],
+          "strings": {
+            "c0": "회색의 도시",
+            "c5": "본편 트루엔딩"
+          }
+        }
+      ]
+    },
+    {
+      "index": 13,
+      "name": "SET_13",
+      "count": 113,
+      "stride": 16,
+      "fileOffset": 90765,
+      "codec": 6,
+      "csize": 416,
+      "claimedSize": 1816,
+      "actualSize": 1816,
+      "rowsSha256": "65f0dc2eddb1a81b2325729a8b0f49a9bc0c4164ff006f6628c226a7a3e3258e",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET13_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET13_C1_STR"
+        },
+        {
+          "slot": 2,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET13_C2_STR"
+        },
+        {
+          "slot": 3,
+          "kind": "u32",
+          "name": "UNKNOWN_SET13_C3"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            4294901761,
+            87208,
+            87218,
+            4294902332
+          ],
+          "strings": {
+            "c1": "스토리",
+            "c2": "관장님의 기억"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            4294901761,
+            87208,
+            87238,
+            4294902345
+          ],
+          "strings": {
+            "c1": "스토리",
+            "c2": "인연의 시작"
+          }
+        },
+        {
+          "row": 112,
+          "u32": [
+            4294901760,
+            87589,
+            88985,
+            4294903017
+          ],
+          "strings": {
+            "c1": "프로필",
+            "c2": "형제(2)"
+          }
+        }
+      ]
+    },
+    {
+      "index": 14,
+      "name": "SET_14",
+      "count": 22,
+      "stride": 52,
+      "fileOffset": 91193,
+      "codec": 6,
+      "csize": 120,
+      "claimedSize": 1152,
+      "actualSize": 1152,
+      "rowsSha256": "485453d4c30d97521baa01158ae11906eb7855fb1c7b91da21d438a456b8840c",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET14_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET14_C1"
+        },
+        {
+          "slot": 2,
+          "kind": "u32",
+          "name": "UNKNOWN_SET14_C2"
+        },
+        {
+          "slot": 3,
+          "kind": "u32",
+          "name": "UNKNOWN_SET14_C3"
+        },
+        {
+          "slot": 4,
+          "kind": "u32",
+          "name": "UNKNOWN_SET14_C4"
+        },
+        {
+          "slot": 5,
+          "kind": "u32",
+          "name": "UNKNOWN_SET14_C5"
+        },
+        {
+          "slot": 6,
+          "kind": "u32",
+          "name": "UNKNOWN_SET14_C6"
+        },
+        {
+          "slot": 7,
+          "kind": "u32",
+          "name": "UNKNOWN_SET14_C7"
+        },
+        {
+          "slot": 8,
+          "kind": "u32",
+          "name": "UNKNOWN_SET14_C8"
+        },
+        {
+          "slot": 9,
+          "kind": "u32",
+          "name": "UNKNOWN_SET14_C9"
+        },
+        {
+          "slot": 10,
+          "kind": "u32",
+          "name": "UNKNOWN_SET14_C10"
+        },
+        {
+          "slot": 11,
+          "kind": "u32",
+          "name": "UNKNOWN_SET14_C11"
+        },
+        {
+          "slot": 12,
+          "kind": "u32",
+          "name": "UNKNOWN_SET14_C12"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            65537,
+            4294901760,
+            4294967295,
+            3,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295
+          ],
+          "strings": {}
+        },
+        {
+          "row": 1,
+          "u32": [
+            65537,
+            4294901763,
+            4294967295,
+            1,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295
+          ],
+          "strings": {}
+        },
+        {
+          "row": 21,
+          "u32": [
+            196611,
+            4294901774,
+            4294967295,
+            122,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295
+          ],
+          "strings": {}
+        }
+      ]
+    },
+    {
+      "index": 15,
+      "name": "SET_15",
+      "count": 22,
+      "stride": 20,
+      "fileOffset": 91325,
+      "codec": 6,
+      "csize": 243,
+      "claimedSize": 448,
+      "actualSize": 448,
+      "rowsSha256": "a00b952ed775a4e3065005665469a6468c25fd0b3ba51cb5bcd0243cdb48d33b",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET15_C0_STR"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET15_C1"
+        },
+        {
+          "slot": 2,
+          "kind": "u32",
+          "name": "UNKNOWN_SET15_C2"
+        },
+        {
+          "slot": 3,
+          "kind": "u32",
+          "name": "UNKNOWN_SET15_C3"
+        },
+        {
+          "slot": 4,
+          "kind": "u32",
+          "name": "UNKNOWN_SET15_C4"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            70980,
+            104,
+            631,
+            424,
+            3
+          ],
+          "strings": {
+            "c0": "폐쇄된 공사장"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            71067,
+            1150,
+            339,
+            425,
+            65539
+          ],
+          "strings": {
+            "c0": "양지 태권도장"
+          }
+        },
+        {
+          "row": 21,
+          "u32": [
+            89200,
+            1,
+            9,
+            442,
+            262147
+          ],
+          "strings": {
+            "c0": "그 외"
+          }
+        }
+      ]
+    },
+    {
+      "index": 16,
+      "name": "SET_16",
+      "count": 304,
+      "stride": 28,
+      "fileOffset": 91580,
+      "codec": 6,
+      "csize": 2703,
+      "claimedSize": 8520,
+      "actualSize": 8520,
+      "rowsSha256": "743071c28231e396c4b637d5baa930994cfa73ec4f7adcd9fbcd2442997178c1",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET16_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET16_C1_STR"
+        },
+        {
+          "slot": 2,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET16_C2_STR"
+        },
+        {
+          "slot": 3,
+          "kind": "u32",
+          "name": "UNKNOWN_SET16_C3"
+        },
+        {
+          "slot": 4,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET16_C4_STR"
+        },
+        {
+          "slot": 5,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET16_C5_STR"
+        },
+        {
+          "slot": 6,
+          "kind": "u32",
+          "name": "UNKNOWN_SET16_C6"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            0,
+            89208,
+            89224,
+            4294903254,
+            89241,
+            89224,
+            0
+          ],
+          "strings": {
+            "c1": "메인스트림",
+            "c2": "억울한 채무",
+            "c4": "양시백은 태권도장 관장인 최재석의 빚을 떠안았다.\n사채업자 김주황에게 습격당해 달아나던 그는 도주 끝에 붙잡혀 봉변당할 위기에 처했으나, 마지막 순간에 걸려온 전화로 큰 화를 면했다.\n김주황은 3일 안에 원금을 갚거나, 사라진 관장 최재석의 행방을 찾아내라는 말을 남기고 그곳을 떠났다.",
+            "c5": "억울한 채무"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            0,
+            89208,
+            87218,
+            4294903255,
+            89636,
+            87218,
+            65536
+          ],
+          "strings": {
+            "c1": "메인스트림",
+            "c2": "관장님의 기억",
+            "c4": "돈 될 만한 것을 숨겨 두었을까 도장 안을 뒤져보았지만 그곳엔 최재석 관장과의 추억들 뿐이었다.\n-그와 양시백은 서로 과거를 묻지 않은 사이였다.\n-관장이 딴 트로피들은 대부분 학창시절의 것이었다.\n-관장실 서랍 안에 보관하던 건 추억의 사진이었다.\n-양시백은 그에게 거두어져 사범 생활을 시작했다.\n상심한 양시백은 쓰러지듯 그 곳에 누워버렸다.",
+            "c5": "관장님의 기억"
+          }
+        },
+        {
+          "row": 303,
+          "u32": [
+            196623,
+            83205,
+            161209,
+            11470737,
+            161229,
+            161209,
+            19202062
+          ],
+          "strings": {
+            "c1": "겨누어진 총구",
+            "c2": "금고소리 증폭",
+            "c4": "백석빌딩 11층 컨트롤 룸에서 발견한 금고는 다이얼을 돌려도 아무 소리가 들리지 않는다.\n다이얼 음을 보다 증폭시킬 방법이나 도구는 없을까?",
+            "c5": "금고소리 증폭"
+          }
+        }
+      ]
+    },
+    {
+      "index": 17,
+      "name": "SET_17",
+      "count": 100,
+      "stride": 16,
+      "fileOffset": 94295,
+      "codec": 6,
+      "csize": 534,
+      "claimedSize": 1608,
+      "actualSize": 1608,
+      "rowsSha256": "cd065bbf622fcd85c66cae252ca4444c5ad29ba762cedaea471363e29f3591d2",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET17_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET17_C1_STR"
+        },
+        {
+          "slot": 2,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET17_C2_STR"
+        },
+        {
+          "slot": 3,
+          "kind": "u32",
+          "name": "UNKNOWN_SET17_C3"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            4294901760,
+            161420,
+            161427,
+            4294901760
+          ],
+          "strings": {
+            "c1": "채무",
+            "c2": "억울한 채무를 지고 쫓긴다.\n괴한들을 피해 달아나는 중이다."
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            4294901760,
+            161509,
+            161516,
+            4294901760
+          ],
+          "strings": {
+            "c1": "전과",
+            "c2": "과거의 폭력 전과 탓으로 경찰의\n도움을 기대하지 못한다."
+          }
+        },
+        {
+          "row": 99,
+          "u32": [
+            4294901768,
+            84881,
+            170102,
+            4294901773
+          ],
+          "strings": {
+            "c1": "침잠",
+            "c2": "난입한 자에게 당해 가라앉는 차 안에서 시체로 발견되었다."
+          }
+        }
+      ]
+    },
+    {
+      "index": 18,
+      "name": "SET_18",
+      "count": 161,
+      "stride": 20,
+      "fileOffset": 94841,
+      "codec": 6,
+      "csize": 895,
+      "claimedSize": 3228,
+      "actualSize": 3228,
+      "rowsSha256": "71dced43f5802688f9c97b3dcae3c9eeb8597003160feb66ac5fe64abd0ae4b8",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET18_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET18_C1_STR"
+        },
+        {
+          "slot": 2,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET18_C2_STR"
+        },
+        {
+          "slot": 3,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET18_C3_STR"
+        },
+        {
+          "slot": 4,
+          "kind": "u32",
+          "name": "UNKNOWN_SET18_C4"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            0,
+            170183,
+            170190,
+            170200,
+            1670
+          ],
+          "strings": {
+            "c1": "문화",
+            "c2": "빡빡이",
+            "c3": "머리숱이 적은 사람을 막되게 부르는 말.\n현대 사회에서는 다양한 이유로 탈모 인구가 증가 중이며, 탈모치료는 3조원대의 시장으로 자라났다는 관측도 있다.\n이러한 상황 속에서 주변의 머리숱 적은 친구들에게 이러한 막되먹은 말을 던지는 일은 반드시 삼가하도록 하자.\n이 글을 쓴 사람과 관련이 있기 때문에 이런식으로 적은 것은 아니다. 정말이다. 믿어달라."
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            0,
+            170183,
+            170682,
+            170693,
+            1715
+          ],
+          "strings": {
+            "c1": "문화",
+            "c2": "빚 보증",
+            "c3": "연대보증이라고도 한다.\n돈을 빌릴 때 신용을 보증하기 위해 대신 빚을 갚아줄 사람을 미리 내세우는 것이다.\n빚을 갚지 못할경우 보증자가 대신 갚아야 된다.\n위험성을 모른채 관행적으로 서주는 경우가 대부분이나, 경제위기가 올때마다 이로 인해 가정이 파탄나는등의 사회문제가 되기도 한다.\n빚 보증하는 자식은 낳지도 말라는 속담이 있다. "
+          }
+        },
+        {
+          "row": 160,
+          "u32": [
+            4294967295,
+            203720,
+            203997,
+            203997,
+            4294967295
+          ],
+          "strings": {
+            "c1": "관계도",
+            "c2": "관계도24",
+            "c3": "관계도24"
+          }
+        }
+      ]
+    },
+    {
+      "index": 19,
+      "name": "SET_19",
+      "count": 76,
+      "stride": 20,
+      "fileOffset": 95748,
+      "codec": 6,
+      "csize": 549,
+      "claimedSize": 1528,
+      "actualSize": 1528,
+      "rowsSha256": "3334b831f1ee5b6c5c2b4c7e3a47b1b5506ea1f94517f4804c91c2c432f1e95e",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET19_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET19_C1_STR"
+        },
+        {
+          "slot": 2,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET19_C2_STR"
+        },
+        {
+          "slot": 3,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET19_C3_STR"
+        },
+        {
+          "slot": 4,
+          "kind": "u32",
+          "name": "UNKNOWN_SET19_C4"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            106102784,
+            204009,
+            204019,
+            204036,
+            4294901760
+          ],
+          "strings": {
+            "c1": "종로구",
+            "c2": "양지 태권도",
+            "c3": "효제동에 위치한 태권도 교습소이다.\n낮 시간동안에는 유아용 태권도 교습이 이루어 지고, 저녁시간에는 체육 특기생을 위주로 한 교습프로그램을 운영하고 있다.\n현재 관장의 잠적으로 폐업 상태이다.\n효제동의 지명은 형제의 우의가 돈독했던 조선 17대왕 효종의 어의궁이 있던데서 유래되었다. "
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            106168320,
+            204009,
+            204430,
+            204450,
+            4294901760
+          ],
+          "strings": {
+            "c1": "종로구",
+            "c2": "태권도장 앞길",
+            "c3": "양지 태권도장이 위치한 효제동 주택가의 사거리.\n개인 슈퍼마켓과 기업형 편의점이 길 하나를 사이에 두고 경쟁중이다.\n택배대리점이 위치해 항상 골목이 붐비는 골목이다."
+          }
+        },
+        {
+          "row": 75,
+          "u32": [
+            4294901764,
+            193895,
+            216559,
+            216568,
+            4294967295
+          ],
+          "strings": {
+            "c1": "기타",
+            "c2": "제목75",
+            "c3": "지역 텍스트 인덱스 75번을 채워놓습니다."
+          }
+        }
+      ]
+    },
+    {
+      "index": 20,
+      "name": "TALK_MOTION",
+      "count": 56,
+      "stride": 36,
+      "fileOffset": 96309,
+      "codec": 6,
+      "csize": 150,
+      "claimedSize": 2024,
+      "actualSize": 2024,
+      "rowsSha256": "8bee972eb7b0bb1db0b2242c88c4ca0f053ea21bf79309b3da0e96e0be385781",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET20_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET20_C1"
+        },
+        {
+          "slot": 2,
+          "kind": "u32",
+          "name": "UNKNOWN_SET20_C2"
+        },
+        {
+          "slot": 3,
+          "kind": "u32",
+          "name": "UNKNOWN_SET20_C3"
+        },
+        {
+          "slot": 4,
+          "kind": "u32",
+          "name": "UNKNOWN_SET20_C4"
+        },
+        {
+          "slot": 5,
+          "kind": "u32",
+          "name": "UNKNOWN_SET20_C5"
+        },
+        {
+          "slot": 6,
+          "kind": "u32",
+          "name": "UNKNOWN_SET20_C6"
+        },
+        {
+          "slot": 7,
+          "kind": "u32",
+          "name": "UNKNOWN_SET20_C7"
+        },
+        {
+          "slot": 8,
+          "kind": "u32",
+          "name": "UNKNOWN_SET20_C8"
+        }
+      ],
+      "subfields": [
+        {
+          "name": "MOTION",
+          "off": 0,
+          "type": "s8",
+          "count": 34
+        }
+      ],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            4294901760
+          ],
+          "strings": {}
+        },
+        {
+          "row": 1,
+          "u32": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            4294901760
+          ],
+          "strings": {}
+        },
+        {
+          "row": 55,
+          "u32": [
+            855638015,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295
+          ],
+          "strings": {}
+        }
+      ]
+    },
+    {
+      "index": 21,
+      "name": "SET_21",
+      "count": 166,
+      "stride": 4,
+      "fileOffset": 96471,
+      "codec": 6,
+      "csize": 226,
+      "claimedSize": 672,
+      "actualSize": 672,
+      "rowsSha256": "7d03664a63b45e14dc3d5ddbdf9e7db747649c4fc49656ea620dac8aa470ea83",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET21_C0"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            223
+          ],
+          "strings": {}
+        },
+        {
+          "row": 1,
+          "u32": [
+            254
+          ],
+          "strings": {}
+        },
+        {
+          "row": 165,
+          "u32": [
+            1259
+          ],
+          "strings": {}
+        }
+      ]
+    },
+    {
+      "index": 22,
+      "name": "SET_22",
+      "count": 76,
+      "stride": 4,
+      "fileOffset": 96709,
+      "codec": 6,
+      "csize": 104,
+      "claimedSize": 312,
+      "actualSize": 312,
+      "rowsSha256": "d3474be32fc4b31d351f1f0c4b7bfda93e1746a6fe535dcdc4ea5ecf38e350eb",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET22_C0"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            665
+          ],
+          "strings": {}
+        },
+        {
+          "row": 1,
+          "u32": [
+            666
+          ],
+          "strings": {}
+        },
+        {
+          "row": 75,
+          "u32": [
+            618
+          ],
+          "strings": {}
+        }
+      ]
+    },
+    {
+      "index": 23,
+      "name": "INSIGHT",
+      "count": 26,
+      "stride": 36,
+      "fileOffset": 96825,
+      "codec": 6,
+      "csize": 309,
+      "claimedSize": 944,
+      "actualSize": 944,
+      "rowsSha256": "1d9c658462139598922d17fbc6826d98e1e75fcb47f678d97b176d411151a719",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET23_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET23_C1"
+        },
+        {
+          "slot": 2,
+          "kind": "u32",
+          "name": "UNKNOWN_SET23_C2"
+        },
+        {
+          "slot": 3,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET23_C3_STR"
+        },
+        {
+          "slot": 4,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET23_C4_STR"
+        },
+        {
+          "slot": 5,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET23_C5_STR"
+        },
+        {
+          "slot": 6,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET23_C6_STR"
+        },
+        {
+          "slot": 7,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET23_C7_STR"
+        },
+        {
+          "slot": 8,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET23_C8_STR"
+        }
+      ],
+      "subfields": [
+        {
+          "name": "RIGHT_IDX",
+          "off": 0,
+          "type": "s8",
+          "count": 6,
+          "stride": 2
+        }
+      ],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            0,
+            4294901761,
+            4294967295,
+            216624,
+            216663,
+            216696,
+            78054,
+            78054,
+            78054
+          ],
+          "strings": {
+            "c3": "\u00074여기저기 널린\n쇠파이프들\u000b",
+            "c4": "\u00074일격에 즉사한\n피해자\u000b",
+            "c5": "\u00074문을 향해 쓰러진\n시신의 모습\u000b",
+            "c6": "없음",
+            "c7": "없음",
+            "c8": "없음"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            65536,
+            4294901760,
+            4294967295,
+            216740,
+            216780,
+            216823,
+            78054,
+            78054,
+            78054
+          ],
+          "strings": {
+            "c3": "\u00074물건들에 먼지가\n쌓여 있다\u000b",
+            "c4": "\u00074둘은 낯익은\n관계였을 것이다\u000b",
+            "c5": "\u00074정리를 제대로\n하지 않았다\u000b",
+            "c6": "없음",
+            "c7": "없음",
+            "c8": "없음"
+          }
+        },
+        {
+          "row": 25,
+          "u32": [
+            0,
+            0,
+            4294901761,
+            219905,
+            220080,
+            220123,
+            220166,
+            220206,
+            78054
+          ],
+          "strings": {
+            "c3": "\u00074유상일의 은신처로\n갔을 것이다\u000b",
+            "c4": "\u00074도움되는 정보는\n전혀 없었다\u000b",
+            "c5": "\u00074공항을 통해\n해외로 도피했다\u000b",
+            "c6": "\u00074그의 위치는\n아무도 모른다\u000b",
+            "c7": "\u00074내부의 숨겨진\n장소에 있다\u000b",
+            "c8": "없음"
+          }
+        }
+      ]
+    },
+    {
+      "index": 24,
+      "name": "SUBS_NUM",
+      "count": 6,
+      "stride": 64,
+      "fileOffset": 97146,
+      "codec": 6,
+      "csize": 130,
+      "claimedSize": 392,
+      "actualSize": 392,
+      "rowsSha256": "af7b6790d3bef73b6d8984e6931eeb53259e6dc2b1e818bc6844896fceb9f518",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET24_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET24_C1"
+        },
+        {
+          "slot": 2,
+          "kind": "u32",
+          "name": "UNKNOWN_SET24_C2"
+        },
+        {
+          "slot": 3,
+          "kind": "u32",
+          "name": "UNKNOWN_SET24_C3"
+        },
+        {
+          "slot": 4,
+          "kind": "u32",
+          "name": "UNKNOWN_SET24_C4"
+        },
+        {
+          "slot": 5,
+          "kind": "u32",
+          "name": "UNKNOWN_SET24_C5"
+        },
+        {
+          "slot": 6,
+          "kind": "u32",
+          "name": "UNKNOWN_SET24_C6"
+        },
+        {
+          "slot": 7,
+          "kind": "u32",
+          "name": "UNKNOWN_SET24_C7"
+        },
+        {
+          "slot": 8,
+          "kind": "u32",
+          "name": "UNKNOWN_SET24_C8"
+        },
+        {
+          "slot": 9,
+          "kind": "u32",
+          "name": "UNKNOWN_SET24_C9"
+        },
+        {
+          "slot": 10,
+          "kind": "u32",
+          "name": "UNKNOWN_SET24_C10"
+        },
+        {
+          "slot": 11,
+          "kind": "u32",
+          "name": "UNKNOWN_SET24_C11"
+        },
+        {
+          "slot": 12,
+          "kind": "u32",
+          "name": "UNKNOWN_SET24_C12"
+        },
+        {
+          "slot": 13,
+          "kind": "u32",
+          "name": "UNKNOWN_SET24_C13"
+        },
+        {
+          "slot": 14,
+          "kind": "u32",
+          "name": "UNKNOWN_SET24_C14"
+        },
+        {
+          "slot": 15,
+          "kind": "u32",
+          "name": "UNKNOWN_SET24_C15"
+        }
+      ],
+      "subfields": [
+        {
+          "name": "ANS",
+          "off": 4,
+          "type": "u16",
+          "count": 5,
+          "stride": 12
+        },
+        {
+          "name": "POINT_X",
+          "off": 8,
+          "type": "u16",
+          "count": 5,
+          "stride": 12
+        },
+        {
+          "name": "POINT_Y",
+          "off": 12,
+          "type": "u16",
+          "count": 5,
+          "stride": 12
+        }
+      ],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            299,
+            0,
+            68,
+            4294967154,
+            2,
+            4294967196,
+            4294967136,
+            1,
+            1,
+            7,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295
+          ],
+          "strings": {}
+        },
+        {
+          "row": 1,
+          "u32": [
+            980,
+            1,
+            4294967178,
+            4294967158,
+            3,
+            4294967292,
+            4294967163,
+            2,
+            4294967162,
+            4294967274,
+            0,
+            61,
+            4294967209,
+            4294967295,
+            4294967295,
+            4294967295
+          ],
+          "strings": {}
+        },
+        {
+          "row": 5,
+          "u32": [
+            299,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295
+          ],
+          "strings": {}
+        }
+      ]
+    },
+    {
+      "index": 25,
+      "name": "SUBS_TEXT",
+      "count": 6,
+      "stride": 24,
+      "fileOffset": 97288,
+      "codec": 6,
+      "csize": 95,
+      "claimedSize": 152,
+      "actualSize": 152,
+      "rowsSha256": "bf9c1a2a94411ec302177a5783f1c02cc2ec7c04dca26146620431c038757943",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET25_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "pool-offset",
+          "name": "CLUE_OFF"
+        },
+        {
+          "slot": 2,
+          "kind": "pool-offset",
+          "name": "CLUE_OFF"
+        },
+        {
+          "slot": 3,
+          "kind": "pool-offset",
+          "name": "CLUE_OFF"
+        },
+        {
+          "slot": 4,
+          "kind": "pool-offset",
+          "name": "CLUE_OFF"
+        },
+        {
+          "slot": 5,
+          "kind": "pool-offset",
+          "name": "CLUE_OFF"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            196907,
+            220246,
+            220284,
+            220328,
+            78054,
+            78054
+          ],
+          "strings": {
+            "c1": "쇠파이프: 피 묻은 쇠파이프",
+            "c2": "발자국: 창틀에서 발견된 발자국",
+            "c3": "문의 혈흔: 문 안쪽에 튄 핏자국",
+            "c4": "없음",
+            "c5": "없음"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            263471,
+            220371,
+            220403,
+            220429,
+            220474,
+            78054
+          ],
+          "strings": {
+            "c1": "창문: 잠금이 풀린 창문",
+            "c2": "송곳: 피 묻은 송곳",
+            "c3": "토스터: 잡지가 꽃힌 불탄 토스터",
+            "c4": "칼: 거실에 놓여 있던 칼",
+            "c5": "없음"
+          }
+        },
+        {
+          "row": 5,
+          "u32": [
+            1328,
+            220403,
+            220246,
+            78054,
+            78054,
+            78054
+          ],
+          "strings": {
+            "c1": "송곳: 피 묻은 송곳",
+            "c2": "쇠파이프: 피 묻은 쇠파이프",
+            "c3": "없음",
+            "c4": "없음",
+            "c5": "없음"
+          }
+        }
+      ]
+    },
+    {
+      "index": 26,
+      "name": "SET_26",
+      "count": 64,
+      "stride": 12,
+      "fileOffset": 97395,
+      "codec": 6,
+      "csize": 254,
+      "claimedSize": 776,
+      "actualSize": 776,
+      "rowsSha256": "9d94c9f0d50f879ff1ed54e9d0a261a1dcfc701eaa98a32268e364a78147d410",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET26_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET26_C1_STR"
+        },
+        {
+          "slot": 2,
+          "kind": "u32",
+          "name": "UNKNOWN_SET26_C2"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            354,
+            220814,
+            0
+          ],
+          "strings": {
+            "c1": "친구와 같이 길 저쪽으로 가고 있었습니다."
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            354,
+            220872,
+            0
+          ],
+          "strings": {
+            "c1": "그 때, 노숙자같은 자가 다가오더군요."
+          }
+        },
+        {
+          "row": 63,
+          "u32": [
+            4294967295,
+            78054,
+            0
+          ],
+          "strings": {
+            "c1": "없음"
+          }
+        }
+      ]
+    },
+    {
+      "index": 27,
+      "name": "SET_27",
+      "count": 12,
+      "stride": 40,
+      "fileOffset": 97661,
+      "codec": 6,
+      "csize": 151,
+      "claimedSize": 488,
+      "actualSize": 488,
+      "rowsSha256": "e203175916794e4de79d48ef1f21cb91bd7eb33efa1b6595c1cd4b687d1d8664",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET27_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET27_C1"
+        },
+        {
+          "slot": 2,
+          "kind": "u32",
+          "name": "UNKNOWN_SET27_C2"
+        },
+        {
+          "slot": 3,
+          "kind": "u32",
+          "name": "UNKNOWN_SET27_C3"
+        },
+        {
+          "slot": 4,
+          "kind": "u32",
+          "name": "UNKNOWN_SET27_C4"
+        },
+        {
+          "slot": 5,
+          "kind": "u32",
+          "name": "UNKNOWN_SET27_C5"
+        },
+        {
+          "slot": 6,
+          "kind": "u32",
+          "name": "UNKNOWN_SET27_C6"
+        },
+        {
+          "slot": 7,
+          "kind": "u32",
+          "name": "UNKNOWN_SET27_C7"
+        },
+        {
+          "slot": 8,
+          "kind": "u32",
+          "name": "UNKNOWN_SET27_C8"
+        },
+        {
+          "slot": 9,
+          "kind": "u32",
+          "name": "UNKNOWN_SET27_C9"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            65535,
+            4294967295,
+            4294901762,
+            4294967295,
+            4294901760,
+            1966110,
+            30,
+            25,
+            30,
+            20
+          ],
+          "strings": {}
+        },
+        {
+          "row": 1,
+          "u32": [
+            65535,
+            65535,
+            131071,
+            4294967295,
+            4294901760,
+            1638400,
+            1310720,
+            1638400,
+            0,
+            15
+          ],
+          "strings": {}
+        },
+        {
+          "row": 11,
+          "u32": [
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "strings": {}
+        }
+      ]
+    },
+    {
+      "index": 28,
+      "name": "SET_28",
+      "count": 36,
+      "stride": 8,
+      "fileOffset": 97824,
+      "codec": 6,
+      "csize": 42,
+      "claimedSize": 296,
+      "actualSize": 296,
+      "rowsSha256": "d9a992a0c5b06a43fc7db27df7dd5c12c8b698f8b78ee285d7eea78bf7a19cff",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET28_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET28_C1"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            452,
+            196612
+          ],
+          "strings": {}
+        },
+        {
+          "row": 1,
+          "u32": [
+            453,
+            196612
+          ],
+          "strings": {}
+        },
+        {
+          "row": 35,
+          "u32": [
+            4294967295,
+            196612
+          ],
+          "strings": {}
+        }
+      ]
+    },
+    {
+      "index": 29,
+      "name": "SET_29",
+      "count": 36,
+      "stride": 24,
+      "fileOffset": 97878,
+      "codec": 6,
+      "csize": 49,
+      "claimedSize": 872,
+      "actualSize": 872,
+      "rowsSha256": "cc11c6ed8877eaaf6850ea9acf161c46606a746b0f8a5c8aa8369b6b764eb6ab",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET29_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET29_C1"
+        },
+        {
+          "slot": 2,
+          "kind": "u32",
+          "name": "UNKNOWN_SET29_C2"
+        },
+        {
+          "slot": 3,
+          "kind": "u32",
+          "name": "UNKNOWN_SET29_C3"
+        },
+        {
+          "slot": 4,
+          "kind": "u32",
+          "name": "UNKNOWN_SET29_C4"
+        },
+        {
+          "slot": 5,
+          "kind": "u32",
+          "name": "UNKNOWN_SET29_C5"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            131568,
+            0,
+            274,
+            4294967295,
+            4294967295,
+            4294967295
+          ],
+          "strings": {}
+        },
+        {
+          "row": 1,
+          "u32": [
+            132427,
+            0,
+            274,
+            4294967295,
+            4294967295,
+            4294967295
+          ],
+          "strings": {}
+        },
+        {
+          "row": 35,
+          "u32": [
+            4294967295,
+            6553700,
+            4294967295,
+            4294967295,
+            4294967295,
+            4294967295
+          ],
+          "strings": {}
+        }
+      ]
+    },
+    {
+      "index": 30,
+      "name": "SET_30",
+      "count": 10,
+      "stride": 12,
+      "fileOffset": 97939,
+      "codec": 6,
+      "csize": 71,
+      "claimedSize": 128,
+      "actualSize": 128,
+      "rowsSha256": "76ce764301be1069f71c5015d2f29d73c62e4584a919817c24305bb18ce75757",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET30_C0_STR"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET30_C1"
+        },
+        {
+          "slot": 2,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET30_C2_STR"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            224673,
+            4294967295,
+            224687
+          ],
+          "strings": {
+            "c0": "게임 개요",
+            "c2": "도움말1의 내용"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            224708,
+            4294967295,
+            224722
+          ],
+          "strings": {
+            "c0": "게임 흐름",
+            "c2": "도움말2의 내용"
+          }
+        },
+        {
+          "row": 9,
+          "u32": [
+            224966,
+            4294967295,
+            224980
+          ],
+          "strings": {
+            "c0": "심의 정보",
+            "c2": "도움말10의 내용"
+          }
+        }
+      ]
+    },
+    {
+      "index": 31,
+      "name": "SET_31",
+      "count": 185,
+      "stride": 8,
+      "fileOffset": 98022,
+      "codec": 6,
+      "csize": 218,
+      "claimedSize": 1488,
+      "actualSize": 1488,
+      "rowsSha256": "fa4026cef6e480a4bb05e8d6a6fa7c209e26020505f757171a96735d911f1951",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET31_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET31_C1"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            131106,
+            6553600
+          ],
+          "strings": {}
+        },
+        {
+          "row": 1,
+          "u32": [
+            131108,
+            6553600
+          ],
+          "strings": {}
+        },
+        {
+          "row": 184,
+          "u32": [
+            131241,
+            6553600
+          ],
+          "strings": {}
+        }
+      ]
+    },
+    {
+      "index": 32,
+      "name": "SUBCHAPTER",
+      "count": 30,
+      "stride": 48,
+      "fileOffset": 98252,
+      "codec": 6,
+      "csize": 563,
+      "claimedSize": 1448,
+      "actualSize": 1448,
+      "rowsSha256": "668bd261fbcafb42b2f177da111d66d4fa28403b73f6f3cdfd8d0f751f5e5f9f",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET32_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET32_C1"
+        },
+        {
+          "slot": 2,
+          "kind": "u32",
+          "name": "UNKNOWN_SET32_C2"
+        },
+        {
+          "slot": 3,
+          "kind": "u32",
+          "name": "UNKNOWN_SET32_C3"
+        },
+        {
+          "slot": 4,
+          "kind": "u32",
+          "name": "UNKNOWN_SET32_C4"
+        },
+        {
+          "slot": 5,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET32_C5_STR"
+        },
+        {
+          "slot": 6,
+          "kind": "u32",
+          "name": "UNKNOWN_SET32_C6"
+        },
+        {
+          "slot": 7,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET32_C7_STR"
+        },
+        {
+          "slot": 8,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET32_C8_STR"
+        },
+        {
+          "slot": 9,
+          "kind": "u32",
+          "name": "UNKNOWN_SET32_C9"
+        },
+        {
+          "slot": 10,
+          "kind": "u32",
+          "name": "UNKNOWN_SET32_C10"
+        },
+        {
+          "slot": 11,
+          "kind": "u32",
+          "name": "UNKNOWN_SET32_C11"
+        }
+      ],
+      "subfields": [
+        {
+          "name": "OPEN_CHECK",
+          "off": 36,
+          "type": "u16",
+          "count": 2,
+          "stride": 2
+        }
+      ],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            65535,
+            30343168,
+            4294901760,
+            524288,
+            4294967295,
+            78054,
+            4294967295,
+            78054,
+            78054,
+            4294967295,
+            4294901760,
+            0
+          ],
+          "strings": {
+            "c5": "없음",
+            "c7": "없음",
+            "c8": "없음"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            65536,
+            30867457,
+            9830400,
+            33554504,
+            30933537,
+            225002,
+            4294901886,
+            225138,
+            82712,
+            4294967295,
+            63963136,
+            4294901761
+          ],
+          "strings": {
+            "c5": "태권도장 사범으로 일하던 양시백.\n앞이 보이지 않는 위기에 처한 그 앞에 뜻밖의 해결책이 나타난다.",
+            "c7": "1장(상)",
+            "c8": "위기의 남자"
+          }
+        },
+        {
+          "row": 29,
+          "u32": [
+            196632,
+            30867481,
+            90832915,
+            4294902991,
+            4294902899,
+            228066,
+            4294901934,
+            228179,
+            227253,
+            4294967295,
+            4294902057,
+            0
+          ],
+          "strings": {
+            "c5": "사라진 이들과 남은 이들.\n잃은 것들과 지켜야 할 것들.\n사건은, 다시 회색의 도시로.",
+            "c7": "업데이트5",
+            "c8": "서브1이다"
+          }
+        }
+      ]
+    },
+    {
+      "index": 33,
+      "name": "SET_33",
+      "count": 23,
+      "stride": 44,
+      "fileOffset": 98827,
+      "codec": 6,
+      "csize": 283,
+      "claimedSize": 1020,
+      "actualSize": 1020,
+      "rowsSha256": "8f2cdb4bc0c61a24568d681b4a5c4da0abae0dc60f521235cddcb72de6ecfae2",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET33_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET33_C1"
+        },
+        {
+          "slot": 2,
+          "kind": "u32",
+          "name": "UNKNOWN_SET33_C2"
+        },
+        {
+          "slot": 3,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET33_C3_STR"
+        },
+        {
+          "slot": 4,
+          "kind": "u32",
+          "name": "UNKNOWN_SET33_C4"
+        },
+        {
+          "slot": 5,
+          "kind": "u32",
+          "name": "UNKNOWN_SET33_C5"
+        },
+        {
+          "slot": 6,
+          "kind": "u32",
+          "name": "UNKNOWN_SET33_C6"
+        },
+        {
+          "slot": 7,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET33_C7_STR"
+        },
+        {
+          "slot": 8,
+          "kind": "u32",
+          "name": "UNKNOWN_SET33_C8"
+        },
+        {
+          "slot": 9,
+          "kind": "u32",
+          "name": "UNKNOWN_SET33_C9"
+        },
+        {
+          "slot": 10,
+          "kind": "u32",
+          "name": "UNKNOWN_SET33_C10"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            589828,
+            0,
+            0,
+            228193,
+            131072,
+            16711935,
+            255,
+            0,
+            18,
+            0,
+            368
+          ],
+          "strings": {
+            "c3": "도구 버튼을 터치하세요.",
+            "c7": "g8b081918.mp3"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            655360,
+            12,
+            120,
+            228227,
+            131072,
+            16711935,
+            255,
+            0,
+            10,
+            0,
+            368
+          ],
+          "strings": {
+            "c3": "사용할 도구를 터치하세요.",
+            "c7": "g8b081918.mp3"
+          }
+        },
+        {
+          "row": 22,
+          "u32": [
+            589825,
+            50,
+            50,
+            228978,
+            131073,
+            16711935,
+            255,
+            0,
+            9,
+            0,
+            0
+          ],
+          "strings": {
+            "c3": "테스트합니다",
+            "c7": "g8b081918.mp3"
+          }
+        }
+      ]
+    },
+    {
+      "index": 34,
+      "name": "SET_34",
+      "count": 103,
+      "stride": 24,
+      "fileOffset": 99122,
+      "codec": 6,
+      "csize": 437,
+      "claimedSize": 2480,
+      "actualSize": 2480,
+      "rowsSha256": "a2b40d4105260c90e1998218467c4730651bbf2283b8ad94562313d2c9dab11e",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET34_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET34_C1"
+        },
+        {
+          "slot": 2,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET34_C2_STR"
+        },
+        {
+          "slot": 3,
+          "kind": "u32",
+          "name": "UNKNOWN_SET34_C3"
+        },
+        {
+          "slot": 4,
+          "kind": "u32",
+          "name": "UNKNOWN_SET34_C4"
+        },
+        {
+          "slot": 5,
+          "kind": "u32",
+          "name": "UNKNOWN_SET34_C5"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            1,
+            4294967292,
+            228997,
+            1,
+            0,
+            0
+          ],
+          "strings": {
+            "c2": "플레이 기기 변경 후\n7일이 지나지 않았습니다.\n7일이 지나야 재변경 가능합니다."
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            1,
+            4294967289,
+            229105,
+            1,
+            4,
+            0
+          ],
+          "strings": {
+            "c2": "고객님은 이용 제한 상태로\n433-corp@433.co.kr 로\n문의해주시기 바랍니다."
+          }
+        },
+        {
+          "row": 102,
+          "u32": [
+            114,
+            4294967294,
+            230096,
+            0,
+            4,
+            0
+          ],
+          "strings": {
+            "c2": "캐시값이 서버와 다릅니다.\n문제가 지속되는 경우\n433-corp@433.co.kr 또는\n환경설정-고객센터로\n문의해 주세요."
+          }
+        }
+      ]
+    },
+    {
+      "index": 35,
+      "name": "SET_35",
+      "count": 11,
+      "stride": 16,
+      "fileOffset": 99571,
+      "codec": 6,
+      "csize": 129,
+      "claimedSize": 184,
+      "actualSize": 184,
+      "rowsSha256": "40e44df840ae7ce926fbed5840ad7d0da713daeb0b736234be7d0aec362413ac",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET35_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET35_C1"
+        },
+        {
+          "slot": 2,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET35_C2_STR"
+        },
+        {
+          "slot": 3,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET35_C3_STR"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            917504,
+            1310721,
+            203182,
+            234296
+          ],
+          "strings": {
+            "c2": "직감",
+            "c3": "일부 선택지의 정답여부 표시"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            983041,
+            1245186,
+            203199,
+            234336
+          ],
+          "strings": {
+            "c2": "관찰",
+            "c3": "스테이지 조사 가능 영역을 표시"
+          }
+        },
+        {
+          "row": 10,
+          "u32": [
+            2031626,
+            4294901772,
+            234742,
+            234766
+          ],
+          "strings": {
+            "c2": "목소리 모두 받기",
+            "c3": "구입한 목소리를 모두 받기"
+          }
+        }
+      ]
+    },
+    {
+      "index": 36,
+      "name": "SET_36",
+      "count": 42,
+      "stride": 20,
+      "fileOffset": 99712,
+      "codec": 6,
+      "csize": 337,
+      "claimedSize": 848,
+      "actualSize": 848,
+      "rowsSha256": "7824835b1538e14e1ab7b1960148fdc1063801ea7a75fb9b6f9bbc1bd8d5d51a",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET36_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "u32",
+          "name": "UNKNOWN_SET36_C1"
+        },
+        {
+          "slot": 2,
+          "kind": "u32",
+          "name": "UNKNOWN_SET36_C2"
+        },
+        {
+          "slot": 3,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET36_C3_STR"
+        },
+        {
+          "slot": 4,
+          "kind": "u32",
+          "name": "UNKNOWN_SET36_C4"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            4294967295,
+            1268,
+            1269,
+            234803,
+            4294967295
+          ],
+          "strings": {
+            "c3": "프로필 없음"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            4294901760,
+            1270,
+            1271,
+            69551,
+            2097183
+          ],
+          "strings": {
+            "c3": "양시백"
+          }
+        },
+        {
+          "row": 41,
+          "u32": [
+            4294901762,
+            2049,
+            2050,
+            235224,
+            7340143
+          ],
+          "strings": {
+            "c3": "형제"
+          }
+        }
+      ]
+    },
+    {
+      "index": 37,
+      "name": "SET_37",
+      "count": 3,
+      "stride": 8,
+      "fileOffset": 100061,
+      "codec": 0,
+      "csize": 32,
+      "claimedSize": 32,
+      "actualSize": 32,
+      "rowsSha256": "d1bd883302dbc1f03c807b2c532670f32f8d73ea4281b7a9a66108ce33826097",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET37_C0"
+        },
+        {
+          "slot": 1,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET37_C1_STR"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            4294967295,
+            235231
+          ],
+          "strings": {
+            "c1": "2"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            0,
+            235233
+          ],
+          "strings": {
+            "c1": "http://img.four33.co.kr:10011/File/9999/9999/9999/info_20150616.html"
+          }
+        },
+        {
+          "row": 2,
+          "u32": [
+            1,
+            235302
+          ],
+          "strings": {
+            "c1": "http://img.four33.co.kr:10011/File/9999/9999/9999/Privacy_20150616_white.html"
+          }
+        }
+      ]
+    },
+    {
+      "index": 38,
+      "name": "SET_38",
+      "count": 116,
+      "stride": 4,
+      "fileOffset": 100105,
+      "codec": 6,
+      "csize": 182,
+      "claimedSize": 472,
+      "actualSize": 472,
+      "rowsSha256": "3fa5e3daf4fb27612105bcd5d76b7827b6f55a1ad31052f6163541c7b6b43e5c",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET38_C0_STR"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            235380
+          ],
+          "strings": {
+            "c0": "\u00074[TEAM ALTAIR]\u000b\n\n"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            235399
+          ],
+          "strings": {
+            "c0": "\u00072Level/Network Design\u000b\n"
+          }
+        },
+        {
+          "row": 115,
+          "u32": [
+            237246
+          ],
+          "strings": {
+            "c0": "And You\n\n\n\n\n\n\n"
+          }
+        }
+      ]
+    },
+    {
+      "index": 39,
+      "name": "SET_39",
+      "count": 299,
+      "stride": 4,
+      "fileOffset": 100299,
+      "codec": 6,
+      "csize": 506,
+      "claimedSize": 1204,
+      "actualSize": 1204,
+      "rowsSha256": "37be0047952373a84c196e2b997ff1786afdd17418d6f4f11b44efc2a1d6e434",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "pool-offset",
+          "name": "UNKNOWN_SET39_C0_STR"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            237261
+          ],
+          "strings": {
+            "c0": "12"
+          }
+        },
+        {
+          "row": 1,
+          "u32": [
+            237264
+          ],
+          "strings": {
+            "c0": "20"
+          }
+        },
+        {
+          "row": 298,
+          "u32": [
+            253400
+          ],
+          "strings": {
+            "c0": "http://www.433.co.kr/policy_withdraw_kor/"
+          }
+        }
+      ]
+    },
+    {
+      "index": 40,
+      "name": "SET_40",
+      "count": 525,
+      "stride": 4,
+      "fileOffset": 100817,
+      "codec": 6,
+      "csize": 722,
+      "claimedSize": 2108,
+      "actualSize": 2108,
+      "rowsSha256": "2411b1c1f47e410412e72e9e1bc4fe59d8ff5de4a374c04da290f8c446b6b93f",
+      "slackBytes": 0,
+      "slackSha256": null,
+      "columns": [
+        {
+          "slot": 0,
+          "kind": "u32",
+          "name": "UNKNOWN_SET40_C0"
+        }
+      ],
+      "subfields": [],
+      "samples": [
+        {
+          "row": 0,
+          "u32": [
+            197792
+          ],
+          "strings": {}
+        },
+        {
+          "row": 1,
+          "u32": [
+            1574048
+          ],
+          "strings": {}
+        },
+        {
+          "row": 524,
+          "u32": [
+            1261
+          ],
+          "strings": {}
+        }
+      ]
+    }
+  ]
+}

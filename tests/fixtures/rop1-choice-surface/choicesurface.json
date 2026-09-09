@@ -1,0 +1,746 @@
+{
+  "blTargets": {
+    "note": "DrawSelectBar @0x358d0 BL callees (all in-range, verified by disassembly): measure pair @0x35280/@0x352ac, wrap/linecount @0x47410, fill @0x32b0c, line @0x32920 (x4: outer L/R, inner L/R), glyph-probe @0x31d1c, color @0x4782c, text @0x48fc4, cursor @0x4ae1c. Touch @0x35670 BL callees: linecount @0x35640, rect test @0x4db3c, measure @0x4db78-family, confirm tail via mvn #-5.",
+    "targets": [
+      "0x31d1c",
+      "0x32920",
+      "0x32b0c",
+      "0x35280",
+      "0x352ac",
+      "0x35640",
+      "0x47410",
+      "0x4782c",
+      "0x48fc4",
+      "0x4ae1c",
+      "0x4db3c"
+    ]
+  },
+  "commit": {
+    "note": "OK in phase 9 only (cmp #9 @0x37958, bne return): phase byte +0x1e := 8 (mov #8 @0x37980, strb @0x37984), quest write bl @0x3b830, resume tail b @0x35450. All other key input ignored once phase <= 8 (cmp #8 @0x3793c, ble return). Touch confirm arm posts key -5 (mvn r0,#4 @0x3575c) which funnels into the same OK path.",
+    "sites": [
+      {
+        "addr": "0x3793c",
+        "asm": "cmp r3,#8",
+        "role": "phase gate: input ignored once phase <= 8",
+        "word": "e3530008"
+      },
+      {
+        "addr": "0x37958",
+        "asm": "cmp r3,#9",
+        "role": "OK accepted only in phase 9",
+        "word": "e3530009"
+      },
+      {
+        "addr": "0x37980",
+        "asm": "mov r3,#8",
+        "role": "confirm moves phase to 8",
+        "word": "e3a03008"
+      },
+      {
+        "addr": "0x37984",
+        "asm": "strb r3,[r4,#0x1e]",
+        "role": "phase byte write",
+        "word": "e5c4301e"
+      },
+      {
+        "addr": "0x3575c",
+        "asm": "mvn r0,#4",
+        "role": "touch current-row posts key -5 (confirm)",
+        "word": "e3e00004"
+      }
+    ]
+  },
+  "cursor": {
+    "anchor9": [
+      {
+        "addr": "0x4ae44",
+        "asm": "mov lr,#9",
+        "role": "cursor anchor 9 (stack arg to bl @0x3f094)",
+        "word": "e3a0e009"
+      }
+    ],
+    "child1": [
+      {
+        "addr": "0x35aac",
+        "asm": "mov r4,#1",
+        "role": "cursor child 1 passed to drawCursor @0x4ae1c",
+        "word": "e3a04001"
+      }
+    ],
+    "group": "p/RMGM (ASCIIZ @0x6e8a8 in image; drawCursor resolves the image-menu group via GOT)"
+  },
+  "dispatch": {
+    "note": "VM opcode table base @0x388c4 (addls pc,pc,r0,lsl#2 @0x388bc, max op 59 via cmp #0x3b @0x388b8). Slots (base+N*4): op50 -> @0x3898c, op51 -> @0x38990, both b -> setSelect prologue @0x38a08 (bl @0x36c74). So opcode 50 = three-way, 51 = two-way.",
+    "maxOp": {
+      "addr": "0x388b8",
+      "asm": "cmp r0,#0x3b",
+      "word": "e350003b"
+    },
+    "slots": [
+      {
+        "addr": "0x3898c",
+        "asm": "b #0x38a08 (op50)",
+        "word": "ea00001d"
+      },
+      {
+        "addr": "0x38990",
+        "asm": "b #0x38a08 (op51)",
+        "word": "ea00001c"
+      }
+    ],
+    "tableBase": "0x388c4"
+  },
+  "emphasis": {
+    "note": "r7 = emphasized flag passed to drawSelectBar as selected-enabler: phase > 8 -> 1 (cmp #8 @0x35b5c, movgt #1 @0x35b60); else r7 = phase&1 (ands @0x35c00; even -> 0, jump to loop); odd -> r7 = (phase > 4) (cmp #4 @0x35c08, movle #0 @0x35c0c, movgt #1 @0x35c10). So emphasized = phase>8 OR phase in {7,5}; phases 8/6/4/3/2/1 draw every row unselected. Phase 0 exits with no rows (cmp #0 @0x35b4c, beq @0x35b50).",
+    "sites": [
+      {
+        "addr": "0x35b4c",
+        "asm": "cmp r3,#0",
+        "role": "phase 0 closes without painting rows",
+        "word": "e3530000"
+      },
+      {
+        "addr": "0x35b5c",
+        "asm": "cmp r1,#8",
+        "role": "phase > 8 emphasizes",
+        "word": "e3510008"
+      },
+      {
+        "addr": "0x35b60",
+        "asm": "movgt r7,#1",
+        "role": "emphasized = 1 when phase > 8",
+        "word": "c3a07001"
+      },
+      {
+        "addr": "0x35c00",
+        "asm": "ands r7,r3,#1",
+        "role": "odd/even split for phases <= 8",
+        "word": "e2137001"
+      },
+      {
+        "addr": "0x35c08",
+        "asm": "cmp r1,#4",
+        "role": "odd phases <= 8: 7/5 vs 3/1 split",
+        "word": "e3510004"
+      },
+      {
+        "addr": "0x35c0c",
+        "asm": "movle r7,#0",
+        "role": "odd phase <= 4 (3/1) not emphasized",
+        "word": "d3a07000"
+      },
+      {
+        "addr": "0x35c10",
+        "asm": "movgt r7,#1",
+        "role": "odd phase > 4 (7/5) emphasized",
+        "word": "c3a07001"
+      }
+    ]
+  },
+  "geometry": {
+    "note": "All placement numbers are instruction-stream IMMEDIATES. W/H are RAM-RESIDENT display words ([dsp+#0x44] W, [dsp+#0x48] H); touch point is DEVICE-DERIVED (digitizer, per-event args to @0x4db3c). Row height 15*L+5 is split as 11+4 (mov #0xb + lsl#2/mla) in both painter and touch loop.",
+    "entries": [
+      {
+        "addr": "0x36c8c",
+        "asm": "cmp r0,#0x32",
+        "class": "IMMEDIATE",
+        "role": "op == 50 selects the 3-row arm",
+        "word": "e3500032"
+      },
+      {
+        "addr": "0x36ca0",
+        "asm": "movne r2,#5",
+        "class": "IMMEDIATE",
+        "role": "2-row content constant (op != 50)",
+        "word": "13a02005"
+      },
+      {
+        "addr": "0x36ca4",
+        "asm": "moveq r2,#7",
+        "class": "IMMEDIATE",
+        "role": "3-row content constant (op == 50)",
+        "word": "03a02007"
+      },
+      {
+        "addr": "0x36ca8",
+        "asm": "movne sl,#2",
+        "class": "IMMEDIATE",
+        "role": "row count 2",
+        "word": "13a0a002"
+      },
+      {
+        "addr": "0x36cac",
+        "asm": "moveq sl,#3",
+        "role": "row count 3",
+        "word": "03a0a003"
+      },
+      {
+        "addr": "0x36cd8",
+        "asm": "ldr r3,[r3,#0x44]",
+        "class": "CONSTANT-RAM",
+        "role": "display W (240x400 startup constants)",
+        "word": "e5933044"
+      },
+      {
+        "addr": "0x36ce4",
+        "asm": "cmp r3,#0xef",
+        "class": "IMMEDIATE",
+        "role": "W > 239 selects wide menu",
+        "word": "e35300ef"
+      },
+      {
+        "addr": "0x36ce8",
+        "asm": "suble r3,r3,#2",
+        "class": "IMMEDIATE",
+        "role": "narrow B = W-2",
+        "word": "d2433002"
+      },
+      {
+        "addr": "0x36cec",
+        "asm": "movgt r6,#0xb0",
+        "class": "IMMEDIATE",
+        "role": "wide B = 176",
+        "word": "c3a060b0"
+      },
+      {
+        "addr": "0x36cf0",
+        "asm": "andle r3,r3,#0xff",
+        "class": "IMMEDIATE",
+        "role": "narrow B = (W-2)&255",
+        "word": "d20330ff"
+      },
+      {
+        "addr": "0x36cfc",
+        "asm": "strb r3,[r2,#0x1d]",
+        "class": "CONSTANT-RAM",
+        "role": "B stored to layout (+0x1d)",
+        "word": "e5c2301d"
+      },
+      {
+        "addr": "0x36d40",
+        "asm": "mov r0,#0xa",
+        "class": "IMMEDIATE",
+        "role": "10*n term of y formula",
+        "word": "e3a0000a"
+      },
+      {
+        "addr": "0x36d4c",
+        "asm": "mov r1,#7",
+        "class": "IMMEDIATE",
+        "role": "7*(n-1) gap term of y formula",
+        "word": "e3a01007"
+      },
+      {
+        "addr": "0x36d54",
+        "asm": "ldr r2,[r3,#0x48]",
+        "class": "CONSTANT-RAM",
+        "role": "display H",
+        "word": "e5932048"
+      },
+      {
+        "addr": "0x36d5c",
+        "asm": "mov r1,#0xb",
+        "class": "IMMEDIATE",
+        "role": "11*L term of y formula",
+        "word": "e3a0100b"
+      },
+      {
+        "addr": "0x36d64",
+        "asm": "sub r2,r2,#0x39",
+        "class": "IMMEDIATE",
+        "role": "H-57 base of y formula",
+        "word": "e2422039"
+      },
+      {
+        "addr": "0x36d78",
+        "asm": "sub r4,r4,#3",
+        "class": "IMMEDIATE",
+        "role": "(L-3) term of y formula",
+        "word": "e2444003"
+      },
+      {
+        "addr": "0x36d7c",
+        "asm": "sub r4,r2,r4,lsl#2",
+        "class": "IMMEDIATE",
+        "role": "minus 4*(L-3)",
+        "word": "e0424104"
+      },
+      {
+        "addr": "0x36d80",
+        "asm": "rsb r6,r6,r3",
+        "class": "IMMEDIATE",
+        "role": "W-B for x centering",
+        "word": "e0666003"
+      },
+      {
+        "addr": "0x36d84",
+        "asm": "mov r3,#9",
+        "class": "IMMEDIATE",
+        "role": "phase byte starts 9",
+        "word": "e3a03009"
+      },
+      {
+        "addr": "0x36d88",
+        "asm": "asr r6,r6,#1",
+        "class": "IMMEDIATE",
+        "role": "x = (W-B)>>1",
+        "word": "e1a060c6"
+      },
+      {
+        "addr": "0x36d8c",
+        "asm": "asr r4,r4,#1",
+        "class": "IMMEDIATE",
+        "role": "y = (... )>>1 floor-halving",
+        "word": "e1a040c4"
+      },
+      {
+        "addr": "0x36d90",
+        "asm": "strb r3,[r8,#0x1e]",
+        "class": "CONSTANT-RAM",
+        "role": "phase byte +0x1e",
+        "word": "e5c8301e"
+      },
+      {
+        "addr": "0x36d9c",
+        "asm": "str r6,[r8,#8]",
+        "class": "CONSTANT-RAM",
+        "role": "boxX stored (+8)",
+        "word": "e5886008"
+      },
+      {
+        "addr": "0x36da0",
+        "asm": "str r4,[r8,#0xc]",
+        "class": "CONSTANT-RAM",
+        "role": "boxY stored (+0xc)",
+        "word": "e588400c"
+      },
+      {
+        "addr": "0x35940",
+        "asm": "sub lr,sl,#0xe",
+        "class": "IMMEDIATE",
+        "role": "text width B-14",
+        "word": "e24ae00e"
+      },
+      {
+        "addr": "0x3596c",
+        "asm": "mov r8,#0xb",
+        "class": "IMMEDIATE",
+        "role": "rowH = 15*L+5 via 11+4 split (mla @0x35974)",
+        "word": "e3a0800b"
+      },
+      {
+        "addr": "0x3597c",
+        "asm": "add r8,r8,#5",
+        "class": "IMMEDIATE",
+        "role": "rowH pad +5",
+        "word": "e2888005"
+      },
+      {
+        "addr": "0x35984",
+        "asm": "add lr,r6,#2",
+        "class": "IMMEDIATE",
+        "role": "fill x+2",
+        "word": "e286e002"
+      },
+      {
+        "addr": "0x35990",
+        "asm": "sub lr,ip,#4",
+        "class": "IMMEDIATE",
+        "role": "fill w B-4",
+        "word": "e24ce004"
+      },
+      {
+        "addr": "0x359a4",
+        "asm": "movne r4,#0x96",
+        "class": "IMMEDIATE",
+        "role": "selected bar RGB 150",
+        "word": "13a04096"
+      },
+      {
+        "addr": "0x359ac",
+        "asm": "sub r3,sl,#4",
+        "class": "IMMEDIATE",
+        "role": "outer line B-4 span",
+        "word": "e24a3004"
+      },
+      {
+        "addr": "0x359b0",
+        "asm": "add r1,r5,#2",
+        "class": "IMMEDIATE",
+        "role": "outer verticals start y+2",
+        "word": "e2851002"
+      },
+      {
+        "addr": "0x35a0c",
+        "asm": "sub r0,r3,#1",
+        "class": "IMMEDIATE",
+        "role": "outer right x+B-1",
+        "word": "e2430001"
+      },
+      {
+        "addr": "0x35a2c",
+        "asm": "add r0,r5,#1",
+        "class": "IMMEDIATE",
+        "role": "inner left x+1",
+        "word": "e2850001"
+      },
+      {
+        "addr": "0x35a30",
+        "asm": "add sl,r6,#1",
+        "class": "IMMEDIATE",
+        "role": "inner lines start y+1",
+        "word": "e286a001"
+      },
+      {
+        "addr": "0x35a34",
+        "asm": "sub ip,ip,#2",
+        "class": "IMMEDIATE",
+        "role": "inner span h-2",
+        "word": "e24cc002"
+      },
+      {
+        "addr": "0x35a68",
+        "asm": "sub r0,lr,#2",
+        "class": "IMMEDIATE",
+        "role": "inner right x+B-2",
+        "word": "e24e0002"
+      },
+      {
+        "addr": "0x35a94",
+        "asm": "mov r0,#0xff",
+        "class": "IMMEDIATE",
+        "role": "selected text white 255",
+        "word": "e3a000ff"
+      },
+      {
+        "addr": "0x35ab0",
+        "asm": "add r1,r5,#7",
+        "class": "IMMEDIATE",
+        "role": "text x+7",
+        "word": "e2851007"
+      },
+      {
+        "addr": "0x35ab4",
+        "asm": "add r2,r6,#5",
+        "class": "IMMEDIATE",
+        "role": "text y+5",
+        "word": "e2862005"
+      },
+      {
+        "addr": "0x35ae4",
+        "asm": "mov r0,#0x39",
+        "class": "IMMEDIATE",
+        "role": "unselected text grey 57",
+        "word": "e3a00039"
+      },
+      {
+        "addr": "0x35bc8",
+        "asm": "add r0,r0,#7",
+        "class": "IMMEDIATE",
+        "role": "row pitch rowH+7",
+        "word": "e2800007"
+      }
+    ]
+  },
+  "hit": {
+    "answer": "RECT-THEN-ID",
+    "note": "checkTouchSelect @0x35670 hit-tests inclusive pixel RECTs via @0x4db3c (near edges blt-miss, far edges bgt/movge — inclusive, same idiom as packs 2/3), then two-taps: non-current row MOVES the cursor (strbne @0x35748), current row posts key -5 (mvn @0x3575c) which commits by switch id. Row rect = (boxX, rowY, B, rowH), pitch rowH+7 (add #7 @0x356d4), first row at stored boxY.",
+    "sites": [
+      {
+        "addr": "0x3569c",
+        "asm": "ldrb r8,[r3,#0x1d]",
+        "role": "B re-read from layout store",
+        "word": "e5d3801d"
+      },
+      {
+        "addr": "0x356d4",
+        "asm": "add r6,r6,#7",
+        "role": "row pitch rowH+7",
+        "word": "e2866007"
+      },
+      {
+        "addr": "0x35708",
+        "asm": "mov r1,#0xb",
+        "role": "rowH 11*L+5 via 11+4 split (mla @0x3570c)",
+        "word": "e3a0100b"
+      },
+      {
+        "addr": "0x35718",
+        "asm": "add r6,r6,#5",
+        "role": "rowH pad +5",
+        "word": "e2866005"
+      },
+      {
+        "addr": "0x3572c",
+        "asm": "bl #0x4db3c",
+        "role": "RECT hit-test callee per row",
+        "word": "eb006102"
+      },
+      {
+        "addr": "0x35730",
+        "asm": "cmp r0,#0",
+        "role": "miss (0) advances to next row",
+        "word": "e3500000"
+      },
+      {
+        "addr": "0x35740",
+        "asm": "ldrsb r2,[r3,#3]",
+        "role": "cursor load for two-tap compare",
+        "word": "e1d320d3"
+      },
+      {
+        "addr": "0x35744",
+        "asm": "cmp r2,sl",
+        "role": "hit row vs cursor",
+        "word": "e152000a"
+      },
+      {
+        "addr": "0x35748",
+        "asm": "strbne sl,[r3,#3]",
+        "role": "non-current row MOVES cursor (select)",
+        "word": "15c3a003"
+      },
+      {
+        "addr": "0x4db3c",
+        "asm": "cmp r0,r2",
+        "role": "rect near-x: miss iff px < x",
+        "word": "e1500002"
+      },
+      {
+        "addr": "0x4db40",
+        "asm": "cmpge r1,r3",
+        "role": "rect near-y (checked when px >= x)",
+        "word": "a1510003"
+      },
+      {
+        "addr": "0x4db44",
+        "asm": "blt #0x4db70",
+        "role": "near miss arm",
+        "word": "ba000009"
+      },
+      {
+        "addr": "0x4db48",
+        "asm": "ldr ip,[sp]",
+        "role": "w from stack",
+        "word": "e59dc000"
+      },
+      {
+        "addr": "0x4db4c",
+        "asm": "add r2,ip,r2",
+        "role": "x+w",
+        "word": "e08c2002"
+      },
+      {
+        "addr": "0x4db50",
+        "asm": "cmp r0,r2",
+        "role": "far-x compare",
+        "word": "e1500002"
+      },
+      {
+        "addr": "0x4db54",
+        "asm": "bgt #0x4db70",
+        "role": "far-x INCLUSIVE (miss iff px > x+w strictly)",
+        "word": "ca000005"
+      },
+      {
+        "addr": "0x4db58",
+        "asm": "ldr r0,[sp,#4]",
+        "role": "h from stack",
+        "word": "e59d0004"
+      },
+      {
+        "addr": "0x4db5c",
+        "asm": "add r3,r0,r3",
+        "role": "y+h",
+        "word": "e0803003"
+      },
+      {
+        "addr": "0x4db60",
+        "asm": "cmp r3,r1",
+        "role": "far-y compare",
+        "word": "e1530001"
+      },
+      {
+        "addr": "0x4db64",
+        "asm": "movlt r0,#0",
+        "role": "far-y miss arm",
+        "word": "b3a00000"
+      },
+      {
+        "addr": "0x4db68",
+        "asm": "movge r0,#1",
+        "role": "far-y INCLUSIVE (hit iff y+h >= py)",
+        "word": "a3a00001"
+      }
+    ]
+  },
+  "keys": {
+    "note": "EventMgr_KeyPressed @0x378fc funnels non-OK keys to key_UpDown @0x515f0 (b @0x37a44); wrap-around is modulo @0x6a3e8 (div/mul/sub); cursor inits 0 (mov #0 strb +3 @0x51564-68).",
+    "sites": [
+      {
+        "addr": "0x515f0",
+        "asm": "cmn r1,#1",
+        "role": "up: key -1",
+        "word": "e3710001"
+      },
+      {
+        "addr": "0x515fc",
+        "asm": "cmp r1,#0x32",
+        "role": "up: ASCII '2' (50)",
+        "word": "e3510032"
+      },
+      {
+        "addr": "0x51604",
+        "asm": "cmp r1,#0x38",
+        "role": "down: ASCII '8' (56)",
+        "word": "e3510038"
+      },
+      {
+        "addr": "0x5161c",
+        "asm": "cmn r1,#2",
+        "role": "down: key -2",
+        "word": "e3710002"
+      },
+      {
+        "addr": "0x51628",
+        "asm": "cmn r0,#5",
+        "role": "OK: key -5",
+        "word": "e3700005"
+      },
+      {
+        "addr": "0x5162c",
+        "asm": "cmpne r0,#0x35",
+        "role": "OK: ASCII '5' (53)",
+        "word": "e3500035"
+      },
+      {
+        "addr": "0x37a04",
+        "asm": "cmn r6,#0x10",
+        "role": "cancel: key -16",
+        "word": "e3760010"
+      },
+      {
+        "addr": "0x37a0c",
+        "asm": "cmp r6,#0x37",
+        "role": "char: key '7' (55)",
+        "word": "e3560037"
+      },
+      {
+        "addr": "0x37a10",
+        "asm": "cmpne r6,#0x39",
+        "role": "keyword: key '9' (57)",
+        "word": "e3560039"
+      },
+      {
+        "addr": "0x51564",
+        "asm": "mov r3,#0",
+        "role": "cursor inits 0",
+        "word": "e3a03000"
+      },
+      {
+        "addr": "0x6a3e8",
+        "asm": "push {r0,r1,lr}",
+        "role": "modulo helper entry (div/mul/sub)",
+        "word": "e92d4003"
+      },
+      {
+        "addr": "0x5160c",
+        "asm": "mvn r1,#3",
+        "role": "down internal code -4",
+        "word": "e3e01003"
+      },
+      {
+        "addr": "0x51614",
+        "asm": "mvn r1,#2",
+        "role": "up internal code -3",
+        "word": "e3e01002"
+      },
+      {
+        "addr": "0x5162c",
+        "asm": "cmpne r0,#0x35",
+        "role": "OK ASCII 5 when not key -5",
+        "word": "13500035"
+      },
+      {
+        "addr": "0x51568",
+        "asm": "strb r3,[r0,#3]",
+        "role": "cursor init 0 store (pairs mov #0 @0x51564)",
+        "word": "e5c03003"
+      },
+      {
+        "addr": "0x6a3f4",
+        "asm": "mul r3,r2,r0",
+        "role": "modulo: q*d (pairs div/bl @0x6a3ec, sub @0x6a3f8)",
+        "word": "e0030092"
+      }
+    ]
+  },
+  "phase": {
+    "note": "Phase byte +0x1e: starts 9 (setSelect), confirm -> 8, paints 8..1 with draw-then-decrement (suble #1 @0x35bf0, only when phase<<24 <= 8<<24 i.e. phase <= 8 @0x35be8), phase 9 paints without ticking, 0 closes. Matches the port onPaintSuccess exactly.",
+    "sites": [
+      {
+        "addr": "0x35be8",
+        "asm": "cmp r2,#0x8000000",
+        "role": "tick gate: phase<<24 vs 8<<24 (phase 9 stays)",
+        "word": "e3520302"
+      },
+      {
+        "addr": "0x35bf0",
+        "asm": "suble r3,r3,#1",
+        "role": "8..1 draw-then-decrement",
+        "word": "d2433001"
+      }
+    ]
+  },
+  "refused": [
+    "absolute pixel origins (need live W/H display words at tap time)",
+    "bar width/height as rects beyond rowH = 15L+5 and width B (fill/line spans only)",
+    "touch-point absolute cells (digitizer, per-event)",
+    "display +0x44/+0x48 ultimate writer (classified CONSTANT-RAM by startup-constant use, writer untraced)",
+    "evt +0x1c := 3 store (@0x36d94-98, no reader in the select path; unmodeled, no observed divergence)",
+    "notebook targets of cancel/char/keyword intents (key codes verified; downstream popup ids not traced)",
+    "alpha pre-210 clamp path when (phase-5)*50+210 < 0 (movmi r8,#0 @0x35924; unreachable for phases 1..4, noted not pinned)"
+  ],
+  "source": "libroomofprey1.arm32 (pack 1 engine)",
+  "wrap": {
+    "note": "HF measure core @0x4732c (via @0x47410 <- @0x35640 <- setSelect/touch): ASCII advance 7 (add #7 @0x47404) / extent 6 (add #6 @0x473f0); Korean advance 11 (add #0xb @0x473e0) / extent 10 (add #0xa @0x473d0); ';' (cmp #0x3b @0x473a8) forces newline with pen reset; space (cmp #0x20 @0x47368) skipped at line start; wrap iff pen+extent > width with drawable present (fp flag). Matches the port wrapChoiceLabel/hfChoiceLineCount rule for rule.",
+    "sites": [
+      {
+        "addr": "0x47368",
+        "asm": "cmp r0,#0x20",
+        "role": "space: skipped at line start",
+        "word": "e3500020"
+      },
+      {
+        "addr": "0x473a8",
+        "asm": "cmp r3,#0x3b",
+        "role": "';' forces newline, pen reset",
+        "word": "e353003b"
+      },
+      {
+        "addr": "0x473d0",
+        "asm": "add r3,r4,#0xa",
+        "role": "Korean extent 10",
+        "word": "e284300a"
+      },
+      {
+        "addr": "0x473e0",
+        "asm": "addle r4,r4,#0xb",
+        "role": "Korean advance 11",
+        "word": "d284400b"
+      },
+      {
+        "addr": "0x473f0",
+        "asm": "add r3,r4,#6",
+        "role": "ASCII extent 6",
+        "word": "e2843006"
+      },
+      {
+        "addr": "0x47404",
+        "asm": "add r4,r4,#7",
+        "role": "ASCII advance 7",
+        "word": "e2844007"
+      }
+    ]
+  }
+}

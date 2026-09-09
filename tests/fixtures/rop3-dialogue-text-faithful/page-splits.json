@@ -1,0 +1,3297 @@
+{
+  "meta": {
+    "source": "public/assets3/linked-text.json bank t/T_HELP ids 2, 3, 4",
+    "description": "Real page splits for three long strings at 240 and 320 for mode0, mode2, mode4",
+    "regenerated": "2026-10-01: re-derived with the native proportional ASCII metrics (HF_getRealEngWidth @0x62d40); page counts cross-checked against the Unicorn-proven span walk (src/render/rop3/textbox.js rop3TextBoxPages, tests/rop3-parity-dialogue.test.js). The former splits used a fixed ASCII advance 7."
+  },
+  "strings": {
+    "s1": {
+      "id": 2,
+      "length": 386,
+      "raw": "$[2.기본 조작]\\;$[키패드]\\;$1\\ 일반/아이템 커서 변경;$3\\ 인벤토리 메뉴;$2,4,6,8/방향키\\ 커서 이동;$방향키 누른 채 유지\\ 커서 가속;$방향키 연타\\ 커서 점프;$5/확인/OK키\\ 선택/조사/사용;$CLR\\ 게임 내 메뉴;$7\\ 도전과제 보기;$9\\ 미니맵/목표 보기;$*\\ 회의/언쟁 (가능시에만);$#\\ 이벤트 스킵;$[터치폰]\\;$아이콘 1번째\\ 일반/아이템 커서 변경;$아이콘 2번째\\ 인벤토리 메뉴;$아이콘 3번째\\ 도전과제 보기;$아이콘 4번째\\ 미니맵/목표 보기;$맵 터치\\ 커서 이동/선택/조사/사용;$하단 우측 MENU\\ 게임 내 메뉴;$하단 좌측 말풍선\\ 회의/언쟁 (가능시);$대사창 하단 SKIP\\ 이벤트 스킵;$메뉴-시스템-저장하기\\ 세이브;"
+    },
+    "s2": {
+      "id": 3,
+      "length": 399,
+      "raw": "$[3.기본 진행 방식]\\;밀실탈출:검은방3의 기본적인 진행은 다음과 같이 이루어집니다.;$[조사]\\;방 안의 사물을 커서로 조사합니다.;$[아이템/키워드 입수]\\;조사로 아이템과 키워드를 얻습니다.;입수한 내용은 메뉴의 각 항목에서 확인 가능합니다.;$[아이템의 사용]\\;입수한 아이템을 방 안의 적재적소에 사용합니다.;사용 방법은 일반적인 사용 외에도 조합/분해/전달이 있습니다.;$[회의/고찰/대화]\\;특정 조건을 만족하면 대화 이벤트가 일어납니다.말풍선 아이콘이 뜬 순간을 놓치지 않도록 주의해야 합니다.;$[언쟁]\\;종종 비협조적인 캐릭터와 언쟁을 하는 이벤트가 일어납니다.;$[탈출]\\;정해진 장소에 적절한 아이템을 사용하여 조건이 만족되면 다음 이벤트가 발생합니다.;이런식으로 다음 방으로 이동합니다."
+    },
+    "s3": {
+      "id": 4,
+      "length": 584,
+      "raw": "$[4.진행 힌트]\\;게임 진행과 환경 설정에 관한 힌트;$[루트 전환]\\;밀실탈출:검은방3는 여러 주인공이 번갈아가면서 내용을 이끌어 갑니다.;한 주인공이 어떤 행동을 하는가에 따라 다른 주인공의 전개가 변하기도 하므로 주의합니다.;모든 컬렉션 요소를 모으기 위해서는 매번 다른 전개를 시도해야 합니다.;<타임라인> 메뉴에서 각 주인공들의 행적을 확인할 수 있습니다;$[게임시작]-[처음부터]\\;입수 컬렉션을 유지하면서 게임을 다시 시작하는 기능입니다.;컬렉션 수집을 위해 사용합니다.;(플레이타임은 초기화되지 않음);$[게임시작]-[게임초기화]\\;컬렉션을 비롯한 모든 데이터를 지우고 게임을 처음부터 재시작합니다.;두 항목을 혼동하지 않도록 주의합니다.;$[컬렉션 요소]\\;<캐릭터 프로필/힌트 키워드/엔딩/도전과제>의 컬렉션 요소를 수집합니다.;한 종류를 완성할 때마다 메인 메뉴의 <컬렉션 리스트>에서 특전 아이템을 얻습니다.;$[속도 개선]\\;게임 속도 개선을 위해 다음 방법을 사용할 수 있습니다.;<옵션>-<속도설정>-<게임속도>를 최대로 설정;<옵션>-<그래픽설정>에서 모든 효과를 OFF로 설정;(맵이 제대로 표현되지 않습니다)"
+    }
+  },
+  "splits": {
+    "mode0_240": {
+      "device": 240,
+      "mode": "mode0",
+      "width": 220,
+      "maxLines": 3,
+      "results": {
+        "s1": {
+          "pageCount": 8,
+          "lineCount": 23,
+          "pages": [
+            {
+              "pageIndex": 0,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 67,
+                  "text": "[2.기본 조작]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 43,
+                  "text": "[키패드]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 123,
+                  "text": "1 일반/아이템 커서 변경"
+                }
+              ]
+            },
+            {
+              "pageIndex": 1,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 80,
+                  "text": "3 인벤토리 메뉴"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 128,
+                  "text": "2,4,6,8/방향키 커서 이동"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 152,
+                  "text": "방향키 누른 채 유지 커서 가속"
+                }
+              ]
+            },
+            {
+              "pageIndex": 2,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 111,
+                  "text": "방향키 연타 커서 점프"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 152,
+                  "text": "5/확인/OK키 선택/조사/사용"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 88,
+                  "text": "CLR 게임 내 메뉴"
+                }
+              ]
+            },
+            {
+              "pageIndex": 3,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 80,
+                  "text": "7 도전과제 보기"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 98,
+                  "text": "9 미니맵/목표 보기"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 130,
+                  "text": "* 회의/언쟁 (가능시에만)"
+                }
+              ]
+            },
+            {
+              "pageIndex": 4,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 72,
+                  "text": "# 이벤트 스킵"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 43,
+                  "text": "[터치폰]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 182,
+                  "text": "아이콘 1번째 일반/아이템 커서 변경"
+                }
+              ]
+            },
+            {
+              "pageIndex": 5,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 139,
+                  "text": "아이콘 2번째 인벤토리 메뉴"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 139,
+                  "text": "아이콘 3번째 도전과제 보기"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 157,
+                  "text": "아이콘 4번째 미니맵/목표 보기"
+                }
+              ]
+            },
+            {
+              "pageIndex": 6,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 176,
+                  "text": "맵 터치 커서 이동/선택/조사/사용"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 148,
+                  "text": "하단 우측 MENU 게임 내 메뉴"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 187,
+                  "text": "하단 좌측 말풍선 회의/언쟁 (가능시)"
+                }
+              ]
+            },
+            {
+              "pageIndex": 7,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 150,
+                  "text": "대사창 하단 SKIP 이벤트 스킵"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 154,
+                  "text": "메뉴-시스템-저장하기 세이브"
+                }
+              ]
+            }
+          ]
+        },
+        "s2": {
+          "pageCount": 9,
+          "lineCount": 25,
+          "pages": [
+            {
+              "pageIndex": 0,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 93,
+                  "text": "[3.기본 진행 방식]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 219,
+                  "text": "밀실탈출:검은방3의 기본적인 진행은 다음과"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 99,
+                  "text": " 같이 이루어집니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 1,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 32,
+                  "text": "[조사]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 173,
+                  "text": "방 안의 사물을 커서로 조사합니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 109,
+                  "text": "[아이템/키워드 입수]"
+                }
+              ]
+            },
+            {
+              "pageIndex": 2,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 180,
+                  "text": "조사로 아이템과 키워드를 얻습니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 211,
+                  "text": "입수한 내용은 메뉴의 각 항목에서 확인 가"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 47,
+                  "text": "능합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 3,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 80,
+                  "text": "[아이템의 사용]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 218,
+                  "text": "입수한 아이템을 방 안의 적재적소에 사용합"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 25,
+                  "text": "니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 4,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 214,
+                  "text": "사용 방법은 일반적인 사용 외에도 조합/분"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 102,
+                  "text": "해/전달이 있습니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 90,
+                  "text": "[회의/고찰/대화]"
+                }
+              ]
+            },
+            {
+              "pageIndex": 5,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 218,
+                  "text": "특정 조건을 만족하면 대화 이벤트가 일어납"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 221,
+                  "text": "니다.말풍선 아이콘이 뜬 순간을 놓치지 않도"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 99,
+                  "text": "록 주의해야 합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 6,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 32,
+                  "text": "[언쟁]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 218,
+                  "text": "종종 비협조적인 캐릭터와 언쟁을 하는 이벤"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 84,
+                  "text": "트가 일어납니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 7,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 32,
+                  "text": "[탈출]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 218,
+                  "text": "정해진 장소에 적절한 아이템을 사용하여 조"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 206,
+                  "text": "건이 만족되면 다음 이벤트가 발생합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 8,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 180,
+                  "text": "이런식으로 다음 방으로 이동합니다."
+                }
+              ]
+            }
+          ]
+        },
+        "s3": {
+          "pageCount": 12,
+          "lineCount": 34,
+          "pages": [
+            {
+              "pageIndex": 0,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 67,
+                  "text": "[4.진행 힌트]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 174,
+                  "text": "게임 진행과 환경 설정에 관한 힌트"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 58,
+                  "text": "[루트 전환]"
+                }
+              ]
+            },
+            {
+              "pageIndex": 1,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 219,
+                  "text": "밀실탈출:검은방3는 여러 주인공이 번갈아가"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 136,
+                  "text": "면서 내용을 이끌어 갑니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 211,
+                  "text": "한 주인공이 어떤 행동을 하는가에 따라 다"
+                }
+              ]
+            },
+            {
+              "pageIndex": 2,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 218,
+                  "text": "른 주인공의 전개가 변하기도 하므로 주의합"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 25,
+                  "text": "니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 211,
+                  "text": "모든 컬렉션 요소를 모으기 위해서는 매번 "
+                }
+              ]
+            },
+            {
+              "pageIndex": 3,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 147,
+                  "text": "다른 전개를 시도해야 합니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 221,
+                  "text": "<타임라인> 메뉴에서 각 주인공들의 행적을 "
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 96,
+                  "text": "확인할 수 있습니다"
+                }
+              ]
+            },
+            {
+              "pageIndex": 4,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 117,
+                  "text": "[게임시작]-[처음부터]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 218,
+                  "text": "입수 컬렉션을 유지하면서 게임을 다시 시작"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 84,
+                  "text": "하는 기능입니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 5,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 158,
+                  "text": "컬렉션 수집을 위해 사용합니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 161,
+                  "text": "(플레이타임은 초기화되지 않음)"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 128,
+                  "text": "[게임시작]-[게임초기화]"
+                }
+              ]
+            },
+            {
+              "pageIndex": 6,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 218,
+                  "text": "컬렉션을 비롯한 모든 데이터를 지우고 게임"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 132,
+                  "text": "을 처음부터 재시작합니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 195,
+                  "text": "두 항목을 혼동하지 않도록 주의합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 7,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 69,
+                  "text": "[컬렉션 요소]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 212,
+                  "text": "<캐릭터 프로필/힌트 키워드/엔딩/도전과"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 165,
+                  "text": "제>의 컬렉션 요소를 수집합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 8,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 218,
+                  "text": "한 종류를 완성할 때마다 메인 메뉴의 <컬렉"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 202,
+                  "text": "션 리스트>에서 특전 아이템을 얻습니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 58,
+                  "text": "[속도 개선]"
+                }
+              ]
+            },
+            {
+              "pageIndex": 9,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 215,
+                  "text": "게임 속도 개선을 위해 다음 방법을 사용할 "
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 62,
+                  "text": "수 있습니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 218,
+                  "text": "<옵션>-<속도설정>-<게임속도>를 최대로"
+                }
+              ]
+            },
+            {
+              "pageIndex": 10,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 26,
+                  "text": " 설정"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 218,
+                  "text": "<옵션>-<그래픽설정>에서 모든 효과를 OF"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 44,
+                  "text": "F로 설정"
+                }
+              ]
+            },
+            {
+              "pageIndex": 11,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 165,
+                  "text": "(맵이 제대로 표현되지 않습니다)"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "mode0_320": {
+      "device": 320,
+      "mode": "mode0",
+      "width": 300,
+      "maxLines": 3,
+      "results": {
+        "s1": {
+          "pageCount": 8,
+          "lineCount": 23,
+          "pages": [
+            {
+              "pageIndex": 0,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 67,
+                  "text": "[2.기본 조작]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 43,
+                  "text": "[키패드]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 123,
+                  "text": "1 일반/아이템 커서 변경"
+                }
+              ]
+            },
+            {
+              "pageIndex": 1,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 80,
+                  "text": "3 인벤토리 메뉴"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 128,
+                  "text": "2,4,6,8/방향키 커서 이동"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 152,
+                  "text": "방향키 누른 채 유지 커서 가속"
+                }
+              ]
+            },
+            {
+              "pageIndex": 2,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 111,
+                  "text": "방향키 연타 커서 점프"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 152,
+                  "text": "5/확인/OK키 선택/조사/사용"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 88,
+                  "text": "CLR 게임 내 메뉴"
+                }
+              ]
+            },
+            {
+              "pageIndex": 3,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 80,
+                  "text": "7 도전과제 보기"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 98,
+                  "text": "9 미니맵/목표 보기"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 130,
+                  "text": "* 회의/언쟁 (가능시에만)"
+                }
+              ]
+            },
+            {
+              "pageIndex": 4,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 72,
+                  "text": "# 이벤트 스킵"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 43,
+                  "text": "[터치폰]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 182,
+                  "text": "아이콘 1번째 일반/아이템 커서 변경"
+                }
+              ]
+            },
+            {
+              "pageIndex": 5,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 139,
+                  "text": "아이콘 2번째 인벤토리 메뉴"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 139,
+                  "text": "아이콘 3번째 도전과제 보기"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 157,
+                  "text": "아이콘 4번째 미니맵/목표 보기"
+                }
+              ]
+            },
+            {
+              "pageIndex": 6,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 176,
+                  "text": "맵 터치 커서 이동/선택/조사/사용"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 148,
+                  "text": "하단 우측 MENU 게임 내 메뉴"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 187,
+                  "text": "하단 좌측 말풍선 회의/언쟁 (가능시)"
+                }
+              ]
+            },
+            {
+              "pageIndex": 7,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 150,
+                  "text": "대사창 하단 SKIP 이벤트 스킵"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 154,
+                  "text": "메뉴-시스템-저장하기 세이브"
+                }
+              ]
+            }
+          ]
+        },
+        "s2": {
+          "pageCount": 8,
+          "lineCount": 22,
+          "pages": [
+            {
+              "pageIndex": 0,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 93,
+                  "text": "[3.기본 진행 방식]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 293,
+                  "text": "밀실탈출:검은방3의 기본적인 진행은 다음과 같이 이루어집"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 25,
+                  "text": "니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 1,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 32,
+                  "text": "[조사]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 173,
+                  "text": "방 안의 사물을 커서로 조사합니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 109,
+                  "text": "[아이템/키워드 입수]"
+                }
+              ]
+            },
+            {
+              "pageIndex": 2,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 180,
+                  "text": "조사로 아이템과 키워드를 얻습니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 258,
+                  "text": "입수한 내용은 메뉴의 각 항목에서 확인 가능합니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 80,
+                  "text": "[아이템의 사용]"
+                }
+              ]
+            },
+            {
+              "pageIndex": 3,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 243,
+                  "text": "입수한 아이템을 방 안의 적재적소에 사용합니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 291,
+                  "text": "사용 방법은 일반적인 사용 외에도 조합/분해/전달이 있습"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 25,
+                  "text": "니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 4,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 90,
+                  "text": "[회의/고찰/대화]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 291,
+                  "text": "특정 조건을 만족하면 대화 이벤트가 일어납니다.말풍선 아"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 247,
+                  "text": "이콘이 뜬 순간을 놓치지 않도록 주의해야 합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 5,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 32,
+                  "text": "[언쟁]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 299,
+                  "text": "종종 비협조적인 캐릭터와 언쟁을 하는 이벤트가 일어납니다"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 3,
+                  "text": "."
+                }
+              ]
+            },
+            {
+              "pageIndex": 6,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 32,
+                  "text": "[탈출]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 292,
+                  "text": "정해진 장소에 적절한 아이템을 사용하여 조건이 만족되면 "
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 132,
+                  "text": "다음 이벤트가 발생합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 7,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 180,
+                  "text": "이런식으로 다음 방으로 이동합니다."
+                }
+              ]
+            }
+          ]
+        },
+        "s3": {
+          "pageCount": 10,
+          "lineCount": 30,
+          "pages": [
+            {
+              "pageIndex": 0,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 67,
+                  "text": "[4.진행 힌트]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 174,
+                  "text": "게임 진행과 환경 설정에 관한 힌트"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 58,
+                  "text": "[루트 전환]"
+                }
+              ]
+            },
+            {
+              "pageIndex": 1,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 293,
+                  "text": "밀실탈출:검은방3는 여러 주인공이 번갈아가면서 내용을 이"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 62,
+                  "text": "끌어 갑니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 296,
+                  "text": "한 주인공이 어떤 행동을 하는가에 따라 다른 주인공의 전개"
+                }
+              ]
+            },
+            {
+              "pageIndex": 2,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 158,
+                  "text": "가 변하기도 하므로 주의합니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 296,
+                  "text": "모든 컬렉션 요소를 모으기 위해서는 매번 다른 전개를 시도"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 62,
+                  "text": "해야 합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 3,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 295,
+                  "text": "<타임라인> 메뉴에서 각 주인공들의 행적을 확인할 수 있습"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 22,
+                  "text": "니다"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 117,
+                  "text": "[게임시작]-[처음부터]"
+                }
+              ]
+            },
+            {
+              "pageIndex": 4,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 299,
+                  "text": "입수 컬렉션을 유지하면서 게임을 다시 시작하는 기능입니다"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 3,
+                  "text": "."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 158,
+                  "text": "컬렉션 수집을 위해 사용합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 5,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 161,
+                  "text": "(플레이타임은 초기화되지 않음)"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 128,
+                  "text": "[게임시작]-[게임초기화]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 292,
+                  "text": "컬렉션을 비롯한 모든 데이터를 지우고 게임을 처음부터 재"
+                }
+              ]
+            },
+            {
+              "pageIndex": 6,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 58,
+                  "text": "시작합니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 195,
+                  "text": "두 항목을 혼동하지 않도록 주의합니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 69,
+                  "text": "[컬렉션 요소]"
+                }
+              ]
+            },
+            {
+              "pageIndex": 7,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 293,
+                  "text": "<캐릭터 프로필/힌트 키워드/엔딩/도전과제>의 컬렉션 요"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 84,
+                  "text": "소를 수집합니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 299,
+                  "text": "한 종류를 완성할 때마다 메인 메뉴의 <컬렉션 리스트>에서 "
+                }
+              ]
+            },
+            {
+              "pageIndex": 8,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 121,
+                  "text": "특전 아이템을 얻습니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 58,
+                  "text": "[속도 개선]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 277,
+                  "text": "게임 속도 개선을 위해 다음 방법을 사용할 수 있습니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 9,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 244,
+                  "text": "<옵션>-<속도설정>-<게임속도>를 최대로 설정"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 262,
+                  "text": "<옵션>-<그래픽설정>에서 모든 효과를 OFF로 설정"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 165,
+                  "text": "(맵이 제대로 표현되지 않습니다)"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "mode2_240": {
+      "device": 240,
+      "mode": "mode2",
+      "width": 200,
+      "maxLines": 5,
+      "results": {
+        "s1": {
+          "pageCount": 5,
+          "lineCount": 23,
+          "pages": [
+            {
+              "pageIndex": 0,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 67,
+                  "text": "[2.기본 조작]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 43,
+                  "text": "[키패드]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 123,
+                  "text": "1 일반/아이템 커서 변경"
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 80,
+                  "text": "3 인벤토리 메뉴"
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 128,
+                  "text": "2,4,6,8/방향키 커서 이동"
+                }
+              ]
+            },
+            {
+              "pageIndex": 1,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 152,
+                  "text": "방향키 누른 채 유지 커서 가속"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 111,
+                  "text": "방향키 연타 커서 점프"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 152,
+                  "text": "5/확인/OK키 선택/조사/사용"
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 88,
+                  "text": "CLR 게임 내 메뉴"
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 80,
+                  "text": "7 도전과제 보기"
+                }
+              ]
+            },
+            {
+              "pageIndex": 2,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 98,
+                  "text": "9 미니맵/목표 보기"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 130,
+                  "text": "* 회의/언쟁 (가능시에만)"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 72,
+                  "text": "# 이벤트 스킵"
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 43,
+                  "text": "[터치폰]"
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 182,
+                  "text": "아이콘 1번째 일반/아이템 커서 변경"
+                }
+              ]
+            },
+            {
+              "pageIndex": 3,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 139,
+                  "text": "아이콘 2번째 인벤토리 메뉴"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 139,
+                  "text": "아이콘 3번째 도전과제 보기"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 157,
+                  "text": "아이콘 4번째 미니맵/목표 보기"
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 176,
+                  "text": "맵 터치 커서 이동/선택/조사/사용"
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 148,
+                  "text": "하단 우측 MENU 게임 내 메뉴"
+                }
+              ]
+            },
+            {
+              "pageIndex": 4,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 187,
+                  "text": "하단 좌측 말풍선 회의/언쟁 (가능시)"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 150,
+                  "text": "대사창 하단 SKIP 이벤트 스킵"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 154,
+                  "text": "메뉴-시스템-저장하기 세이브"
+                }
+              ]
+            }
+          ]
+        },
+        "s2": {
+          "pageCount": 6,
+          "lineCount": 26,
+          "pages": [
+            {
+              "pageIndex": 0,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 93,
+                  "text": "[3.기본 진행 방식]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 197,
+                  "text": "밀실탈출:검은방3의 기본적인 진행은 다"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 121,
+                  "text": "음과 같이 이루어집니다."
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 32,
+                  "text": "[조사]"
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 173,
+                  "text": "방 안의 사물을 커서로 조사합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 1,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 109,
+                  "text": "[아이템/키워드 입수]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 180,
+                  "text": "조사로 아이템과 키워드를 얻습니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 200,
+                  "text": "입수한 내용은 메뉴의 각 항목에서 확인 "
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 58,
+                  "text": "가능합니다."
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 80,
+                  "text": "[아이템의 사용]"
+                }
+              ]
+            },
+            {
+              "pageIndex": 2,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 196,
+                  "text": "입수한 아이템을 방 안의 적재적소에 사"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 47,
+                  "text": "용합니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 196,
+                  "text": "사용 방법은 일반적인 사용 외에도 조합"
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 120,
+                  "text": "/분해/전달이 있습니다."
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 90,
+                  "text": "[회의/고찰/대화]"
+                }
+              ]
+            },
+            {
+              "pageIndex": 3,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 196,
+                  "text": "특정 조건을 만족하면 대화 이벤트가 일"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 195,
+                  "text": "어납니다.말풍선 아이콘이 뜬 순간을 놓"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 147,
+                  "text": "치지 않도록 주의해야 합니다."
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 32,
+                  "text": "[언쟁]"
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 196,
+                  "text": "종종 비협조적인 캐릭터와 언쟁을 하는 "
+                }
+              ]
+            },
+            {
+              "pageIndex": 4,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 106,
+                  "text": "이벤트가 일어납니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 32,
+                  "text": "[탈출]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 192,
+                  "text": "정해진 장소에 적절한 아이템을 사용하"
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 196,
+                  "text": "여 조건이 만족되면 다음 이벤트가 발생"
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 36,
+                  "text": "합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 5,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 180,
+                  "text": "이런식으로 다음 방으로 이동합니다."
+                }
+              ]
+            }
+          ]
+        },
+        "s3": {
+          "pageCount": 7,
+          "lineCount": 35,
+          "pages": [
+            {
+              "pageIndex": 0,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 67,
+                  "text": "[4.진행 힌트]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 174,
+                  "text": "게임 진행과 환경 설정에 관한 힌트"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 58,
+                  "text": "[루트 전환]"
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 197,
+                  "text": "밀실탈출:검은방3는 여러 주인공이 번갈"
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 158,
+                  "text": "아가면서 내용을 이끌어 갑니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 1,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 200,
+                  "text": "한 주인공이 어떤 행동을 하는가에 따라 "
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 196,
+                  "text": "다른 주인공의 전개가 변하기도 하므로 "
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 58,
+                  "text": "주의합니다."
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 196,
+                  "text": "모든 컬렉션 요소를 모으기 위해서는 매"
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 162,
+                  "text": "번 다른 전개를 시도해야 합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 2,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 195,
+                  "text": "<타임라인> 메뉴에서 각 주인공들의 행"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 122,
+                  "text": "적을 확인할 수 있습니다"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 117,
+                  "text": "[게임시작]-[처음부터]"
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 196,
+                  "text": "입수 컬렉션을 유지하면서 게임을 다시 "
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 106,
+                  "text": "시작하는 기능입니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 3,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 158,
+                  "text": "컬렉션 수집을 위해 사용합니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 161,
+                  "text": "(플레이타임은 초기화되지 않음)"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 128,
+                  "text": "[게임시작]-[게임초기화]"
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 196,
+                  "text": "컬렉션을 비롯한 모든 데이터를 지우고 "
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 154,
+                  "text": "게임을 처음부터 재시작합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 4,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 195,
+                  "text": "두 항목을 혼동하지 않도록 주의합니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 69,
+                  "text": "[컬렉션 요소]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 201,
+                  "text": "<캐릭터 프로필/힌트 키워드/엔딩/도전"
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 176,
+                  "text": "과제>의 컬렉션 요소를 수집합니다."
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 196,
+                  "text": "한 종류를 완성할 때마다 메인 메뉴의 <"
+                }
+              ]
+            },
+            {
+              "pageIndex": 5,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 199,
+                  "text": "컬렉션 리스트>에서 특전 아이템을 얻습"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 25,
+                  "text": "니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 58,
+                  "text": "[속도 개선]"
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 200,
+                  "text": "게임 속도 개선을 위해 다음 방법을 사용"
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 77,
+                  "text": "할 수 있습니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 6,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 196,
+                  "text": "<옵션>-<속도설정>-<게임속도>를 최"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 48,
+                  "text": "대로 설정"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 199,
+                  "text": "<옵션>-<그래픽설정>에서 모든 효과를"
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 63,
+                  "text": " OFF로 설정"
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 165,
+                  "text": "(맵이 제대로 표현되지 않습니다)"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "mode2_320": {
+      "device": 320,
+      "mode": "mode2",
+      "width": 280,
+      "maxLines": 5,
+      "results": {
+        "s1": {
+          "pageCount": 5,
+          "lineCount": 23,
+          "pages": [
+            {
+              "pageIndex": 0,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 67,
+                  "text": "[2.기본 조작]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 43,
+                  "text": "[키패드]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 123,
+                  "text": "1 일반/아이템 커서 변경"
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 80,
+                  "text": "3 인벤토리 메뉴"
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 128,
+                  "text": "2,4,6,8/방향키 커서 이동"
+                }
+              ]
+            },
+            {
+              "pageIndex": 1,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 152,
+                  "text": "방향키 누른 채 유지 커서 가속"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 111,
+                  "text": "방향키 연타 커서 점프"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 152,
+                  "text": "5/확인/OK키 선택/조사/사용"
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 88,
+                  "text": "CLR 게임 내 메뉴"
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 80,
+                  "text": "7 도전과제 보기"
+                }
+              ]
+            },
+            {
+              "pageIndex": 2,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 98,
+                  "text": "9 미니맵/목표 보기"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 130,
+                  "text": "* 회의/언쟁 (가능시에만)"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 72,
+                  "text": "# 이벤트 스킵"
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 43,
+                  "text": "[터치폰]"
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 182,
+                  "text": "아이콘 1번째 일반/아이템 커서 변경"
+                }
+              ]
+            },
+            {
+              "pageIndex": 3,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 139,
+                  "text": "아이콘 2번째 인벤토리 메뉴"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 139,
+                  "text": "아이콘 3번째 도전과제 보기"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 157,
+                  "text": "아이콘 4번째 미니맵/목표 보기"
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 176,
+                  "text": "맵 터치 커서 이동/선택/조사/사용"
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 148,
+                  "text": "하단 우측 MENU 게임 내 메뉴"
+                }
+              ]
+            },
+            {
+              "pageIndex": 4,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 187,
+                  "text": "하단 좌측 말풍선 회의/언쟁 (가능시)"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 150,
+                  "text": "대사창 하단 SKIP 이벤트 스킵"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 154,
+                  "text": "메뉴-시스템-저장하기 세이브"
+                }
+              ]
+            }
+          ]
+        },
+        "s2": {
+          "pageCount": 5,
+          "lineCount": 22,
+          "pages": [
+            {
+              "pageIndex": 0,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 93,
+                  "text": "[3.기본 진행 방식]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 271,
+                  "text": "밀실탈출:검은방3의 기본적인 진행은 다음과 같이 이루"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 47,
+                  "text": "어집니다."
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 32,
+                  "text": "[조사]"
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 173,
+                  "text": "방 안의 사물을 커서로 조사합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 1,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 109,
+                  "text": "[아이템/키워드 입수]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 180,
+                  "text": "조사로 아이템과 키워드를 얻습니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 258,
+                  "text": "입수한 내용은 메뉴의 각 항목에서 확인 가능합니다."
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 80,
+                  "text": "[아이템의 사용]"
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 243,
+                  "text": "입수한 아이템을 방 안의 적재적소에 사용합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 2,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 280,
+                  "text": "사용 방법은 일반적인 사용 외에도 조합/분해/전달이 있"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 36,
+                  "text": "습니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 90,
+                  "text": "[회의/고찰/대화]"
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 280,
+                  "text": "특정 조건을 만족하면 대화 이벤트가 일어납니다.말풍선 "
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 258,
+                  "text": "아이콘이 뜬 순간을 놓치지 않도록 주의해야 합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 3,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 32,
+                  "text": "[언쟁]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 277,
+                  "text": "종종 비협조적인 캐릭터와 언쟁을 하는 이벤트가 일어납"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 25,
+                  "text": "니다."
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 32,
+                  "text": "[탈출]"
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 277,
+                  "text": "정해진 장소에 적절한 아이템을 사용하여 조건이 만족되"
+                }
+              ]
+            },
+            {
+              "pageIndex": 4,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 147,
+                  "text": "면 다음 이벤트가 발생합니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 180,
+                  "text": "이런식으로 다음 방으로 이동합니다."
+                }
+              ]
+            }
+          ]
+        },
+        "s3": {
+          "pageCount": 6,
+          "lineCount": 30,
+          "pages": [
+            {
+              "pageIndex": 0,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 67,
+                  "text": "[4.진행 힌트]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 174,
+                  "text": "게임 진행과 환경 설정에 관한 힌트"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 58,
+                  "text": "[루트 전환]"
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 278,
+                  "text": "밀실탈출:검은방3는 여러 주인공이 번갈아가면서 내용을"
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 77,
+                  "text": " 이끌어 갑니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 1,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 274,
+                  "text": "한 주인공이 어떤 행동을 하는가에 따라 다른 주인공의 "
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 180,
+                  "text": "전개가 변하기도 하므로 주의합니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 274,
+                  "text": "모든 컬렉션 요소를 모으기 위해서는 매번 다른 전개를 "
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 84,
+                  "text": "시도해야 합니다."
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 273,
+                  "text": "<타임라인> 메뉴에서 각 주인공들의 행적을 확인할 수 "
+                }
+              ]
+            },
+            {
+              "pageIndex": 2,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 44,
+                  "text": "있습니다"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 117,
+                  "text": "[게임시작]-[처음부터]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 277,
+                  "text": "입수 컬렉션을 유지하면서 게임을 다시 시작하는 기능입"
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 25,
+                  "text": "니다."
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 158,
+                  "text": "컬렉션 수집을 위해 사용합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 3,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 161,
+                  "text": "(플레이타임은 초기화되지 않음)"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 128,
+                  "text": "[게임시작]-[게임초기화]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 281,
+                  "text": "컬렉션을 비롯한 모든 데이터를 지우고 게임을 처음부터 "
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 69,
+                  "text": "재시작합니다."
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 195,
+                  "text": "두 항목을 혼동하지 않도록 주의합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 4,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 69,
+                  "text": "[컬렉션 요소]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 278,
+                  "text": "<캐릭터 프로필/힌트 키워드/엔딩/도전과제>의 컬렉션"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 99,
+                  "text": " 요소를 수집합니다."
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 273,
+                  "text": "한 종류를 완성할 때마다 메인 메뉴의 <컬렉션 리스트>"
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 147,
+                  "text": "에서 특전 아이템을 얻습니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 5,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 58,
+                  "text": "[속도 개선]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 277,
+                  "text": "게임 속도 개선을 위해 다음 방법을 사용할 수 있습니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 244,
+                  "text": "<옵션>-<속도설정>-<게임속도>를 최대로 설정"
+                },
+                {
+                  "lineIndex": 3,
+                  "width": 262,
+                  "text": "<옵션>-<그래픽설정>에서 모든 효과를 OFF로 설정"
+                },
+                {
+                  "lineIndex": 4,
+                  "width": 165,
+                  "text": "(맵이 제대로 표현되지 않습니다)"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "mode4_240": {
+      "device": 240,
+      "mode": "mode4",
+      "width": 190,
+      "maxLines": 3,
+      "results": {
+        "s1": {
+          "pageCount": 8,
+          "lineCount": 23,
+          "pages": [
+            {
+              "pageIndex": 0,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 67,
+                  "text": "[2.기본 조작]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 43,
+                  "text": "[키패드]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 123,
+                  "text": "1 일반/아이템 커서 변경"
+                }
+              ]
+            },
+            {
+              "pageIndex": 1,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 80,
+                  "text": "3 인벤토리 메뉴"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 128,
+                  "text": "2,4,6,8/방향키 커서 이동"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 152,
+                  "text": "방향키 누른 채 유지 커서 가속"
+                }
+              ]
+            },
+            {
+              "pageIndex": 2,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 111,
+                  "text": "방향키 연타 커서 점프"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 152,
+                  "text": "5/확인/OK키 선택/조사/사용"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 88,
+                  "text": "CLR 게임 내 메뉴"
+                }
+              ]
+            },
+            {
+              "pageIndex": 3,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 80,
+                  "text": "7 도전과제 보기"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 98,
+                  "text": "9 미니맵/목표 보기"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 130,
+                  "text": "* 회의/언쟁 (가능시에만)"
+                }
+              ]
+            },
+            {
+              "pageIndex": 4,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 72,
+                  "text": "# 이벤트 스킵"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 43,
+                  "text": "[터치폰]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 182,
+                  "text": "아이콘 1번째 일반/아이템 커서 변경"
+                }
+              ]
+            },
+            {
+              "pageIndex": 5,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 139,
+                  "text": "아이콘 2번째 인벤토리 메뉴"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 139,
+                  "text": "아이콘 3번째 도전과제 보기"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 157,
+                  "text": "아이콘 4번째 미니맵/목표 보기"
+                }
+              ]
+            },
+            {
+              "pageIndex": 6,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 176,
+                  "text": "맵 터치 커서 이동/선택/조사/사용"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 148,
+                  "text": "하단 우측 MENU 게임 내 메뉴"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 187,
+                  "text": "하단 좌측 말풍선 회의/언쟁 (가능시)"
+                }
+              ]
+            },
+            {
+              "pageIndex": 7,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 150,
+                  "text": "대사창 하단 SKIP 이벤트 스킵"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 154,
+                  "text": "메뉴-시스템-저장하기 세이브"
+                }
+              ]
+            }
+          ]
+        },
+        "s2": {
+          "pageCount": 9,
+          "lineCount": 26,
+          "pages": [
+            {
+              "pageIndex": 0,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 93,
+                  "text": "[3.기본 진행 방식]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 186,
+                  "text": "밀실탈출:검은방3의 기본적인 진행은 "
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 132,
+                  "text": "다음과 같이 이루어집니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 1,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 32,
+                  "text": "[조사]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 173,
+                  "text": "방 안의 사물을 커서로 조사합니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 109,
+                  "text": "[아이템/키워드 입수]"
+                }
+              ]
+            },
+            {
+              "pageIndex": 2,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 180,
+                  "text": "조사로 아이템과 키워드를 얻습니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 185,
+                  "text": "입수한 내용은 메뉴의 각 항목에서 확"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 73,
+                  "text": "인 가능합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 3,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 80,
+                  "text": "[아이템의 사용]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 185,
+                  "text": "입수한 아이템을 방 안의 적재적소에 "
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 58,
+                  "text": "사용합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 4,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 185,
+                  "text": "사용 방법은 일반적인 사용 외에도 조"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 131,
+                  "text": "합/분해/전달이 있습니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 90,
+                  "text": "[회의/고찰/대화]"
+                }
+              ]
+            },
+            {
+              "pageIndex": 5,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 185,
+                  "text": "특정 조건을 만족하면 대화 이벤트가 "
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 191,
+                  "text": "일어납니다.말풍선 아이콘이 뜬 순간을"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 162,
+                  "text": " 놓치지 않도록 주의해야 합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 6,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 32,
+                  "text": "[언쟁]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 181,
+                  "text": "종종 비협조적인 캐릭터와 언쟁을 하"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 121,
+                  "text": "는 이벤트가 일어납니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 7,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 32,
+                  "text": "[탈출]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 181,
+                  "text": "정해진 장소에 적절한 아이템을 사용"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 185,
+                  "text": "하여 조건이 만족되면 다음 이벤트가 "
+                }
+              ]
+            },
+            {
+              "pageIndex": 8,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 58,
+                  "text": "발생합니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 180,
+                  "text": "이런식으로 다음 방으로 이동합니다."
+                }
+              ]
+            }
+          ]
+        },
+        "s3": {
+          "pageCount": 12,
+          "lineCount": 36,
+          "pages": [
+            {
+              "pageIndex": 0,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 67,
+                  "text": "[4.진행 힌트]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 174,
+                  "text": "게임 진행과 환경 설정에 관한 힌트"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 58,
+                  "text": "[루트 전환]"
+                }
+              ]
+            },
+            {
+              "pageIndex": 1,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 186,
+                  "text": "밀실탈출:검은방3는 여러 주인공이 번"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 169,
+                  "text": "갈아가면서 내용을 이끌어 갑니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 185,
+                  "text": "한 주인공이 어떤 행동을 하는가에 따"
+                }
+              ]
+            },
+            {
+              "pageIndex": 2,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 185,
+                  "text": "라 다른 주인공의 전개가 변하기도 하"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 84,
+                  "text": "므로 주의합니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 185,
+                  "text": "모든 컬렉션 요소를 모으기 위해서는 "
+                }
+              ]
+            },
+            {
+              "pageIndex": 3,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 173,
+                  "text": "매번 다른 전개를 시도해야 합니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 184,
+                  "text": "<타임라인> 메뉴에서 각 주인공들의 "
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 133,
+                  "text": "행적을 확인할 수 있습니다"
+                }
+              ]
+            },
+            {
+              "pageIndex": 4,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 117,
+                  "text": "[게임시작]-[처음부터]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 181,
+                  "text": "입수 컬렉션을 유지하면서 게임을 다"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 121,
+                  "text": "시 시작하는 기능입니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 5,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 158,
+                  "text": "컬렉션 수집을 위해 사용합니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 161,
+                  "text": "(플레이타임은 초기화되지 않음)"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 128,
+                  "text": "[게임시작]-[게임초기화]"
+                }
+              ]
+            },
+            {
+              "pageIndex": 6,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 181,
+                  "text": "컬렉션을 비롯한 모든 데이터를 지우"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 169,
+                  "text": "고 게임을 처음부터 재시작합니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 181,
+                  "text": "두 항목을 혼동하지 않도록 주의합니"
+                }
+              ]
+            },
+            {
+              "pageIndex": 7,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 14,
+                  "text": "다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 69,
+                  "text": "[컬렉션 요소]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 190,
+                  "text": "<캐릭터 프로필/힌트 키워드/엔딩/도"
+                }
+              ]
+            },
+            {
+              "pageIndex": 8,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 187,
+                  "text": "전과제>의 컬렉션 요소를 수집합니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 189,
+                  "text": "한 종류를 완성할 때마다 메인 메뉴의 "
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 184,
+                  "text": "<컬렉션 리스트>에서 특전 아이템을 "
+                }
+              ]
+            },
+            {
+              "pageIndex": 9,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 47,
+                  "text": "얻습니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 58,
+                  "text": "[속도 개선]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 189,
+                  "text": "게임 속도 개선을 위해 다음 방법을 사"
+                }
+              ]
+            },
+            {
+              "pageIndex": 10,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 88,
+                  "text": "용할 수 있습니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 185,
+                  "text": "<옵션>-<속도설정>-<게임속도>를 "
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 59,
+                  "text": "최대로 설정"
+                }
+              ]
+            },
+            {
+              "pageIndex": 11,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 188,
+                  "text": "<옵션>-<그래픽설정>에서 모든 효과"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 74,
+                  "text": "를 OFF로 설정"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 165,
+                  "text": "(맵이 제대로 표현되지 않습니다)"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "mode4_320": {
+      "device": 320,
+      "mode": "mode4",
+      "width": 270,
+      "maxLines": 3,
+      "results": {
+        "s1": {
+          "pageCount": 8,
+          "lineCount": 23,
+          "pages": [
+            {
+              "pageIndex": 0,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 67,
+                  "text": "[2.기본 조작]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 43,
+                  "text": "[키패드]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 123,
+                  "text": "1 일반/아이템 커서 변경"
+                }
+              ]
+            },
+            {
+              "pageIndex": 1,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 80,
+                  "text": "3 인벤토리 메뉴"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 128,
+                  "text": "2,4,6,8/방향키 커서 이동"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 152,
+                  "text": "방향키 누른 채 유지 커서 가속"
+                }
+              ]
+            },
+            {
+              "pageIndex": 2,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 111,
+                  "text": "방향키 연타 커서 점프"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 152,
+                  "text": "5/확인/OK키 선택/조사/사용"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 88,
+                  "text": "CLR 게임 내 메뉴"
+                }
+              ]
+            },
+            {
+              "pageIndex": 3,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 80,
+                  "text": "7 도전과제 보기"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 98,
+                  "text": "9 미니맵/목표 보기"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 130,
+                  "text": "* 회의/언쟁 (가능시에만)"
+                }
+              ]
+            },
+            {
+              "pageIndex": 4,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 72,
+                  "text": "# 이벤트 스킵"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 43,
+                  "text": "[터치폰]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 182,
+                  "text": "아이콘 1번째 일반/아이템 커서 변경"
+                }
+              ]
+            },
+            {
+              "pageIndex": 5,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 139,
+                  "text": "아이콘 2번째 인벤토리 메뉴"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 139,
+                  "text": "아이콘 3번째 도전과제 보기"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 157,
+                  "text": "아이콘 4번째 미니맵/목표 보기"
+                }
+              ]
+            },
+            {
+              "pageIndex": 6,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 176,
+                  "text": "맵 터치 커서 이동/선택/조사/사용"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 148,
+                  "text": "하단 우측 MENU 게임 내 메뉴"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 187,
+                  "text": "하단 좌측 말풍선 회의/언쟁 (가능시)"
+                }
+              ]
+            },
+            {
+              "pageIndex": 7,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 150,
+                  "text": "대사창 하단 SKIP 이벤트 스킵"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 154,
+                  "text": "메뉴-시스템-저장하기 세이브"
+                }
+              ]
+            }
+          ]
+        },
+        "s2": {
+          "pageCount": 8,
+          "lineCount": 23,
+          "pages": [
+            {
+              "pageIndex": 0,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 93,
+                  "text": "[3.기본 진행 방식]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 271,
+                  "text": "밀실탈출:검은방3의 기본적인 진행은 다음과 같이 이루"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 47,
+                  "text": "어집니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 1,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 32,
+                  "text": "[조사]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 173,
+                  "text": "방 안의 사물을 커서로 조사합니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 109,
+                  "text": "[아이템/키워드 입수]"
+                }
+              ]
+            },
+            {
+              "pageIndex": 2,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 180,
+                  "text": "조사로 아이템과 키워드를 얻습니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 258,
+                  "text": "입수한 내용은 메뉴의 각 항목에서 확인 가능합니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 80,
+                  "text": "[아이템의 사용]"
+                }
+              ]
+            },
+            {
+              "pageIndex": 3,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 243,
+                  "text": "입수한 아이템을 방 안의 적재적소에 사용합니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 269,
+                  "text": "사용 방법은 일반적인 사용 외에도 조합/분해/전달이 "
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 47,
+                  "text": "있습니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 4,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 90,
+                  "text": "[회의/고찰/대화]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 265,
+                  "text": "특정 조건을 만족하면 대화 이벤트가 일어납니다.말풍"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 270,
+                  "text": "선 아이콘이 뜬 순간을 놓치지 않도록 주의해야 합니다"
+                }
+              ]
+            },
+            {
+              "pageIndex": 5,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 3,
+                  "text": "."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 32,
+                  "text": "[언쟁]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 266,
+                  "text": "종종 비협조적인 캐릭터와 언쟁을 하는 이벤트가 일어"
+                }
+              ]
+            },
+            {
+              "pageIndex": 6,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 36,
+                  "text": "납니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 32,
+                  "text": "[탈출]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 266,
+                  "text": "정해진 장소에 적절한 아이템을 사용하여 조건이 만족"
+                }
+              ]
+            },
+            {
+              "pageIndex": 7,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 158,
+                  "text": "되면 다음 이벤트가 발생합니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 180,
+                  "text": "이런식으로 다음 방으로 이동합니다."
+                }
+              ]
+            }
+          ]
+        },
+        "s3": {
+          "pageCount": 11,
+          "lineCount": 31,
+          "pages": [
+            {
+              "pageIndex": 0,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 67,
+                  "text": "[4.진행 힌트]"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 174,
+                  "text": "게임 진행과 환경 설정에 관한 힌트"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 58,
+                  "text": "[루트 전환]"
+                }
+              ]
+            },
+            {
+              "pageIndex": 1,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 267,
+                  "text": "밀실탈출:검은방3는 여러 주인공이 번갈아가면서 내용"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 88,
+                  "text": "을 이끌어 갑니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 270,
+                  "text": "한 주인공이 어떤 행동을 하는가에 따라 다른 주인공의"
+                }
+              ]
+            },
+            {
+              "pageIndex": 2,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 184,
+                  "text": " 전개가 변하기도 하므로 주의합니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 270,
+                  "text": "모든 컬렉션 요소를 모으기 위해서는 매번 다른 전개를"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 88,
+                  "text": " 시도해야 합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 3,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 269,
+                  "text": "<타임라인> 메뉴에서 각 주인공들의 행적을 확인할 수"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 48,
+                  "text": " 있습니다"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 117,
+                  "text": "[게임시작]-[처음부터]"
+                }
+              ]
+            },
+            {
+              "pageIndex": 4,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 266,
+                  "text": "입수 컬렉션을 유지하면서 게임을 다시 시작하는 기능"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 36,
+                  "text": "입니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 158,
+                  "text": "컬렉션 수집을 위해 사용합니다."
+                }
+              ]
+            },
+            {
+              "pageIndex": 5,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 161,
+                  "text": "(플레이타임은 초기화되지 않음)"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 128,
+                  "text": "[게임시작]-[게임초기화]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 266,
+                  "text": "컬렉션을 비롯한 모든 데이터를 지우고 게임을 처음부"
+                }
+              ]
+            },
+            {
+              "pageIndex": 6,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 84,
+                  "text": "터 재시작합니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 195,
+                  "text": "두 항목을 혼동하지 않도록 주의합니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 69,
+                  "text": "[컬렉션 요소]"
+                }
+              ]
+            },
+            {
+              "pageIndex": 7,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 267,
+                  "text": "<캐릭터 프로필/힌트 키워드/엔딩/도전과제>의 컬렉"
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 110,
+                  "text": "션 요소를 수집합니다."
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 266,
+                  "text": "한 종류를 완성할 때마다 메인 메뉴의 <컬렉션 리스트"
+                }
+              ]
+            },
+            {
+              "pageIndex": 8,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 154,
+                  "text": ">에서 특전 아이템을 얻습니다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 58,
+                  "text": "[속도 개선]"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 263,
+                  "text": "게임 속도 개선을 위해 다음 방법을 사용할 수 있습니"
+                }
+              ]
+            },
+            {
+              "pageIndex": 9,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 14,
+                  "text": "다."
+                },
+                {
+                  "lineIndex": 1,
+                  "width": 244,
+                  "text": "<옵션>-<속도설정>-<게임속도>를 최대로 설정"
+                },
+                {
+                  "lineIndex": 2,
+                  "width": 262,
+                  "text": "<옵션>-<그래픽설정>에서 모든 효과를 OFF로 설정"
+                }
+              ]
+            },
+            {
+              "pageIndex": 10,
+              "lines": [
+                {
+                  "lineIndex": 0,
+                  "width": 165,
+                  "text": "(맵이 제대로 표현되지 않습니다)"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

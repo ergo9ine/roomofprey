@@ -1,0 +1,36 @@
+{
+  "note": "hand-poked at NATIVE offsets (spec-port/saveload.md Step 2; GameData_SaveGame @0x41750); never produced by encodeRunSave; banks decode RAW u8 (decode is the inverse of the &0xff-normalising encode, so 0xff stays 255 on decode)",
+  "atHex": "030701000904ff590c05020400250b3159163c648ebae8184a7eb4ec2662a0e02266acf43e8ad8287ace247cd63290f052b61c84ee5ac838aa1e9421476f99c5f3235589bff7316dabeb2d71b7ff4995e3332c527aa4d0fe2e6094ca02375d85afdb09396b9fd50d4783c1014387cd155fabf9499bef459df753b11173d73da50f7be959cb3fb52da723a121a327ad35426890bae6144476aae018528ecc0c4e92d8206ab60454a6fa50a8025ebc1c7ee248b01a86f464d64ac038b22eac2cae32b840ca56e474069a30c862fe9c3cde8228d07a26d48436eaa05812ce8c4c0ed298602af6c494663a10e8c29e7c5c3e2208f0dac6b4a4968a8078726e6c6c6e7278808a96a4b4c6daf008223e5c7c9ec2e8103a6694c4f62a6098d20e4c8cce1258a0ea3684d4267ad02882de3c9cfe62c8309a0674e456ca40b832ae2cac2eb238c04ad664f4861ab048e27e1cbc5e02a850faa65404b66a20d8924e0ccc8e5218e0aa764414e6ba9068421efcdcbea288705a463424160a00f8f2eeececeef2f8000a162434465a70884d739bc5f11f4f81b5eb235d99d717599de32b75c10f5fb1055bb30d69c72789ed53bb2591ff6fe155cb43bd39b737b93dc34bd561ef7f11a53bd36d09a747587ea66389b1db076e94bce61240700000000284aad28102443322110000000034a49a140000000015cd5b0700000000ff2c",
+  "expect": {
+    "digitKey0": [
+      3,
+      7,
+      1
+    ],
+    "analogKey0": [
+      0,
+      9,
+      4,
+      255
+    ],
+    "mapId": 89,
+    "mapTitleIdx": 12,
+    "miniMapIdx": 5,
+    "heroChar": 2,
+    "teamIdx": 4,
+    "clearCount": 0,
+    "compPercent": 37,
+    "showHero": 641,
+    "timerRemainingMs": 287454020,
+    "playTimeMs": 345678900,
+    "rankTimeMs": 123456789,
+    "timerTickTime": -1,
+    "timerTickEvtNum": 44,
+    "keywordAccessStatus": [
+      0,
+      0,
+      0,
+      2
+    ]
+  }
+}

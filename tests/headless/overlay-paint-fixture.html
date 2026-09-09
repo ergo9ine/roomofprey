@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>overlay paint fixture (packs 2/3)</title>
+</head>
+<body>
+<script type="module">
+// Overlay paint proof fixture (?pack=2|3). No screenshots are ever taken:
+// evidence is draw records, canvas pixel counts and session state only.
+//
+// Per pack the fixture replays the product's own room-overlay path in-page:
+// staged room record -> the pack's OWN overlay resolver -> planRoomSprites(*)
+// with a fresh motion bank -> child PNGs through the product keyed blit path
+// (stripPngTrns + keyedCanvas, the same calls renderer.loadImage makes for
+// room parts) -> drawImage onto a cleared canvas -> getImageData counts.
+//
+// The negative control runs the HISTORICAL index reading (pool[byte]) on the
+// same placement: for the chosen rooms it resolves null, so the same painter
+// yields a blank canvas and the SAME pass predicate must reject it.
+import { keyedCanvas } from '/src/render/renderer.js';
+import { stripPngTrns } from '/src/resources/assets.js';
+
+const TARGETS = {
+  // Pack 2 room 2 top@off35: byte 44 in pool [0,1,44,45] -> native AO_43.
+  // Index reading pool[44] is out of range -> null (blank before the fix).
+  2: {
+    roomId: 2, offset: 35, byte: 44, pool: [0, 1, 44, 45],
+    definition: 'sao/SPR_AO_00'.replace('00', '43'),
+    container: 'iao/IMG_AO_00'.replace('00', '43'),
+    containerFamily: 'iao/IMG_AO_',
+    threshold: 5000,
+  },
+  // Pack 3 room 2 top@off17: byte 4 in pool [0,4] -> native AO_03.
+  // Index reading pool[4] is out of range -> null (blank before the wiring).
+  3: {
+    roomId: 2, offset: 17, byte: 4, pool: [0, 4],
+    definition: 'sao/SPR_AO_00'.replace('00', '03'),
+    container: 'iao/MGR_AO_00'.replace('00', '03'),
+    containerFamily: 'iao/MGR_AO_',
+    threshold: 1000,
+  },
+};
+
+// The painted-frame predicate both canvases are judged by. Packs 1/2/3 stage
+// art with first-0xF81F plus every 0x0000 TRANSPARENT (black is transparent),
+// so black must never count as art: only opaque (a>127) pixels with real
+// colour (r+g+b>30) prove paint. A blank canvas scores exactly 0.
+function samplePaint(ctx, w, h) {
+  const data = ctx.getImageData(0, 0, w, h).data;
+  let opaque = 0;
+  let nonBlack = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] > 127) {
+      opaque += 1;
+      if (data[i] + data[i + 1] + data[i + 2] > 30) nonBlack += 1;
+    }
+  }
+  return { opaque, nonBlack, total: w * h };
+}
+
+const passesPaint = (sample, threshold) => sample.nonBlack >= threshold;
+
+const hexToBytes = (hex) => {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i += 1) out[i] = Number.parseInt(hex.substr(i * 2, 2), 16);
+  return out;
+};
+
+async function loadKeyedChild(src) {
+  const response = await fetch(src);
+  if (!response.ok) throw new Error(`overlay-paint: cannot fetch ${src}`);
+  const stripped = stripPngTrns(new Uint8Array(await response.arrayBuffer())).bytes;
+  const bitmap = await createImageBitmap(new Blob([stripped], { type: 'image/png' }));
+  return keyedCanvas(bitmap);
+}
+
+try {
+  const params = new URLSearchParams(location.search);
+  const pack = Number(params.get('pack'));
+  if (pack !== 2 && pack !== 3) throw new Error(`overlay-paint: ?pack must be 2 or 3 (got ${params.get('pack')})`);
+  const target = TARGETS[pack];
+  window.__qa = { done: false, phase: `overlay-paint-pack${pack}` };
+
+  // The pack's OWN modules: scenario, planner and resolver. Pack 2 resolves
+  // iao/IMG_AO_*, pack 3 iao/MGR_AO_* — never interchanged.
+  const scenarioMod = pack === 2
+    ? await import('/src/game/rop2/scenario.js')
+    : await import('/src/game/rop3/scenario.js');
+  const roomMod = pack === 2
+    ? await import('/src/render/rop2/room.js')
+    : await import('/src/render/rop3/room.js');
+  const loadScenario = pack === 2 ? scenarioMod.loadRoP2Scenario : scenarioMod.loadRoP3Scenario;
+  const planRoom = pack === 2 ? roomMod.planRoomSprites : roomMod.planRoomSprites3;
+  const overlayNames = pack === 2 ? roomMod.overlayResourceNames : roomMod.overlayResourceNames3;
+
+  const base = `/assets${pack}`;
+  const [mapsJson, spritesJson, manifestJson] = await Promise.all(
+    ['maps.json', 'sprites.json', 'manifest.json'].map(async (name) => {
+      const response = await fetch(`${base}/${name}`);
+      if (!response.ok) throw new Error(`overlay-paint: cannot fetch ${base}/${name}`);
+      return response.json();
+    }),
+  );
+
+  // Session state: the staged room session the native draws from.
+  const scenario = loadScenario(mapsJson);
+  const room = scenario.byRoom.get(target.roomId);
+  if (!room) throw new Error(`overlay-paint: room ${target.roomId} missing`);
+  if (JSON.stringify(room.imageResources) !== JSON.stringify(target.pool)) {
+    throw new Error(`overlay-paint: room ${target.roomId} pool changed (${JSON.stringify(room.imageResources)})`);
+  }
+  const groups = ['default', 'top', 'bottom'];
+  const placement = groups.flatMap((g) => (room.objects[g] || []).map((o) => ({ ...o, group: g })))
+    .find((o) => o.offset === target.offset);
+  if (!placement) throw new Error(`overlay-paint: room ${target.roomId} off${target.offset} missing`);
+  if (placement.resourceIndex !== target.byte) {
+    throw new Error(`overlay-paint: off${target.offset} byte changed (${placement.resourceIndex})`);
+  }
+
+  // Resolver level: the wired absolute-byte reading names the pinned art;
+  // the historical index reading (pool subscript) resolves null on this row,
+  // which is why the room drew nothing before the fix/wiring.
+  const wired = overlayNames(placement, room.imageResources);
+  if (!wired || wired.definition !== target.definition || wired.container !== target.container) {
+    throw new Error(`overlay-paint: wired resolver mismatch (${JSON.stringify(wired)})`);
+  }
+  if (!wired.container.startsWith(target.containerFamily)) {
+    throw new Error(`overlay-paint: wrong container family (${wired.container})`);
+  }
+  const indexId = room.imageResources[placement.resourceIndex];
+  const indexNames = (!Number.isInteger(indexId) || indexId === 0) ? null : { definition: 'index-model', container: 'index-model' };
+  if (indexNames !== null) {
+    throw new Error(`overlay-paint: index model unexpectedly resolves byte ${target.byte} (not a blank-before-fix row)`);
+  }
+
+  // Draw records: full-room plan with a fresh motion bank (cell 0, no advance).
+  const definitionBytes = new Map();
+  for (const s of spritesJson.sprites || []) {
+    if (s.kind === 'definition' && typeof s.payloadHex === 'string') definitionBytes.set(s.name, hexToBytes(s.payloadHex));
+  }
+  const recordByName = new Map((manifestJson.records || []).filter((r) => r.name).map((r) => [r.name, r]));
+  const imageById = new Map((manifestJson.images || []).map((i) => [i.id, i]));
+  const childrenOf = (name) => ((recordByName.get(name)?.imageIds) || [])
+    .map((id) => imageById.get(id)).filter(Boolean);
+  const plans = planRoom({ ...room }, {
+    parseDefinition: (name) => definitionBytes.get(name) || null,
+    containerChildren: (name) => childrenOf(name).map((c) => ({ width: c.width, height: c.height })),
+    motionStates: new Map(),
+    advance: false,
+    ox: 0,
+    oy: 0,
+  });
+  const overlayPlans = plans.filter((p) => p.key.startsWith('ov:'));
+  const targetPlans = plans.filter((p) => p.definition === target.definition);
+  if (targetPlans.length < 1) throw new Error(`overlay-paint: no plan for ${target.definition}`);
+  const targetParts = targetPlans.flatMap((p) => p.parts);
+  if (targetParts.length < 1) throw new Error(`overlay-paint: ${target.definition} emits zero parts`);
+  for (const part of targetParts) {
+    const childCount = childrenOf(target.container).length;
+    if (!(part.child >= 0 && part.child < childCount)) {
+      throw new Error(`overlay-paint: part child ${part.child} outside container (${childCount})`);
+    }
+  }
+
+  // Painted frame: ONLY the target overlay's parts, keyed blit onto clear.
+  const surfaces = new Map();
+  const surfaceFor = async (child) => {
+    if (!surfaces.has(child)) {
+      const meta = childrenOf(target.container)[child];
+      surfaces.set(child, await loadKeyedChild(meta.src));
+    }
+    return surfaces.get(child);
+  };
+  const minLeft = Math.min(...targetParts.map((p) => (Number.isFinite(p.left) ? p.left : p.x)));
+  const minTop = Math.min(...targetParts.map((p) => (Number.isFinite(p.top) ? p.top : p.y)));
+  const maxRight = Math.max(...targetParts.map((p) => (Number.isFinite(p.left) ? p.left : p.x) + p.width));
+  const maxBottom = Math.max(...targetParts.map((p) => (Number.isFinite(p.top) ? p.top : p.y) + p.height));
+  // Clipped union box: negative plan origins (native anchor math) clip at 0.
+  const paintW = Math.max(1, Math.round(maxRight - Math.max(0, minLeft)));
+  const paintH = Math.max(1, Math.round(maxBottom - Math.max(0, minTop)));
+  const paint = document.createElement('canvas');
+  paint.width = paintW;
+  paint.height = paintH;
+  const pctx = paint.getContext('2d', { willReadFrequently: true });
+  for (const part of targetParts) {
+    const left = (Number.isFinite(part.left) ? part.left : part.x) - Math.max(0, minLeft);
+    const top = (Number.isFinite(part.top) ? part.top : part.y) - Math.max(0, minTop);
+    pctx.drawImage(await surfaceFor(part.child), Math.round(left), Math.round(top));
+  }
+  const painted = samplePaint(pctx, paintW, paintH);
+
+  // Blank control: the index model's null resolves to zero plans, so the same
+  // painter paints nothing onto the same-sized clear canvas.
+  const blank = document.createElement('canvas');
+  blank.width = paintW;
+  blank.height = paintH;
+  const bctx = blank.getContext('2d', { willReadFrequently: true });
+  const blankSample = samplePaint(bctx, paintW, paintH);
+
+  const paintedPasses = passesPaint(painted, target.threshold);
+  const blankPasses = passesPaint(blankSample, target.threshold);
+  if (!paintedPasses) {
+    throw new Error(`overlay-paint: painted canvas fails (${painted.nonBlack} < ${target.threshold})`);
+  }
+
+  window.__qa = {
+    done: true,
+    pack,
+    room: target.roomId,
+    offset: target.offset,
+    byte: target.byte,
+    pool: [...target.pool],
+    names: { ...wired },
+    containerFamily: target.containerFamily,
+    indexModelResolves: false,
+    plansTotal: plans.length,
+    overlayPlans: overlayPlans.length,
+    targetPlans: targetPlans.length,
+    targetParts: targetParts.map((p) => ({
+      child: p.child, left: p.left, top: p.top, width: p.width, height: p.height,
+    })),
+    canvas: { w: paintW, h: paintH },
+    opaque: painted.opaque,
+    nonBlack: painted.nonBlack,
+    blankOpaque: blankSample.opaque,
+    blankNonBlack: blankSample.nonBlack,
+    threshold: target.threshold,
+    paintedPasses,
+    blankPasses,
+  };
+} catch (error) {
+  window.__qa = { done: false, error: String((error && error.message) || error) };
+}
+</script>
+</body>
+</html>

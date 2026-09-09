@@ -1,0 +1,30 @@
+{
+  "recordIndex": 465,
+  "name": "t/RTCM",
+  "payloadOffset": 3795439,
+  "size": 125,
+  "sha256": "6c8e7bc49f5747786b565de8db733337120e2341d3b8d731e3a74ac37bd776d6",
+  "count": 15,
+  "provenance": {
+    "source": "original APK record 465 (t/RTCM) via analyst inventory .analysis/opencode/native-menu-linked-text-inventory.json",
+    "manifest": "public/assets/manifest.json record index 465 cross-check (payloadOffset/size/sha256)",
+    "note": "frozen independent test fixture: 15 original texts only, no binaries/APK/full assets"
+  },
+  "entries": [
+    { "id": 0, "offset": 34, "text": "사운드" },
+    { "id": 1, "offset": 41, "text": "배경음" },
+    { "id": 2, "offset": 48, "text": "효과음" },
+    { "id": 3, "offset": 55, "text": "속도" },
+    { "id": 4, "offset": 60, "text": "진동" },
+    { "id": 5, "offset": 65, "text": "텍스트" },
+    { "id": 6, "offset": 72, "text": "ON" },
+    { "id": 7, "offset": 75, "text": "OFF" },
+    { "id": 8, "offset": 79, "text": "기본" },
+    { "id": 9, "offset": 84, "text": "단어" },
+    { "id": 10, "offset": 89, "text": "미확인 엔딩" },
+    { "id": 11, "offset": 101, "text": "예" },
+    { "id": 12, "offset": 104, "text": "아니오" },
+    { "id": 13, "offset": 111, "text": "확인" },
+    { "id": 14, "offset": 116, "text": "삭제완료" }
+  ]
+}

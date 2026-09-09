@@ -1,0 +1,724 @@
+{
+  "checksum": {
+    "algorithm": "NONE — no checksum field exists in any record; @0x3edb8/@0x3ed00 are in-place DES transport (MX_desEncryptPKCS7 / MX_desDecryptPKCS7 + __DES_KEY__ import strings @0x178fc/@0x178dd), both wrapping the block cipher @0x3e9fc with r0=1 (encrypt) / r0=0 (decrypt) after a 0x180-byte key-schedule direction swap (@0x3edec bne / @0x3ed34 beq arms)",
+    "compute": "@0x3edb8 in-place DES-encrypt: DGame save @0x8eb00 (buf r4, len r6=0x1582) before @0xd2ae0 write @0x8eb10; SlotEvent save @0x8e244 (buf sp, len 0x153F) before @0xd2ae0 @0x8e258; 13 save sites total, return ignored at every one",
+    "range": "whole record buffer in place at the exact plaintext lengths (0x153F / 0x1582 / 0x6A / 0x24 / 0x26 / 0xD / 0x20); neither function reads or writes any header/trailer/sidecar word",
+    "mismatch": "no mismatch path exists: loads gate ONLY on the @0xd2abc file-read result (cmp r0,#0 / beq silent bail @0x8d66c SlotEvent, @0x8d978 DGame); a corrupt blob decrypts to garbage the parsers install without complaint",
+    "note": "Port disposition per the RoP2/RoP3 DES-note precedent: the browser seam carries PLAINTEXT records and owns integrity in host storage; it never encrypts. No game-written save blob exists in the workspace to exercise the cipher against, and none is needed — there is no checksum value to reproduce.",
+    "verify": "@0x3ed00 in-place DES-decrypt: DGame load @0x8d988 (buf r4, len 0x1582) after @0xd2abc read @0x8d970; SlotEvent load @0x8d67c (buf r4, len 0x153F) after @0xd2abc @0x8d664; 16 load sites total, return ignored at every one (no verify gate)"
+  },
+ "codecs": {
+  "decodeU16": "0xd2818",
+  "decodeU32x2": "0xd279c",
+  "encodeU16": "0xd283c",
+  "encodeU64": "0xd2734",
+  "finalizeVerifyHelper": "0xa44e0/0xa4528 (contract UNKNOWN)",
+  "memcpy": "0x36378 (r0=dst, r1=src, r2=len)"
+ },
+ "records": {
+  "cash": {
+   "cite": "FS_SaveCashData @0x8e5e4 / FS_LoadCashData @0x8e6c4",
+   "fields": [
+    {
+     "cite": "save @0x8e664 / load @0x8e770",
+     "gd": "0x1845",
+     "len": 1,
+     "name": "+0x04",
+     "off": 4
+    },
+    {
+     "cite": "save @0x8e678 / load @0x8e780",
+     "gd": "0x1846",
+     "len": 1,
+     "name": "+0x05",
+     "off": 5
+    },
+    {
+     "cite": "save @0x8e67c / load @0x8e790",
+     "gd": "0x1802",
+     "len": 35,
+     "name": "+0x06",
+     "off": 6
+    },
+    {
+     "cite": "save @0x8e694 / load @0x8e7a4",
+     "gd": "0x1847",
+     "len": 1,
+     "name": "+0x29",
+     "off": 41
+    }
+   ],
+   "size": 38,
+   "sizeHex": "0x26"
+  },
+  "common": {
+   "cite": "FS_SaveCommonDGameData @0x8e26c / FS_LoadCommonDGameData @0x8d4a4",
+   "fields": [
+    {
+     "bank": "(flag byte, UNKNOWN)",
+     "cite": "save @0x8e2bc / load @0x8d528",
+     "gd": "0x192A",
+     "len": 1,
+     "name": "+0x00",
+     "off": 0
+    },
+    {
+     "bank": "ending gd+0x100 2-bit MSB (11 B)",
+     "cite": "save @0x8e2c4 / load @0x8d530",
+     "gd": "0x100",
+     "len": 11,
+     "name": "+0x01",
+     "off": 1
+    },
+    {
+     "bank": "(UNKNOWN)",
+     "cite": "save @0x8e2e0 / load @0x8d544",
+     "gd": "0x167A",
+     "len": 2,
+     "name": "+0x0C",
+     "off": 12
+    },
+    {
+     "bank": "(UNKNOWN)",
+     "cite": "save @0x8e2ec / load @0x8d554",
+     "gd": "0x167C",
+     "len": 2,
+     "name": "+0x0E",
+     "off": 14
+    },
+    {
+     "bank": "charMirror gd+0x50 (u16 + byte)",
+     "cite": "save @0x8e2f4-0x8e304 / load @0x8d55c-0x8d570",
+     "gd": "0x50",
+     "len": 3,
+     "name": "+0x10",
+     "off": 16
+    },
+     {
+      "bank": "profile gd+0x2CE 2-bit MSB (23 B: 90 ids, guard id > 0x59 @0x90984)",
+      "cite": "save @0x8e308 / load @0x8d580",
+      "gd": "0x2CE",
+     "len": 23,
+     "name": "+0x13",
+     "off": 19
+    },
+    {
+     "bank": "keyword gd+0x10B 2-bit MSB (51 B)",
+     "cite": "save @0x8e320 / load @0x8d598",
+     "gd": "0x10B",
+     "len": 51,
+     "name": "+0x2A",
+     "off": 42
+    },
+    {
+     "bank": "(UNKNOWN)",
+     "cite": "save @0x8e338 / load @0x8d5b0",
+     "gd": "0x16AE",
+     "len": 10,
+     "name": "+0x5D",
+     "off": 93
+    },
+    {
+     "bank": "(flag byte, UNKNOWN)",
+     "cite": "save @0x8e354 / load @0x8d5c4",
+     "gd": "0x192B",
+     "len": 1,
+     "name": "+0x67",
+     "off": 103
+    },
+    {
+     "bank": "(flag byte, UNKNOWN)",
+     "cite": "save @0x8e360 / load @0x8d5d4",
+     "gd": "0x192C",
+     "len": 1,
+     "name": "+0x68",
+     "off": 104
+    },
+    {
+     "bank": "(flag byte, UNKNOWN)",
+     "cite": "save @0x8e368 / load @0x8d5e4",
+     "gd": "0x192D",
+     "len": 1,
+     "name": "+0x69",
+     "off": 105
+    }
+   ],
+   "size": 106,
+   "sizeHex": "0x6A"
+  },
+  "costume": {
+   "cite": "FS_SaveCostumeData @0x8e0c0 / FS_LoadCostumeData @0x8d3e0",
+   "fields": [
+    {
+     "bank": "(UNKNOWN)",
+     "cite": "save @0x8e10c / load @0x8d47c",
+     "gd": "0x2C",
+     "len": 36,
+     "name": "+0x00",
+     "off": 0
+    }
+   ],
+   "size": 36,
+   "sizeHex": "0x24"
+  },
+  "dgame": {
+   "cite": "FS_SaveDGameData @0x8eb30 / FS_LoadDGameData @0x8d90c",
+   "fields": [
+    {
+     "bank": "header u16",
+     "cite": "load @0x8d9b4 / save @0x8eba8",
+     "gd": null,
+     "len": 2,
+     "name": "+0x00",
+     "off": 0
+    },
+    {
+     "bank": "UNKNOWN (1-B header byte; NOT assigned to heroChar)",
+     "cite": "load @0x8d9bc / save @0x8ebc4",
+     "gd": "0x00",
+     "len": 1,
+     "name": "+0x02",
+     "off": 2
+    },
+    {
+     "bank": "FS header byte (not gamedata)",
+     "cite": "load @0x8d9c4 / save @0x8ebc8",
+     "gd": null,
+     "len": 1,
+     "name": "+0x0B",
+     "off": 11
+    },
+    {
+     "bank": "header u16",
+     "cite": "load @0x8d9ec / save @0x8ebcc",
+     "gd": null,
+     "len": 2,
+     "name": "+0x0C",
+     "off": 12
+    },
+    {
+     "bank": "main-timer u64 (TimerOn @0x92964)",
+     "cite": "load @0x8d9f4 / save @0x8ebf8 (GetTimerLimit @0x914d0)",
+     "gd": null,
+     "len": 8,
+     "name": "+0x0F",
+     "off": 15
+    },
+    {
+     "bank": "(UNKNOWN)",
+     "cite": "load @0x8da2c / save @0x8ec10",
+     "gd": "0x1825",
+     "len": 20,
+     "name": "+0x17",
+     "off": 23
+    },
+    {
+     "bank": "(UNKNOWN)",
+     "cite": "load @0x8da44 / save @0x8ec28",
+     "gd": "0x1839",
+     "len": 12,
+     "name": "+0x2B",
+     "off": 43
+    },
+     {
+      "bank": "(UNKNOWN u16)",
+      "cite": "load @0x8da54 / save @0x8ec40 (@0xd283c r2=0x37 <- ldrsh gd+0x189A @0x8ec38)",
+      "gd": "0x189A",
+      "len": 2,
+      "name": "+0x37",
+      "off": 55
+     },
+     {
+      "bank": "(UNKNOWN)",
+      "cite": "load @0x8da64 / save @0x8ec5c strb (gd+0x189C)",
+      "gd": "0x189C",
+      "len": 1,
+      "name": "+0x39",
+      "off": 57
+     },
+     {
+      "bank": "(menu-adjacent, writer-audited only for +0x3C)",
+      "cite": "load @0x8da78 / save @0x8ec6c strb (gd+0x187C)",
+      "gd": "0x187C",
+      "len": 1,
+      "name": "+0x3A",
+      "off": 58
+     },
+    {
+     "bank": "(menu-adjacent)",
+     "cite": "load @0x8da88 / save @0x8ec7c",
+     "gd": "0x187D",
+     "len": 1,
+     "name": "+0x3B",
+     "off": 59
+    },
+    {
+     "bank": "(op113 save flag gd+0x187E)",
+     "cite": "load @0x8da98 / save @0x8ec84",
+     "gd": "0x187E",
+     "len": 1,
+     "name": "+0x3C",
+     "off": 60
+    },
+    {
+     "bank": "ins-timer region (InsTimerOn @0x91bd8 iff nonzero)",
+     "cite": "load @0x8daa8/@0x8dda8 / save @0x8ec94 (GetInsTimerLimit @0x915a0)",
+     "gd": null,
+     "len": 8,
+     "name": "+0x3D",
+     "off": 61
+    },
+    {
+     "bank": "gd+0x190C (ins-timer path only)",
+     "cite": "load @0x8ddac / save @0x8ecb8",
+     "gd": "0x190C",
+     "len": 1,
+     "name": "+0x45",
+     "off": 69
+    },
+    {
+     "bank": "param gd+0x2FA s8 x15",
+     "cite": "load @0x8dad4(add)/@0x8dadc(bl) / save @0x8eca8(add)/@0x8ecbc(bl)",
+     "gd": "0x2FA",
+     "len": 15,
+     "name": "+0x46",
+     "off": 70
+    },
+    {
+     "bank": "char-main gd+0x2 2-bit MSB",
+     "cite": "load @0x8daf0 / save @0x8ecd4",
+     "gd": "0x02",
+     "len": 3,
+     "name": "+0x55",
+     "off": 85
+    },
+    {
+     "bank": "UNKNOWN",
+     "cite": "load @0x8db08 / save @0x8ece8",
+     "gd": "0x05",
+     "len": 3,
+     "name": "+0x58",
+     "off": 88
+    },
+    {
+     "bank": "event gd+0x5D 1-bit LSB",
+     "cite": "load @0x8db28 / save @0x8ed00",
+     "gd": "0x5D",
+     "len": 163,
+     "name": "+0x5B",
+     "off": 91
+    },
+    {
+     "bank": "situ-A gd+0x36E 1-bit LSB",
+     "cite": "load @0x8db40 / save @0x8ed18",
+     "gd": "0x36E",
+     "len": 8,
+     "name": "+0xFE",
+     "off": 254
+    },
+    {
+     "bank": "situ-B gd+0x376 1-bit LSB",
+     "cite": "load @0x8db5c / save @0x8ed34",
+     "gd": "0x376",
+     "len": 23,
+     "name": "+0x106",
+     "off": 262
+    },
+    {
+     "bank": "(UNKNOWN)",
+     "cite": "load @0x8db7c / save @0x8ed54",
+     "gd": "0x38D",
+     "len": 451,
+     "name": "+0x11D",
+     "off": 285
+    },
+    {
+     "bank": "(UNKNOWN)",
+     "cite": "load @0x8db94 / save @0x8ed6c",
+     "gd": "0x550",
+     "len": 1801,
+     "name": "+0x2E0",
+     "off": 736
+    },
+     {
+      "bank": "(UNKNOWN)",
+      "cite": "load @0x8dbb0 / save @0x8ed88 (dst r4+0x9E9 <- gd+0x14B6, len 0xE2)",
+      "gd": "0x14B6",
+      "len": 226,
+      "name": "+0x9E9",
+      "off": 2537
+     },
+     {
+      "bank": "(UNKNOWN)",
+      "cite": "load @0x8dbcc / save @0x8eda0 (dst r4+0xACB <- gd+0x1598, len 0xE2)",
+      "gd": "0x1598",
+      "len": 226,
+      "name": "+0xACB",
+      "off": 2763
+     },
+     {
+      "bank": "(UNKNOWN)",
+      "cite": "load @0x8dbe8 / save @0x8edbc (dst r4+0xBAD <- gd+0xC59, len 0xE2)",
+      "gd": "0xC59",
+      "len": 226,
+      "name": "+0xBAD",
+      "off": 2989
+     },
+     {
+      "bank": "(UNKNOWN)",
+      "cite": "load @0x8dc0c / save @0x8edd8 (dst r4+0xC8F <- gd+0xD3B, len 0x385)",
+      "gd": "0xD3B",
+      "len": 901,
+      "name": "+0xC8F",
+      "off": 3215
+     },
+     {
+      "bank": "(UNKNOWN)",
+      "cite": "load @0x8dc24 / save @0x8edf0 (dst r4+0x1014 <- gd+0x10C0, len 0x71)",
+      "gd": "0x10C0",
+      "len": 113,
+      "name": "+0x1014",
+      "off": 4116
+     },
+     {
+      "bank": "(UNKNOWN)",
+      "cite": "load @0x8dc44 / save @0x8ee0c (dst r4+0x1085 <- gd+0x1131, len 0x385)",
+      "gd": "0x1131",
+      "len": 901,
+      "name": "+0x1085",
+      "off": 4229
+     },
+      {
+       "bank": "passChar gd+0x16B8 s16 x165 (330 B; strh fill loop @0x90fc0 via op40 tier-2 slot 0 @0x87d34)",
+       "cite": "load @0x8dc64 (dst gd+0x16B8 <- src r4+0x140A, len 0x14A) / save @0x8ee2c (dst r4+0x140A <- src gd+0x16B8, len 0x14A) CONFIRMED mirror",
+       "gd": "0x16B8",
+      "len": 330,
+      "name": "+0x140A",
+      "off": 5130
+     },
+     {
+      "bank": "gd+0x58..0x5C (normalized 0/1)",
+      "cite": "load @0x8dc68 / save @0x8ee48 strb x5 (r4+0x1554 <- gd+0x58..0x5C)",
+      "gd": "0x58",
+      "len": 5,
+      "name": "+0x1554",
+      "off": 5460
+     },
+     {
+      "bank": "gd+0x08..0x2B (UNKNOWN)",
+      "cite": "load @0x8dd08 / save @0x8ee80 (dst r4+0x1559 <- gd+0x08, len 0x24)",
+      "gd": "0x08",
+      "len": 36,
+      "name": "+0x1559",
+      "off": 5465
+     },
+     {
+      "bank": "menu gd+0x1878..0x187B (normalized 0/1)",
+      "cite": "load @0x8dd0c / save @0x8ee9c strb x4 (r4+0x157D <- gd+0x1878..0x187B)",
+      "gd": "0x1878",
+      "len": 4,
+      "name": "+0x157D",
+      "off": 5501
+     }
+   ],
+   "size": 5506,
+   "sizeHex": "0x1582"
+  },
+  "epver": {
+   "cite": "FS_SaveEpisodeVersion @0x8df3c (r1==0)",
+   "fields": [
+    {
+     "bank": "version string (18 B)",
+     "cite": "@0x8df88",
+     "gd": null,
+     "len": 18,
+     "name": "+0x00",
+     "off": 0,
+     "src": "FS+0x34"
+    },
+    {
+     "bank": "version string (18 B)",
+     "cite": "@0x8df98",
+     "gd": null,
+     "len": 18,
+     "name": "+0x12",
+     "off": 18,
+     "src": "FS+0x46"
+    }
+   ],
+   "size": 36,
+   "sizeHex": "0x24"
+  },
+  "item": {
+   "cite": "FS_SaveItemData @0x8e7f0 / FS_LoadItemData @0x8f6a0 via @0xa4528/@0xa44e0 (contract UNKNOWN)",
+   "fields": [],
+   "size": 32,
+   "sizeHex": "0x20"
+  },
+  "kgame": {
+   "cite": "FS_LoadKGameData @0x8f820 (save side UNKNOWN)",
+   "fields": [
+    {
+     "bank": "playtime-class u64 (UNKNOWN name)",
+     "cite": "@0x8f8ac strd",
+     "gd": "0x1890",
+     "len": 8,
+     "name": "+0x00",
+     "off": 0
+    },
+    {
+     "bank": "all-endings-clear flag (cf SetSwitchEnd @0x92fbc)",
+     "cite": "@0x8f8c0 strb",
+     "gd": "0x192E",
+     "len": 1,
+     "name": "+0x08",
+     "off": 8
+    }
+   ],
+   "size": 9,
+   "sizeHex": "0x9"
+  },
+  "option": {
+   "cite": "FS_SaveOptionData @0x8e398 / FS_LoadOptionData @0x8e4f8",
+   "fields": [
+    {
+     "bank": "option bytes (semantics UNKNOWN)",
+     "cite": "save @0x8e404 / load @0x8d58c",
+     "gd": null,
+     "len": 11,
+     "name": "+0x00",
+     "off": 0,
+     "src": "FS+0x12"
+    },
+    {
+     "bank": "flag byte (UNKNOWN)",
+     "cite": "save @0x8e418 / load @0x8e5a8",
+     "gd": null,
+     "len": 1,
+     "name": "+0x0B",
+     "off": 11,
+     "src": "FS+0x1D"
+    },
+    {
+     "bank": "flag byte, normalized 0/1 on load",
+     "cite": "save @0x8e41c / load @0x8e590",
+     "gd": null,
+     "len": 1,
+     "name": "+0x0C",
+     "off": 12,
+     "src": "FS+0x1E"
+    }
+   ],
+   "size": 13,
+   "sizeHex": "0xD"
+  },
+  "patchver": {
+   "cite": "FS_SavePatchVersion @0x8e030",
+   "fields": [
+    {
+     "bank": "version string (18 B)",
+     "cite": "@0x8e078",
+     "gd": null,
+     "len": 18,
+     "name": "+0x00",
+     "off": 0,
+     "src": "FS+0x10"
+    },
+    {
+     "bank": "version string (18 B)",
+     "cite": "@0x8e088",
+     "gd": null,
+     "len": 18,
+     "name": "+0x12",
+     "off": 18,
+     "src": "FS+0x22"
+    }
+   ],
+   "size": 36,
+   "sizeHex": "0x24"
+  },
+  "slotevent": {
+   "cite": "FS_SaveSlotEventData @0x8e870 / FS_LoadSlotEventData @0x8d600",
+   "fields": [
+    {
+     "bank": "header u16",
+     "cite": "load @0x8d688 / save @0x8e8f0",
+     "gd": null,
+     "len": 2,
+     "name": "+0x00",
+     "off": 0
+    },
+    {
+     "bank": "situ-B gd+0x376 1-bit LSB",
+     "cite": "load @0x8d6b8 / save @0x8e908",
+     "gd": "0x376",
+     "len": 23,
+     "name": "+0x02",
+     "off": 2
+    },
+    {
+     "bank": "situ-A gd+0x36E 1-bit LSB",
+     "cite": "load @0x8d6d0 / save @0x8e920",
+     "gd": "0x36E",
+     "len": 8,
+     "name": "+0x19",
+     "off": 25
+    },
+    {
+     "bank": "event gd+0x5D 1-bit LSB",
+     "cite": "load @0x8d6e4 / save @0x8e934",
+     "gd": "0x5D",
+     "len": 163,
+     "name": "+0x21",
+     "off": 33
+    },
+    {
+     "bank": "(UNKNOWN)",
+     "cite": "load @0x8d700 / save @0x8e950",
+     "gd": "0x38D",
+     "len": 451,
+     "name": "+0xC4",
+     "off": 196
+    },
+    {
+     "bank": "(UNKNOWN)",
+     "cite": "load @0x8d71c / save @0x8e96c",
+     "gd": "0x550",
+     "len": 1801,
+     "name": "+0x287",
+     "off": 647
+    },
+    {
+     "bank": "gd+0x18B9 timer byte (overwrites +0x287-region copy on save)",
+     "cite": "save @0x8ea80 / load-mirror PROVISIONAL",
+     "gd": "0x18B9",
+     "len": 1,
+     "name": "+0x467",
+     "off": 1127,
+     "overwrite": "+0x287"
+    },
+    {
+     "bank": "main-timer u64 (GetTimerLimit @0x914d0)",
+     "cite": "save @0x8ea84 / load-mirror PROVISIONAL",
+     "gd": null,
+     "len": 8,
+     "name": "+0x468",
+     "off": 1128,
+     "overwrite": "+0x287"
+    },
+    {
+     "bank": "gd+0x189A u16",
+     "cite": "save @0x8eaa8 / load-mirror PROVISIONAL",
+     "gd": "0x189A",
+     "len": 2,
+     "name": "+0x470",
+     "off": 1136,
+     "overwrite": "+0x287"
+    },
+    {
+     "bank": "gd+0x189C",
+     "cite": "save @0x8eac0 / load-mirror PROVISIONAL",
+     "gd": "0x189C",
+     "len": 1,
+     "name": "+0x472",
+     "off": 1138,
+     "overwrite": "+0x287"
+    },
+    {
+     "bank": "ins-timer u64 (GetInsTimerLimit @0x915a0)",
+     "cite": "save @0x8eac4 / load-mirror PROVISIONAL",
+     "gd": null,
+     "len": 8,
+     "name": "+0x473",
+     "off": 1139,
+     "overwrite": "+0x287"
+    },
+    {
+     "bank": "gd+0x190C",
+     "cite": "save @0x8eafc / load-mirror PROVISIONAL",
+     "gd": "0x190C",
+     "len": 1,
+     "name": "+0x47B",
+     "off": 1147,
+     "overwrite": "+0x287"
+    },
+    {
+     "bank": "(UNKNOWN)",
+     "cite": "load @0x8d734 / save @0x8e984",
+     "gd": "0xC59",
+     "len": 226,
+     "name": "+0x990",
+     "off": 2448
+    },
+    {
+     "bank": "(UNKNOWN)",
+     "cite": "load @0x8d754 / save @0x8e9a4",
+     "gd": "0xD3B",
+     "len": 901,
+     "name": "+0xA72",
+     "off": 2674
+    },
+    {
+     "bank": "(UNKNOWN)",
+     "cite": "load @0x8d76c / save @0x8e9bc",
+     "gd": "0x10C0",
+     "len": 113,
+     "name": "+0xDF7",
+     "off": 3575
+    },
+    {
+     "bank": "(UNKNOWN)",
+     "cite": "load @0x8d788 / save @0x8e9d8",
+     "gd": "0x1131",
+     "len": 901,
+     "name": "+0xE68",
+     "off": 3688
+    },
+    {
+     "bank": "(UNKNOWN)",
+     "cite": "load @0x8d7a4 / save @0x8e9f4",
+     "gd": "0x14B6",
+     "len": 226,
+     "name": "+0x11ED",
+     "off": 4589
+    },
+    {
+     "bank": "(UNKNOWN)",
+     "cite": "load @0x8d7c4 / save @0x8ea10",
+     "gd": "0x1598",
+     "len": 226,
+     "name": "+0x12CF",
+     "off": 4815
+    },
+    {
+     "bank": "param gd+0x2FA s8 x15",
+     "cite": "load @0x8d7d4(add)/@0x8d7e0(bl) / save @0x8ea20(add)/@0x8ea2c(bl)",
+     "gd": "0x2FA",
+     "len": 15,
+     "name": "+0x13B1",
+     "off": 5041
+    },
+    {
+     "bank": "0x14A block gd+0x16B8 at VARIABLE record offset (s16 @0xa4528/@0xa44e0 return; stationary hypothesis 0x13C0 UNVERIFIED)",
+     "cite": "load @0x8d81c / save @0x8ea64",
+     "gd": "0x16B8",
+     "len": 330,
+     "name": "+VAR",
+     "off": null
+    }
+   ],
+   "size": 5439,
+   "sizeHex": "0x153F"
+  }
+ },
+ "structDefinitionSite": "NONE \u2014 no single definition exists. Layout is distributed immediates in the eight FS functions; closest whole-struct enumeration is GameData::InitGameData @0x93810.",
+ "keySites": [
+  "0x36378",
+  "0x8d7d4",
+  "0x8dad4",
+  "0x8ea20",
+  "0x8eca8",
+  "0x8f988",
+  "0x93950"
+ ]
+}

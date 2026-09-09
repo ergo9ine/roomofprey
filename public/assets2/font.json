@@ -1,0 +1,54 @@
+{
+  "format": "roomofprey2-font-audit-v1",
+  "sourceApkSha256": "c7615b8bb8f1d70e39c247d0b734d127e8d01603a0ecda1ab5d88d38f7783ec2",
+  "tables": {
+    "t/HFE": {
+      "recordIndex": 1099,
+      "size": 1051,
+      "sha256": "4405f63ac23a10fe5661aa76b33e05df239af43a3d85d1000d0e4a93d0f5cf26",
+      "header": "48 4e 46 01 08 0b",
+      "payloadLen": 1045,
+      "payloadSha256": "07a3ef04312c077f6467fcd8fbc96c3abcf611988053a3df64d012af4ac0ca95",
+      "identicalToRoP1RFTE": true
+    },
+    "t/HFK": {
+      "recordIndex": 1100,
+      "size": 7929,
+      "sha256": "baa423e6fa33e8f0c81b0f4bbaaa70151d7a96587e009fcc03bee176471012c5",
+      "header": "48 4e 46 00 10 0b 08 04 04",
+      "payloadLen": 7920,
+      "payloadSha256": "eaffd0e9df16bcabfaa770a583097dfd0d389cde9a6628e61966c8a040412b20",
+      "identicalToRoP1RFTK": false
+    },
+    "t/HIT": {
+      "recordIndex": 1101,
+      "size": 4700,
+      "sha256": "a6ec38dffa5a50f5bdb0a58940783194d596f59a4561e7663c1bc5f1d4491246",
+      "identicalToRoP1RFTT": true
+    },
+    "t/HCT": {
+      "recordIndex": 1098,
+      "size": 93,
+      "sha256": "b32de095dbae10a2de31939014f2c9b33059b92aa9108db1873f818f3f11e44c",
+      "equalsRftcHead": true
+    },
+    "t/CTT": {
+      "recordIndex": 1097,
+      "size": 33,
+      "sha256": "d204c01eddba737d694385ed7cf1fab54f7f7076725d50dca6c73c0263b84a4f"
+    },
+    "t/T844": {
+      "recordIndex": 1102,
+      "size": 106,
+      "sha256": "93914b2b2714e5cb2c6eb745953359c8b2c59c8542482015ef417829b81fd122",
+      "equalsRftcTail": true
+    }
+  },
+  "verdicts": {
+    "identity": "computed against roomofprey1_64bit_v4.apk t/RFTE/RFTK/RFTT/RFTC: HFE payload == RFTE, HIT == RFTT, HCT == RFTC[0..92], T844 == RFTC[93..198]; only HFK differs",
+    "rowBytes": "t/HFK stores every 16-bit row (right, left); rop2NormalizeHfkRows (src/render/rop2/font.js) swaps it back before composition"
+  },
+  "renderer": {
+    "note": "audit only (no glyph bytes); the served payload table is font-glyphs.json built by scripts/extract_rop2_font.mjs"
+  }
+}

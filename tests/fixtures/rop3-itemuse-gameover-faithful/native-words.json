@@ -1,0 +1,322 @@
+{
+ "binary": ".analysis/rop3/native/guest3.arm32 (VA == file offset; byte-identical to .analysis/rop4/native/libroomofprey3.arm32)",
+ "classes": {
+  "CONSTANT-RAM": [
+   "_useData @0xbcad0 (4B: +0 s16 id, +2 s8 mode, +3 u8 actor)",
+   "cursor bank +0x12/+0x16/+0x18/+0x22",
+   "em+0x503/0x504/0x505 gameover cells",
+   "_iSaveStep/_iQuickSaveState",
+   "_switchEnd 4B + mission bytes + clearCnt",
+   "bag 16x s16 @Item base +0x2e"
+  ],
+  "DEVICE-DERIVED": [
+   "Token_get operand bytes",
+   "CSV group-4 item bytes / group-5 section bytes",
+   "bag contents/fullness",
+   "actor/type values",
+   "wall clock / canvas art"
+  ],
+  "IMMEDIATE": [
+   "every cmp/mov/addls/table word below",
+   "msg ids 0x10/0x11/0x12/0x13/0x14 + widths 0x50/240",
+   "mission triggers m0/m1/m2 + notice ids 0/4/5",
+   "state constants 3/2/1, 0xFF inactive, em503=4 release",
+   "id guard 0x1d, cap bound 0xf, granter guard 0xc7"
+  ]
+ },
+ "dispatches": [
+  {
+   "addls": "0x4ac80",
+   "base": "0x4ac88",
+   "cases": {
+    "18": "0x4b30c gameover",
+    "36": "0x4b054 setItemScript(0x24)",
+    "37": "0x4b01c insertItem",
+    "95": "0x4aebc setSwitch-family (op95 body @0x450a0)"
+   },
+   "cmp": "cmp r0,#0x6a @0x4ac7c",
+   "default": "0x4ac84 -> @0x4ae44 (yield epilogue)",
+   "entry": "EventMgr_onFunctions @0x4ac58",
+   "pcPlus8": "0x4ac80 + 8 = 0x4ac88"
+  },
+  {
+   "addls": "0x893dc",
+   "base": "0x893e4",
+   "default": "0x893e0 -> @0x89518",
+   "entry": "QuickMenu key table region @0x893c8",
+   "note": "keypad dispatch; PROVISIONAL context (QuickMenu family per PassKey @0x89364 proximity)",
+   "pcPlus8": "0x893dc + 8 = 0x893e4"
+  },
+  {
+   "addls": "0x89b98",
+   "base": "0x89ba0",
+   "cases": {
+    "1": "0x89bc0",
+    "2": "0x89cb8",
+    "4": "0x89c98"
+   },
+   "cmp": "cmp r3,#7 @0x89b94 (ldrb [r3,#9] state byte @0x89b88)",
+   "default": "0x89b9c -> @0x89be8",
+   "entry": "item-menu state machine @0x89b6c",
+   "note": "8-state menu machine (NOT the 4-case action dispatch of packs 1/2); entry dispatch UNLOCATED beyond this",
+   "pcPlus8": "0x89b98 + 8 = 0x89ba0"
+  }
+ ],
+ "gameover": {
+  "changeStateGameOver": {
+   "addr": "0x41950",
+   "words": [
+    "strb r0,[r1,#0x503] @0x41964 (state:=arg)",
+    "strb 0 -> [r1,#0x504] @0x41970 (counter:=0)",
+    "strb 0 -> [ip,#0x40] @0x41974 (sprite cell:=0)"
+   ]
+  },
+  "drawGameOverState3": {
+   "addr": "0x4452c",
+   "note": "new state==3 -> QuickSave_OnMsgOpen(1); sibling-derived (vm-runtime step 13), NOT re-disassembled here",
+   "words": [
+    "state 3 draws black only, never self-advances (waits for the save modal to write state 4)"
+   ]
+  },
+  "freeGameOver": {
+   "addr": "0x43548",
+   "noLoaderCall": true,
+   "words": [
+    "mvn r2,#0 @0x43564",
+    "strb r2,[r3,#0x503] @0x43568 (state:=0xFF)",
+    "bl @0x8b3ac @0x4356c",
+    "bl @0x5c088 @0x43578",
+    "b @0x967f8 @0x43580 (generic helper, NOT a map loader)"
+   ]
+  },
+  "idleSentinel": "em+0x503 == 0xFF means inactive (Render @0x4bfe4 tail-calls drawGameOver otherwise; KeyPressed @0x49670 inert)",
+  "initTimeGameOver": {
+   "addr": "0x4194c",
+   "note": "NO pack-2-style map-15 rewind exists anywhere in pack 3",
+   "words": [
+    "bx lr @0x4194c (no-op)"
+   ]
+  },
+  "loadGameOver": {
+   "addr": "0x43914",
+   "words": [
+    "strb r4,[r3,#0x503] @0x4393c (r4=0: state:=0)",
+    "bl @0x5c6ec GM_LoadImage @0x43940",
+    "bl @0x8ba78 SP_loadSpResS @0x4395c",
+    "b @0x41950 EventMgr_changeStateGameOver @0x43968"
+   ]
+  },
+  "noPerIdDispatch": true,
+  "op18": {
+   "addr": "0x4b30c",
+   "corpus": "53 sites / 25 ids {0..23,25} (SIBLING opcodes.md step 11; walk3-final3 gameoverIds {0..23,25}, 54th site counted once)",
+   "id505NoReader": "interp[0x505] write-only: load/changeState/draw-states/KeyPressed/save-modal never read it (sibling full-binary scan + spot re-checks here)",
+   "words": [
+    "Token_get(1) then id=arg%100",
+    "strb r3,[r6,#0x505] @0x4b354 (id stored, never read)",
+    "bl @0x4f458 GameData_setSwitchEndOn @0x4b358",
+    "bl @0x43914 EventMgr_loadGameOver @0x4b35c"
+   ]
+  },
+  "setSwitchEndOn": {
+   "addr": "0x4f458",
+   "cascade": [
+    "sec0 -> setMissionSwitch(4,1) [mov r0,#4 @0x4f4c8]",
+    "sec1 -> setMissionSwitch(5,1) [mov r0,#5 @0x4f4d8]",
+    "sec2 -> setMissionSwitch(0xE,1) [mov r0,#0xe @0x4f4b0] + setClearCnt(1) [b @0x4d4a4 @0x4f4c4]",
+    "sec>=3 -> bank bit only"
+   ],
+   "guard": "cmp r0,#0x1d @0x4f45c; bls @0x4f468 (ids > 29 return, gameover STILL mounts: op18 calls loadGameOver unconditionally)",
+   "words": [
+    "bl @0x4c6a4 GameData_setBitSwitch @0x4f484",
+    "bl @0x6a730 ItemData_getEndSection @0x4f48c",
+    "cmp r1,#1 @0x4f4a0 / cmp r1,#2 @0x4f4a8"
+   ]
+  }
+ },
+ "itemDrivers": {
+  "assignment": "@0x69e7c -> merge PROVISIONAL (m0 tail); @0x69dd4 -> disassemble PROVISIONAL (m1 tail). Pair-table symmetry, consume scan (slot-exact vs type), cursor/selection after, and the item-leaf confirm entry dispatch are OPEN (see openQuestions).",
+  "changeUseItem": {
+   "addr": "0x4f6d4",
+   "words": [
+    "bl @0x69584 GetCountAll @0x4f6e0",
+    "strh r4,[r2] @0x4f6fc (useData+0 := id)",
+    "strb r3,[r2,#3] @0x4f710 (useChar re-mirror when bag non-empty)",
+    "cmp r4,#0 @0x4f714",
+    "blt @0x4f72c -> bl @0x4f678 initUseData @0x4f72c",
+    "else b @0x35a68 setItemCursor @0x4f728"
+   ]
+  },
+  "findBlank": {
+   "addr": "0x6949c",
+   "words": [
+    "cmp r0,#0xf @0x694a0 (16 slots)",
+    "bgt @0x694fc -> return -1 (mov r0,#0xff000000 @0x694fc)"
+   ]
+  },
+  "granterGuards": {
+   "addr45a40": "cmp r0,#0xc7 @0x45a40; bxhi lr @0x45a44 (id > 199 refused BEFORE Item_removeItem @0x6972c via b @0x45a50)",
+   "addr45a54": "cmp r0,#0xc7 @0x45a54; bls @0x45a64 (id > 199 refused BEFORE Item_insertItem @0x69510 @0x45a70)",
+   "note": "op37/op38 pair @0x45a98 -> @0x45a40/54 VERIFIED (brief anchor, re-read here)"
+  },
+  "initUseData": {
+   "addr": "0x4f678",
+   "words": [
+    "ldrsh +0, cmp #0 @0x4f68c/0x4f690",
+    "armed -> mvn r0,#0; bl @0x35a68 setItemCursor(-1,-1) @0x4f698/0x4f6a0",
+    "mvn r2,#0; strb [r3,#2] @0x4f6b4; strh [r3] @0x4f6b8 (tuple := -1,-1)",
+    "hero mirror -> strb [r3,#3] @0x4f6c0"
+   ]
+  },
+  "insertItem": {
+   "addr": "0x69510",
+   "words": [
+    "bl @0x6949c findBlank @0x6951c",
+    "bmi @0x69550 on blank<0 (return 0, silent)",
+    "and r4,r4,#0xff @0x6953c (u8 catalog id)",
+    "strh @0x69548"
+   ]
+  },
+  "mergeCandidate": {
+   "addr": "0x69e7c",
+   "provisional": "merge (m0 tail)",
+   "words": [
+    "4 halfword pair cmps @0x69e98/@0x69eac/@0x69ec0/@0x69ed4 (offsets +0/+2/+4/+6)",
+    "removeItemAt x2: bl @0x695dc @0x69f60 + @0x69f78",
+    "inserts: bl @0x69510 @0x69f8c (fp) + @0x69fb0 (r6), each presence-gated",
+    "notify: bl @0x87d94 @0x69fcc",
+    "popup tail bl @0x69ce8 @0x69f98/@0x69ff0",
+    "m0 tail: mov r0,#0 @0x69fd4; b @0x4eda4 setMissionSwitch(0,1) @0x69fe4"
+   ]
+  },
+  "mixCount": {
+   "addr": "0x6a830",
+   "words": [
+    "col1/col2 present-count via tst 0x8000 (-1 sentinel) @0x6a844/@0x6a858"
+   ]
+  },
+  "notifyTail": {
+   "addr": "0x69ce8",
+   "words": [
+    "strb (r0-1)->[popup] @0x69d0c",
+    "bl @0x42014 setEvtPopup @0x69d10",
+    "b @0x8a4b8 @0x69d20"
+   ]
+  },
+  "op36remove": {
+   "addr": "0x45ab8",
+   "words": [
+    "Token_get(1) @0x45acc",
+    "bl @0x45a40 (guarded remove) @0x45ad4",
+    "mvn r0,#0; mov r1,#0; bl @0x35a68 @0x45ad8/0x45ae0 (cursor disarm)",
+    "b @0x4f678 initUseData @0x45ae8"
+   ]
+  },
+  "op37grant": {
+   "addr": "0x45aec",
+   "words": [
+    "Token_get(1) @0x45b00",
+    "b @0x45a54 (guarded insert+notify) @0x45b0c"
+   ]
+  },
+  "refusalGate": {
+   "addr": "cond12 @0x4b5b4 -> @0x4ba3c; cond7 @0x4b72c",
+   "note": "NAMED/COMPARED in rop3-cursor + rop3-cond (useItemIdEq + useCharEq); the drivers past the gate are this job",
+   "words": [
+    "Cursor_getCursorType==1 gate else FALSE (no _useData read)",
+    "u8 op == s16 _useData+0",
+    "cond7: u8 op == u8 _useData+3"
+   ]
+  },
+  "removeItemAt": {
+   "addr": "0x695dc",
+   "words": [
+    "cmp r0,#0xe @0x695e0 (slot bound)",
+    "halfword shift-down loop @0x69630-0x69644"
+   ]
+  },
+  "setItemCursor": {
+   "addr": "0x35a68",
+   "words": [
+    "strh r0,[r3,#0x16] @0x35a88 (itemId)",
+    "bl @0x69584 GetCountAll @0x35a8c; bag empty or id==-1 -> downgrade path @0x35ab8",
+    "strh r8,[r3,#0x18] @0x35aac (slot); mov r2,#1; strb [r3,#0x12] @0x35ab0 (type ENUM:=1)",
+    "downgrade: type 1 -> 0 (@0x35ae8 strb); type 2 +0x1a==1 -> 0 (@0x35ad4-0x35ae0)"
+   ]
+  },
+  "setUseItemMode": {
+   "addr": "0x69ca8",
+   "words": [
+    "ldrsb r1,[useData,#2] @0x69cbc; ldrsh r0,[useData] @0x69cc0",
+    "bl @0x35a68 setItemCursor @0x69ccc",
+    "bl @0x503a8 GameFrame_SetElementFunc @0x69cd0",
+    "mov r0,#1 @0x69cd4; b @0x34fe8 (visible: strb [cursor,#0x22] @0x34ffc)"
+   ]
+  },
+  "transferPassKey": {
+   "addr": "QuickMenu_PassKey @0x89364",
+   "words": [
+    "bl @0x4cb18 GameData_setUseChar @0x89364",
+    "bl @0x69ca8 setUseItemMode @0x89368",
+    "mov r0,#2; mov r1,#1; bl @0x4eda4 (m2 item-pass) @0x8936c-0x89374",
+    "fail sink: mov r0,#0; b @0x87ef0 @0x89390-0x8939c"
+   ]
+  },
+  "disasmCandidate": {
+   "addr": "@0x69dd4",
+   "provisional": "disassemble (m1 tail)",
+   "words": [
+    "subs r5,r0,#0 @0x69dd8 (negative item -> fail path)",
+    "mov r0,#5; b @0x87ef0 @0x69e6c-0x69e78 (fail notice sink)",
+    "bl @0x6a830 mixCount @0x69de4",
+    "insert loop: bl @0x6a810 @0x69e18 + bl @0x69510 @0x69e28 (return IGNORED: full-bag drops silent)",
+    "bl @0x87d94 notify @0x69e3c",
+    "bl @0x69ce8 popup tail @0x69e58",
+    "m1 tail: mov r0,#1 @0x69e5c; b @0x4eda4 setMissionSwitch(1,1) @0x69e68"
+   ]
+  }
+ },
+ "openQuestions": [
+  "item-leaf confirm entry dispatch (pack-1 @0x4b79c / pack-2 @0x5888c analogue): the 8-state machine @0x89b6c is a STATE machine, not the action dispatch; the action entry is UNLOCATED",
+  "pair-table symmetry (@0x69e7c 4-slot check: symmetric row match vs single-sided armed-item walk)",
+  "consume scan (slot-exact removeItemAt args vs type scan) + insert order/count on merge",
+  "fail-notice ids at @0x87ef0 (r0=5/4/0 observed) vs port RTGM ids",
+  "cursor/selection after each confirm (bagSel analogue unlocated)",
+  "RESOLVED (SB-11): QuickSave_OnMsgOpen(0) has no caller (the only branch sites @0x4452c/@0x450b8 follow mov r0,#1); the manual save is SysMenu_select row 1 @0x56774"
+ ],
+ "pcPlus8": "EVERY addls base below == addls address + 8; the addls+4 fall-through slot is the DEFAULT (out-of-range) arm, never case 0",
+ "saveUiFlow": {
+  "keyPressed": {
+   "addr": "QuickSave_KeyPressed @0x53020",
+   "words": [
+    "state==0 & _isNoSave!=0 -> SetElementFunc @0x503a8 + popup(-5) @0x7759c (@0x53088-0x53094): _iQuickSaveState (literal @0x530bc = GOT+0xa6c; ldrb @0x53034, cmp #0 @0x53038), then _isNoSave (literal @0x530c0 = GOT+0x2e4; ldrb @0x53048, cmp #0 @0x5304c, bne @0x53050); the dead OnMsgOpen(0) refusal closes on any key",
+    "_iSaveStep (literal @0x530c4 = GOT+0x79c; ldrsb @0x5305c, cmp #1 @0x53060) must be 1 else return (@0x53054-0x53068)",
+    "step==1/state0 -> SetElementFunc + popup(-5) @0x53098",
+    "step==1/state1 -> strb 4->[em+0x503] @0x530a8/0x530ac + OnMsgEvent @0x41f54 @0x530b0, then popup(-5) via mvn r0,#4 @0x5307c + b @0x7759c",
+    "step==1/state>=2 -> popup(-5) only @0x5307c (unreachable: the state is 0 or 1)"
+   ]
+  },
+  "onMsgOpen": {
+   "addr": "QuickSave_OnMsgOpen @0x530cc",
+   "words": [
+    "mode0 (DEAD: both callers pass r0 = 1, mov r0,#1 @0x44528/@0x450b0): _isNoSave (literal @0x531c4 = GOT+0x2e4 -> 0xbcc1c; ldrb @0x530ec, cmp #0 @0x530f0, bne @0x530f4) != 0 -> msg(0,0x14,0x50) @0x531b0-0x531b8 (NO save step), then the pause tail @0x53124; else step:=3 (mov r2,#3 @0x530fc; strb @0x53104) + msg(0,0x10,0x50) @0x53108-0x53114",
+    "mode1: step:=3 @0x53194; arg==1 -> msg(0,0x12,0x50) @0x5319c-0x531a8 else msg(0,0x10,0x50) @0x53108",
+    "tail: _iQuickSaveState:=mode @0x53120; TimerPause(1) @0x500dc @0x53128; RTimerPause(1) @0x4fde4 @0x53130; PlaytimePause(1) @0x4fc94 @0x53138; ElementAt/AnyPointOK @0x6dcb8/@0x6dc0c"
+   ]
+  },
+  "processSave": {
+   "addr": "SysMenu_ProcessSave @0x531e8",
+   "words": [
+    "step==3 -> step:=2 @0x5327c-0x53284; else step==2 -> @0x53214 else return",
+    "state==1 -> saveType(3) [mov r0,#3 @0x532a4; bl @0x4f144 @0x532a8] (kg_h only)",
+    "state 0/2 -> saveType(state) [bl @0x4f144 @0x53240] (0=full, 2=cash+item+kg_h)",
+    "done msg: state==1 -> (0,0x13,w240) @0x53288-0x5329c else (0,0x11,w240) @0x53254-0x53268 (w = [lcd+0x4c] @0x53264)",
+    "step:=1 @0x5326c-0x53274"
+   ]
+  },
+  "saveType": {
+   "addr": "GameData_saveType @0x4f144",
+   "modes": "0=full(incSaveCnt+kg_h+dg_u+it_e) 1=cash+item 2=cash+item+kg_h 3=kg_h-only 4=opt (sibling vm-runtime step 39)"
+  }
+ }
+}

@@ -1,0 +1,32 @@
+{
+ "note": "sha256 fingerprint of the VM source set that produced every replay oracle in this directory. tests/rop2-routes-freshness.test.js fails when the sources drift without `npm run rop2:regen`.",
+ "hash": "c0d302765fd0f45e3ecb7eae171ccfff803aaa37157fd6f8ee7ed06704e56e25",
+ "files": [
+  "src/game/rop2/audio.js",
+  "src/game/rop2/boot.js",
+  "src/game/rop2/cadence.js",
+  "src/game/rop2/camera2.js",
+  "src/game/rop2/collection.js",
+  "src/game/rop2/cond.js",
+  "src/game/rop2/cursor2.js",
+  "src/game/rop2/minigames/ana.js",
+  "src/game/rop2/minigames/balance.js",
+  "src/game/rop2/minigames/clock.js",
+  "src/game/rop2/minigames/contract.js",
+  "src/game/rop2/minigames/digi.js",
+  "src/game/rop2/minigames/index.js",
+  "src/game/rop2/minigames/puzzle.js",
+  "src/game/rop2/minigames/timer.js",
+  "src/game/rop2/minigames/timing.js",
+  "src/game/rop2/minigames/touch.js",
+  "src/game/rop2/native-random.js",
+  "src/game/rop2/opcode.js",
+  "src/game/rop2/options.js",
+  "src/game/rop2/saves.js",
+  "src/game/rop2/scenario.js",
+  "src/game/rop2/sky.js",
+  "src/game/rop2/state2.js",
+  "src/game/rop2/vm-rop2.js",
+  "src/game/vm.js"
+ ]
+}

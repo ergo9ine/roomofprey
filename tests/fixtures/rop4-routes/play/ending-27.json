@@ -1,0 +1,79 @@
+{
+  "ending": 27,
+  "source": "ending-27.json",
+  "status": "GUARD-HELD",
+  "corpusStatus": "VERIFIED-STATIC",
+  "steps": [
+    {
+      "at": "title",
+      "act": "newgame",
+      "target": {
+        "control": "newgame"
+      },
+      "expect": {
+        "scene": "boot scene (163)"
+      },
+      "evidence": "title shell NEW GAME button; from-title walk not derived (see unresolved)"
+    },
+    {
+      "at": "scene:111",
+      "act": "tap",
+      "target": {
+        "site": "scene:111",
+        "kind": "door",
+        "index": 1,
+        "evtIdx": 9,
+        "cursorType": 1
+      },
+      "expect": {
+        "scene": 112
+      },
+      "evidence": "door1/colAni4 evt 9 -> cond9 -> op80 112, guard cursorTypeEq(1); op80 transition @0x8b32c -> ChangeLoadRes @0x96944 -> Scene::LoadScene @0xab4bc"
+    },
+    {
+      "at": "scene:112",
+      "act": "tap",
+      "target": {
+        "site": "scene:112",
+        "wantCond": 27,
+        "producingCell": "NONE (nested op35 cascade only)"
+      },
+      "expect": {
+        "blocked": "NO-PRODUCER"
+      },
+      "evidence": "cond 27 has NO tap cell; only producer is op35[27] in F31/F33/F35/F37. Its host conds (26/29) are themselves reached only through a deeper op35 cascade (op35[26] in F10@801), not through any tap cell or the entry surface -> the chain is never grounded in a plain finger tap. A full sweep of every real tap cell in scene 112 unlocks no end-bit (measured). tap trigger 2: DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010 -> getToken(cond bank +0x18) @0x9fa74 -> doEvent @0x9fc94"
+    },
+    {
+      "at": "wait:scene:112/F28",
+      "act": "advance",
+      "target": {
+        "runFunc": 28,
+        "site": "F28@168"
+      },
+      "expect": {
+        "ending": 27,
+        "endBit": 1
+      },
+      "evidence": "cond 27 routes F28 (vacuous gate) -> op111[27]@F28@168 raw 6f1b (op111 SetSwitchEndOn @0x93020 -> @0x92f7c (auto-quicksave tail)); replayEnding(27,{satisfy:false})===ARRIVED proves the chain once cond 27 is dispatched (facade)"
+    }
+  ],
+  "guards": [],
+  "terminal": {
+    "site": {
+      "bank": "scene",
+      "scene": 112,
+      "asset": 284,
+      "funcChunk": 28,
+      "byteOffset": 168,
+      "rawHex": "6f1b"
+    },
+    "presentation": "quicksave",
+    "returnBy": "state"
+  },
+  "alternatives": [],
+  "unresolved": [
+    "arrival cond 27 is only produced by op35[27] (F31/F33/F35/F37); its host conds (26/29) are reached only through a deeper op35 cascade (op35[26] in F10@801) that is never grounded in a tap cell or the entry surface -> no real-input walk reaches op35[27] in scene 112 (a full tap-cell sweep unlocks nothing).",
+    "gate itself is unconditional (no state guard); blocker is the missing producing dispatch, not a switch/item.",
+    "title -> 111 -> 112 on-foot chain not derived (boot 163 has no placement edges)."
+  ]
+}

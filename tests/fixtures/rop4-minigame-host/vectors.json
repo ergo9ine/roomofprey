@@ -1,0 +1,21 @@
+{
+  "provenance": "vectors for tests/rop4-minigame-host.test.js; value-provenance: .analysis/rop4/spec-minigames/census.md + families.md and the committed fixtures tests/fixtures/rop4-minigames/** + tests/fixtures/rop4-minigames2/** (all READ-ONLY)",
+  "launch": {
+    "winOperand": "d8",
+    "loseOperand": "d9",
+    "trigger": "0xFF",
+    "writesBank": false
+  },
+  "blockBudgets": { "0": 20, "1": 10 },
+  "doorFixedPairs": [[0, 1], [1, 0], [2, 1]],
+  "microscopeVariants": [
+    { "bytes": [8, 3, 6, 3], "cellCode": 5 },
+    { "bytes": [9, 8, 5, 6], "cellCode": 6 },
+    { "bytes": [2, 3, 1, 5], "cellCode": 7 }
+  ],
+  "keypadSwitchAnswers": ["8363", "9856", "2315"],
+  "synchroCaps": { "5": 3, "6": 5 },
+  "synchroRecord": { "rounds": 15, "popupIds": [85, 86, 87] },
+  "lockPasswords": ["R14L33R22", "R11L33R25", "R13L34R21"],
+  "lockDecoy": "r99l99r99"
+}

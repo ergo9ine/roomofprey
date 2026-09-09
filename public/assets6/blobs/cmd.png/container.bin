@@ -1,0 +1,688 @@
+-- /** 
+--  * cmd.m2t
+--  * 회색극장 명령어 바인딩 스크립트
+--  * @minbyulcat
+--  **/
+
+_fade_proc_switch = false
+_delay_proc_switch = false	
+_talkmono_proc_switch = false
+_camera_normal_move_switch = false
+_camera_focus_switch = false
+_camera_zoom_switch = false
+_gameeff_scrollline_switch = false
+_gameeff_focusline_switch = false
+_gameeff_cover_switch = false
+_gameeff_flashback_switch = false
+_gameeff_frame_switch = false
+_gameeff_negative_switch = false
+_gameeff_blending_switch = false
+_eventsprite_play_switch = false
+
+_debug_mode_ = true
+if (_debug_mode_ == false) then
+	print = function(...)
+		--
+	end
+end
+
+-- 삼항연산
+function TernaryOper( cond, T, F )
+	if cond then return T else return F end
+end
+
+-- 대사창_설정 
+function PrintSetting(a) 
+	print("PrintSetting : " .. a)
+	PrintTalkInstance:SetPrintBG(a)
+end
+
+-- 대사창_문자정렬
+function PrintAlign(a) 
+	print("PrintAlign : " .. a)
+	PrintTalkInstance:ConvertAlignTypeForEvt(a)
+end
+
+-- 대사 
+function PrintText(a, b, c) 
+	print("PrintText : " .. a .. " , " .. b)
+
+	_printtext_proc_switch = true
+
+	number_a = tonumber(a)	-- 수치로 변환 비교를 위해 
+	if number_a ~= -1 then
+		PrintTalkInstance:SetPrintBG(0)
+	end
+
+	PrintTalkInstance:PrintTextStart(a, c, b)
+
+	while true do
+		if _printtext_proc_switch == true then
+			printTextProcStatus = PrintTalkInstance:ProcPrint()
+
+			if printTextProcStatus == true then
+				_printtext_proc_switch = false
+				break
+			end
+		end
+
+		coroutine.yield()
+	end	
+end
+
+-- 대사_진행 
+function PrintDelay(a, b)
+	print("PrintDelay : " .. a .. " , " .. b)
+end
+
+-- 대사_진행끝 
+function PrintDelayEnd(a) 
+	print("PrintDelayEnd : " .. a)
+end
+
+-- 대사창_숨기기 
+function TextWindowOff() 
+	print("TextWindowOff")
+	PrintTalkInstance:ShowPrintWindow(false)
+end
+
+-- 대사_독백순차 
+function PrintOrderMonoFade(a, b, c)
+	print("PrintOrderMonoFade : " .. b .. " , " .. c)
+	_talkmono_proc_switch = true
+	EventTalkMonoInstance:SetMono(0, a, c, b, -1, nil, -1, -1, -1)
+
+	Lua_ProcMonoFade()
+end
+
+-- 대사_독백한방 
+function PrintOnceMonoFade(a, b, c, d) 
+	print("PrintOnceMonoFade : " .. b .. " , " .. c .. " , " .. d)
+	_talkmono_proc_switch = true
+	EventTalkMonoInstance:SetMono(1, a, d, c, b, nil, -1, -1, -1)
+
+	Lua_ProcMonoFade()
+end
+
+-- 대사_독백한방2 
+function PrintOnceMonoFade2(a, b, c, d, e, f, g, h) 
+	print("PrintOnceMonoFade2 : " .. b .. " , " .. c .. " , " .. d .. " , " .. f .. " , " .. g .. " , " .. h)
+
+	_talkmono_proc_switch = true
+	EventTalkMonoInstance:SetMono(2, a, d, c, b, e, h, g, f)
+
+	Lua_ProcMonoFade()
+end
+
+function Lua_ProcMonoFade()
+	while true do
+		if _talkmono_proc_switch == true then
+			talkMonoProcStatus = EventTalkMonoInstance:ProcMonoFade()
+
+			if talkMonoProcStatus == true then
+				_talkmono_proc_switch = false
+				break
+			end
+		end
+
+		coroutine.yield()
+	end	
+end
+
+-- 카메라_좌표 
+function CameraMoveFixedPixel(a, b, c, d)
+	print("CameraMoveFixedPixel : " .. a .. " , " .. b .. " , " .. c .. " , " .. d)
+	_camera_normal_move_switch = true
+	SlmInstance:SetEvent_FieldMove_byCoord(a, b, c, 0)
+	Lua_ProcCameraNormalMove()
+end
+
+-- 카메라_감가속좌표 
+function CameraMoveAccelFixedPixel(a, b, c, d) 
+	print("CameraMoveAccelFixedPixel")
+	_camera_normal_move_switch = true
+	SlmInstance:SetEvent_FieldMove_byCoord(a, b, 0, (1 + tonumber(c)))
+
+	Lua_ProcCameraNormalMove()
+end
+
+function Lua_ProcCameraNormalMove()
+	while true do
+		if _camera_normal_move_switch == true then
+			cameraProcStatus = SlmInstance:ProcEvent_FieldMove()
+			if cameraProcStatus == true then
+				_camera_normal_move_switch = false
+				break
+			end
+		end
+		coroutine.yield()
+	end
+end
+
+-- 카메라_정렬 
+function CameraCenter() 
+	print("CameraCenter")
+	SlmInstance:SetEvent_FieldPosition_CenterScreen()
+end
+
+-- 카메라_진동 
+function CameraShake(a, b)
+	print("CameraShake : " .. a .. " , " .. b)
+	num_a = tonumber(a)
+	isShakeOn = (num_a == 1)
+	SlmInstance:SetEvent_CameraShake(isShakeOn, b)
+	if isShakeOn then
+		SoundEngineControllerInstance:PlayVib(1, 500)
+	end
+end
+
+-- 음악_배경음 
+function PlayBgmSound(a, b, c, d)
+	print("PlayBgmSound : " .. a .. " , " .. b .. " , " .. c .. " , " .. d)
+	SoundEngineControllerInstance:EvtPlaySound(0, 0, a, d, b, c, 0)
+end
+
+-- 음악_배경음크기 
+function VolumeBgmSound(a, b)
+	print("VolumeBgmSound : " .. a .. " , " .. b)
+	SoundEngineControllerInstance:EvtChangeVol(0, 0, b, a)
+end
+
+-- 음악_효과음 
+function PlayEffectSound(a, b, c, d, e, f)
+	print("PlayEffectSound : " .. a .. " , " .. b .. " , " .. c .. " , " .. d .. " , " .. e .. " , " .. f)
+	num_c = tonumber(c)
+	set_c = 1
+	if num_c == -1 then
+		set_c = -1
+	end
+	SoundEngineControllerInstance:EvtPlaySound(1, b, a, f, set_c, e, d)
+end
+
+-- 음악_효과음크기 
+function VolumeEffectSound(a, b, c)
+	print("VolumeEffectSound : " .. a .. " , " .. b .. " , " .. c)
+	SoundEngineControllerInstance:EvtChangeVol(1, a, c, b)
+end
+
+-- 음악_보이스 
+function PlayVoiceSound(a, b)
+	print("PlayVoiceSound : " .. a .. " , " .. b)
+	SoundEngineControllerInstance:EvtPlaySound(2, 0, a, b, 1, 0, 0)
+end
+
+-- 음악_보이스크기 
+function VolumeVoiceSound(a, b)
+	print("VolumeVoiceSound : " .. a .. " , " .. b)
+	SoundEngineControllerInstance:EvtChangeVol(2, 0, b, a)
+end
+
+-- 리액션
+function Reaction(a, b)
+	print("Reaction : " .. a .. " , " .. b)
+	SoundEngineControllerInstance:EvtPlaySound(2, 1, a, b, 1, 0, 0)
+end
+
+-- 딜레이 
+function Delay(a)
+	print("Delay : " .. a)
+	_delay_proc_switch = true
+
+	EventDelayInstance:SetDelayFrm(a)
+
+	Lua_ProcDelay()
+end
+
+-- 딜레이_초 
+function DelaySecond(a)
+	print("DelaySecond : " .. a)
+	_delay_proc_switch = true
+
+	EventDelayInstance:SetDelayT(a)
+
+	Lua_ProcDelay()
+end
+
+function Lua_ProcDelay()
+	while true do
+		if _delay_proc_switch == true then
+			delaySecondProcStatus = EventDelayInstance:ProcDelay()
+
+			if delaySecondProcStatus == true then
+				_delay_proc_switch = false
+				break
+			end
+		end
+
+		coroutine.yield()	
+	end
+end
+
+-- 캐릭터_등장 
+function CharacterAppear(a, b, c, d)
+	print("CharacterAppear : " .. a .. " , " .. b .. " , " .. c .. " , " .. d)
+	EventCharInstance:SetTalkChar(0, a, b, c, d)
+end
+
+-- 캐릭터_퇴장 
+function CharacterLeave(a)
+	print("CharacterLeave : " .. a)
+	EventCharInstance:SetTalkCharLeave(a, -1)
+end
+
+-- 캐릭터_모션 
+function CharacterMotion(a, b, c)
+	print("CharacterMotion : " .. a .. " , " .. b .. " , " .. c)
+	EventCharInstance:SetTalkCharMotionByCharIndex(a, b, c)
+end
+
+-- 캐릭터_진동 
+function CharacterShake(a, b, c, d) 
+	print("CharacterShake : " .. a .. " , " .. b .. " , " .. c .. " , " .. d)
+
+	number_d = tonumber(d)
+	if number_d == 1 then
+		EventCharInstance:SetTalkCharShake(a, true, b, c)
+	else
+		EventCharInstance:SetTalkCharShake(a, false, b, c)
+	end
+end
+
+-- 캐릭터_초기화 
+function CharacterAllLeave() 
+	print("CharacterAllLeave")
+	EventCharInstance:SetTalkCharAllLeave()
+end
+
+-- 캐릭터_높이 
+function CharacterY(a, b)
+	print("CharacterY : " .. a .. " , " .. b)
+	GameSwitchInstance:SetCharPosition(a, b)
+end
+
+-- 화면_암전 
+function ScreenFadeOut(a, b, c, d)
+	print("ScreenFadeOut : " .. a .. " , " .. b .. " , " .. c .. " , " .. d)
+	_fade_proc_switch = true
+	EventFadeInstance:SetFadeState(0, 2, a, b, c, d)
+
+	Lua_ProcFade(0)
+end
+
+-- 화면_암전해제 
+function ScreenFadeIn(a, b, c, d)
+	print("ScreenFadeIn : " .. a .. " , " .. b .. " , " .. c .. " , " .. d)
+	_fade_proc_switch = true
+	EventFadeInstance:SetFadeState(0, 1, a, b, c, d)
+
+	Lua_ProcFade(0)
+end
+
+-- 화면_다암전 
+function ScreenAllFadeOut(a, b, c, d)
+	print("ScreenAllFadeOut : " .. a .. " , " .. b .. " , " .. c .. " , " .. d)
+	_fade_proc_switch = true
+	EventFadeInstance:SetFadeState(1, 2, a, b, c, d)
+
+	Lua_ProcFade(1)
+end
+
+-- 화면_다암전해제 
+function ScreenAllFadeIn(a, b, c, d)
+	print("ScreenAllFadeIn : " .. a .. " , " .. b .. " , " .. c .. " , " .. d)
+	_fade_proc_switch = true
+	EventFadeInstance:SetFadeState(1, 1, a, b, c, d)
+
+	Lua_ProcFade(1)
+end
+
+function Lua_ProcFade(iFadeType)
+	while true do
+		if _fade_proc_switch == true then
+			fadeProcStatus = EventFadeInstance:ProcFadeState(iFadeType)
+
+			if fadeProcStatus == true then
+				_fade_proc_switch = false
+				break
+			end
+		end
+		coroutine.yield()
+	end	
+end
+
+-- 화면_스크롤선 
+function ScreenScrollline(a, b, c)
+	print("ScreenScrollline : " .. a .. " , " .. b .. " , " .. c) 
+	_gameeff_scrollline_switch = true
+	GameEffectInstance:PlayEffect_QuickScrollLine(a, b, c, 0, 0)
+	while true do
+		if _gameeff_scrollline_switch == true then
+			scrolllineStatus = GameEffectInstance:IsFinishEffect_QuickScrollLine()
+			if scrolllineStatus == true then
+				_gameeff_scrollline_switch = false
+				break
+			end
+		end
+		coroutine.yield()
+	end
+end
+
+-- 화면_집중선 
+function ScreenFocuslines(a, b, c)
+	print("ScreenFocuslines : " .. a .. " , " .. b .. " , " .. c)
+	_gameeff_focusline_switch = true	
+	GameEffectInstance:PlayEffect_FocusLine(b, a, 1, c)	
+	while true do
+		if _gameeff_focusline_switch == true then
+			focuslineStatus = GameEffectInstance:IsFinishEffect_FocusLine()
+			if focuslineStatus == true then
+				_gameeff_focusline_switch = false
+				break
+			end
+		end
+		coroutine.yield()
+	end
+end
+
+-- 화면_집중선_고정 
+function ScreenFixedFocuslines(a, b, c)
+	print("ScreenFixedFocuslines : " .. a .. " , " .. b .. " , " .. c)
+	num_a = tonumber(a)
+	if num_a == 1 then
+		GameEffectInstance:PlayEffect_FocusLine(c, b, 1, 0)
+	else
+		GameEffectInstance:PlayEffect_DisableFocusLine()
+	end
+end
+
+-- 화면_가로집중선 
+function ScreenHorizontalFocuslines(a)
+	print("ScreenHorizontalFocuslines : " .. a)
+	num_a = tonumber(a)
+	if num_a == 1 then
+		GameEffectInstance:PlayEffect_FocusLineHorizone(1, 0)
+	else
+		GameEffectInstance:PlayEffect_DisableFocusLine()
+	end
+end
+
+-- 화면_커버 
+function ScreenCoverOn(a, b)
+	print("ScreenCoverOn : " .. a .. ", " .. b)
+	_gameeff_cover_switch = true
+	GameEffectInstance:PlayEffect_CoverIn(a, b, 0)
+
+	Lua_ProcCover()
+end
+
+-- 화면_커버해제 
+function ScreenCoverOff(a, b)
+	print("ScreenCoverOff : " .. a .. b)
+	_gameeff_cover_switch = true
+	GameEffectInstance:PlayEffect_CoverOut(a, b, 0)
+
+	Lua_ProcCover()
+end
+
+function Lua_ProcCover()
+	while true do
+		if _gameeff_cover_switch == true then
+			coverStatus = GameEffectInstance:IsFinishEffect_Cover()
+			if coverStatus == true then
+				_gameeff_cover_switch = false
+				break
+			end
+		end
+		coroutine.yield()
+	end
+end
+
+-- 화면_플래시백 
+function ScreenFlashback(a, b)
+	print("ScreenFlashback : " .. a .. b)
+	_gameeff_flashback_switch = true
+	num_a = tonumber(a)
+	GameEffectInstance:PlayEffect_FlashBack((num_a == 1), b)
+	while true do
+		if _gameeff_flashback_switch == true then
+			flashbackStatus = GameEffectInstance:IsFinishEffect_FlashBack()
+			if flashbackStatus == true then
+				_gameeff_flashback_switch = false
+				break
+			end
+		end
+		coroutine.yield()
+	end
+end
+
+-- 화면_프레임넣기 
+function ScreenFrame(a)
+	print("ScreenFrame : " .. a)
+	_gameeff_frame_switch = true
+	num_a = tonumber(a)
+	GameEffectInstance:PlayEffect_Frame((num_a == 1), 8, 1)
+	while true do
+		if _gameeff_frame_switch == true then
+			frameStatus = GameEffectInstance:IsFinishEffect_Frame()
+			if frameStatus == true then
+				_gameeff_frame_switch = false
+				break
+			end
+		end
+		coroutine.yield()
+	end
+end
+
+-- 화면_블러 
+function ScreenBlur(a)
+	print("ScreenBlur : " .. a)
+	num_a = tonumber(a)
+	GameEffectInstance:PlayEffect_Blur((num_a == 1), 1)
+end
+
+-- 화면_역상 
+function ScreenNegative(a, b)
+	print("ScreenNegative : " .. a .. b)
+	_gameeff_negative_switch = true
+	num_a = tonumber(a)
+	GameEffectInstance:PlayEffect_Negative((num_a == 1), b, 1)
+	while true do
+		if _gameeff_negative_switch == true then
+			negativeStatus = GameEffectInstance:IsFinishEffect_Negative()
+			if negativeStatus == true then
+				_gameeff_negative_switch = false
+				break
+			end
+		end
+		coroutine.yield()
+	end
+end
+
+-- 화면_흑백 
+function ScreenGray(a)
+	print("ScreenGray : " .. a)
+	num_a = tonumber(a)
+	GameEffectInstance:PlayEffect_Gray(num_a == 1, 1)
+end
+
+-- 화면_블랜딩 
+function ScreenBlendingOn(a, b, c, d, e, f)
+	print("ScreenBlendingOn : " .. a .. " , " .. b .. " , " .. c .. " , " .. d .. " , " .. e .. " , " .. f)
+	_gameeff_blending_switch = true
+	SubsFuncCallInstance:GE_PlayEffect_Blending(e, d, a, b, c, f, 0)
+
+	Lua_ProcBlending()
+end
+
+-- 화면_블랜딩해제 
+function ScreenBlendingOff(a) 
+	print("ScreenBlendingOff")
+	_gameeff_blending_switch = true
+	GameEffectInstance:PlayEffect_DisableBlending(a)
+
+	Lua_ProcBlending()
+end
+
+function Lua_ProcBlending()
+	while true do
+		if _gameeff_blending_switch == true then
+			blendingStatus = GameEffectInstance:IsFinishEffect_Blending()
+			if blendingStatus == true then
+				_gameeff_blending_switch = false
+				break
+			end
+		end
+		coroutine.yield()
+	end
+end
+
+-- 화면_충격 
+function ScreenShockOn(a, b, c)
+	print("ScreenShockOn : " .. a .. " , " .. b .. " , " .. c)
+	GameEffectInstance:PlayEffect_FocusLine(b, a, 0)
+	SlmInstance:SetEvent_CameraShake(true, c)
+	SoundEngineControllerInstance:PlayVib(1, 500)
+end
+
+-- 화면_충격끔 
+function ScreenShockOff() 
+	print("ScreenShockOff")
+	GameEffectInstance:PlayEffect_DisableFocusLine()
+	SlmInstance:SetEvent_CameraShake(false, 0)
+end
+
+-- 연출_재생 
+function EffectSpritePlay(a, b, c, d, e, f, g)
+	print("EffectSpritePlay : " .. a .. " , " .. b .. " , " .. c .. " , " .. d .. " , " .. e .. " , " .. f .. " , " .. g)
+	EventSpriteInstance:LoadEffSpr(a, b, c, d, e, f, g)
+end
+
+-- 연출_모션변경 
+function EffectSpriteChangeMotion(a, b, c, d)
+	print("EffectSpriteChangeMotion : " .. a .. " , " .. b .. " , " .. c .. " , " .. d)
+	EventSpriteInstance:ChangeEffSprMot(a, b, c, d)
+end
+
+-- 연출_삭제 
+function EffectSpriteDelete(a, b)
+	print("EffectSpriteDelete : " .. a .. " , " .. b)
+	EventSpriteInstance:DeleteEffSprite(a, b)
+end
+
+-- 연출_고정재생 
+function EffectFixedSpritePlay(a, b, c, d, e, f)
+	print("EffectFixedSpritePlay : " .. a .. " , " .. b .. " , " .. c .. " , " .. d .. " , " .. e .. " , " .. f)
+	EventSpriteInstance:SetFixedSpr(a, b, c, d, e, f)
+end
+
+-- 연출_고정삭제 
+function EffectFixedSpriteDelete(a)
+	print("EffectFixedSpriteDelete : " .. a)
+	EventSpriteInstance:FreeFixedSpr(a)
+end
+
+-- 연출_딜레이 
+function EffectDelay() 
+	print("EffectDelay")
+	_eventsprite_play_switch = true
+	while true do
+		if _eventsprite_play_switch == true then
+			playSpriteStatus = EventSpriteInstance:ProcEffSprDelay()
+			if playSpriteStatus == true then
+				_eventsprite_play_switch = false
+				break
+			end
+		end
+		coroutine.yield()
+	end
+end
+
+-- 코스츔_변경 
+function CostumeChange(a, b, c)
+	print("CostumeChange : " .. a .. " , " .. b .. " , " .. c)
+	GameSwitchInstance:SetCosData(a, 0, b, 1)
+	GameSwitchInstance:SetCosData(a, 1, c, 1)
+	EventCharInstance:SetTalkCharCos(a)
+end
+
+-- 코스츔_강제변경 
+function CostumeForceChange(a, b, c)
+	print("CostumeForceChange : " .. a .. " , " .. b .. " , " .. c)
+	GameSwitchInstance:SetCosData(a, 0, b, 1)
+	GameSwitchInstance:SetCosData(a, 1, c, 1)
+	EventCharInstance:SetTalkCharCos(a)	
+end
+
+-- 코스츔_복귀 
+function CostumeReturn(a)
+	print("CostumeReturn : " .. a)
+	GameSwitchInstance:ReturnScriptCosData(a)
+end
+
+-- 배경_설정
+function SetBackground(a, b)
+	print("SetBackground : " .. a .. ", " .. b)
+	IngameEventInstance:StopSkip()
+	TheaterMapInstance:SetMap(a, b)
+end
+
+-- 카메라_집중
+function CameraFocusOn(a, b, c)
+	print("CameraFocusOn : " .. a .. " , " .. b .. " , " .. c)
+	_camera_focus_switch = true
+	SlmInstance:CameraFocusOn(a, b, c)
+	Lua_ProcCameraFocus()
+end
+
+-- 카메라_집중해제
+function CameraFocusOff(a)
+	print("CameraFocusOff : " .. a)
+	_camera_focus_switch = true
+	SlmInstance:CameraFocusOff(a, b, c)
+	Lua_ProcCameraFocus()
+end
+
+function Lua_ProcCameraFocus()
+	while true do
+		if _camera_focus_switch == true then
+			cameraFocusProcStatus = SlmInstance:ProcEvent_CameraFocus()
+			if cameraFocusProcStatus == true then
+				_camera_focus_switch = false
+				break
+			end
+		end
+		coroutine.yield()
+	end
+end
+
+-- 카메라_확대
+function CameraZoom(a, b, c)
+	print("CameraZoom : " .. a .. " , " .. b .. " , " .. c)
+	_camera_zoom_switch = true
+	SlmInstance:CameraZoom(a, b, c)
+	Lua_ProcCameraZoom()
+end
+
+function Lua_ProcCameraZoom()
+	while true do
+		if _camera_zoom_switch == true then
+			cameraZoomProcStatus = SlmInstance:ProcEvent_FieldZoom()
+			if cameraZoomProcStatus == true then
+				_camera_zoom_switch = false
+				break
+			end
+		end
+		coroutine.yield()
+	end
+end
+
+-- 카메라
+function CameraMove(a, b, c)
+	print("CameraMove : " .. a .. " , " .. b .. " , " .. c)
+	IngameEventInstance:StopSkip()
+
+	_camera_normal_move_switch = true
+	SlmInstance:CameraMove(a, b, c)
+	Lua_ProcCameraNormalMove()
+end
+

@@ -1,0 +1,35 @@
+{
+  "name": "roomofprey-web",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Native web reimplementation of Room of Prey 1. Reverse engineering and resource recovery in progress.",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "test:extract": "node scripts/run-python.mjs -m unittest discover -s tests -p test_extract_assets.py -v",
+    "assets:verify": "node scripts/run-python.mjs scripts/verify_extracted_assets.py",
+    "dev": "node scripts/dev-server.mjs",
+    "build": "node scripts/build.mjs",
+    "preview:pages": "node scripts/preview-pages.mjs",
+    "qa:headless": "node scripts/qa-headless.mjs",
+    "rop2:regen": "node tests/fixtures/rop2-routes/regen.mjs",
+    "rop3:regen": "node tests/fixtures/rop3-routes/regen.mjs",
+    "qa:static": "node scripts/qa-static.mjs",
+    "qa:fuzz": "node scripts/qa-fuzz.mjs",
+    "qa:quick": "node scripts/qa-maintain.mjs quick",
+    "qa:regression": "node scripts/qa-maintain.mjs regression",
+    "qa:release": "node scripts/qa-maintain.mjs release",
+    "rop:audit:verify": "node tools/rop-audit/verify-result.mjs",
+    "extract": "node scripts/run-python.mjs scripts/extract_assets.py",
+    "sprites": "node scripts/run-python.mjs scripts/inspect_sprites.py",
+    "font": "node scripts/extract_font.mjs"
+  },
+  "engines": {
+    "node": "^22.13.0 || >=24"
+  },
+  "devDependencies": {
+    "eslint": "10.10.0",
+    "globals": "17.12.0",
+    "playwright-core": "1.62.1"
+  }
+}

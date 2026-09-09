@@ -1,0 +1,13520 @@
+{
+ "provenance": {
+  "what": "New Game serial 0 (row 111, fresh store): maps 21..23, 1300 steps, ends map 23 block 23000 holding item 31. First half of the New Game touch replay.",
+  "source": "D:/p6-brief/tmp-SV4/story-0-29.json segment 0 (serial 0, row 111)",
+  "plan": "segments[0].plan copied VERBATIM (deep-equal checked below); never hand-edited. Solver: branch sv4 8d73224b, SV1-solver.md s.11.",
+  "sha256_plan": "90d770cdf092ee92880972d84729d545b69e7304e3b6cd0d07f8f808b0a404cd",
+  "amended": "INT6d: steps 394 (tap uid5->uid14, stale at dropped; fa MF4 retarget, gate step-394 red x2) + 439-442 (use11 uid2->uid3, 7020->7030) + 446-452 (use11 uid2->uid4, 7020->7040; uid2 spent after first wire) per the INT6 solver live-tap solution (verified macro) and the byte-parallel story-plan fix; the sha256_plan above still identifies the SV4 source (verbatim broken ONLY at these steps; solver regen of the full serial impossible: stuck at map 23)."
+ },
+ "plan": {
+  "dsl": "1.1",
+  "start": {
+   "episodeRow": 111,
+   "setup": [
+    {
+     "startEpisode": {
+      "epiNum": 0,
+      "goalIdx": 111
+     }
+    },
+    {
+     "loadField": 0
+    },
+    {
+     "mapFirst": true
+    }
+   ]
+  },
+  "steps": [
+   {
+    "a": "advance",
+    "expect": {
+     "block": 21000,
+     "map": 21,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 21000,
+     "map": 21,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 21000,
+     "map": 21,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 21000,
+     "map": 21,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 21000,
+     "map": 21,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 21000,
+     "map": 21,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 21000,
+     "map": 21,
+     "waits": "",
+     "item": []
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 1,
+    "at": {
+     "x": 1078,
+     "y": 291
+    },
+    "expect": {
+     "block": 21020,
+     "map": 21,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 21020,
+     "map": 21,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 21020,
+     "map": 21,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 21020,
+     "map": 21,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 21020,
+     "map": 21,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 21020,
+     "map": 21,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 21020,
+     "map": 21,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 21020,
+     "map": 21,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 21025,
+     "map": 133,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 21025,
+     "map": 133,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 21025,
+     "map": 133,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2000,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2000,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2000,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2000,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2000,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2000,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2000,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2000,
+     "map": 1,
+     "waits": "qte",
+     "item": []
+    }
+   },
+   {
+    "a": "qte",
+    "kind": "tab",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2007,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2100,
+     "map": 159,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2100,
+     "map": 159,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2100,
+     "map": 159,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2101,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2101,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2101,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2101,
+     "map": 1,
+     "waits": "",
+     "item": []
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 2,
+    "at": {
+     "x": 964,
+     "y": 452
+    },
+    "expect": {
+     "block": 2020,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2020,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2020,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2020,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2020,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2020,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2020,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2020,
+     "map": 1,
+     "waits": "",
+     "item": []
+    }
+   },
+   {
+    "a": "menu",
+    "mode": 2,
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2014,
+     "map": 1,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 2013,
+     "map": 2,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3000,
+     "map": 3,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3000,
+     "map": 3,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3000,
+     "map": 3,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3000,
+     "map": 3,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3000,
+     "map": 3,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3000,
+     "map": 3,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3000,
+     "map": 3,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3000,
+     "map": 3,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3000,
+     "map": 3,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3000,
+     "map": 3,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3000,
+     "map": 3,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3000,
+     "map": 3,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3010,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3010,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3010,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3010,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3010,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3010,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3010,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3010,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3010,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3010,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3010,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3010,
+     "map": 16,
+     "waits": "choice",
+     "item": []
+    }
+   },
+   {
+    "a": "choice",
+    "row": 0,
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3011,
+     "map": 16,
+     "waits": "qte",
+     "item": []
+    }
+   },
+   {
+    "a": "qte",
+    "kind": "slide",
+    "expect": {
+     "block": 3014,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3014,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3014,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3014,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3014,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3111,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3111,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3111,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3111,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3111,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3111,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3111,
+     "map": 16,
+     "waits": "qte",
+     "item": []
+    }
+   },
+   {
+    "a": "qte",
+    "kind": "tab",
+    "expect": {
+     "block": 3016,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3016,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3016,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3016,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3016,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3016,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3016,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3016,
+     "map": 16,
+     "waits": "qte",
+     "item": []
+    }
+   },
+   {
+    "a": "qte",
+    "kind": "release",
+    "expect": {
+     "block": 3018,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3018,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3018,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3018,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3018,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3018,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3018,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3018,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3018,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3018,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3018,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3018,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 3018,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4000,
+     "map": 4,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4000,
+     "map": 4,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4000,
+     "map": 4,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4000,
+     "map": 4,
+     "waits": "",
+     "item": []
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 3,
+    "at": {
+     "x": 358,
+     "y": 399
+    },
+    "expect": {
+     "block": 4030,
+     "map": 4,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4030,
+     "map": 4,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4030,
+     "map": 4,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4030,
+     "map": 4,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4030,
+     "map": 4,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4030,
+     "map": 4,
+     "waits": "",
+     "item": []
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 4,
+    "at": {
+     "x": 1128,
+     "y": 374
+    },
+    "expect": {
+     "block": 4040,
+     "map": 4,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4040,
+     "map": 4,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4040,
+     "map": 4,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4040,
+     "map": 4,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4040,
+     "map": 4,
+     "waits": "itempop",
+     "item": [
+      1
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "wait": "itempop",
+    "expect": {
+     "block": 4040,
+     "map": 4,
+     "waits": "",
+     "item": [
+      1
+     ]
+    }
+   },
+   {
+    "a": "use",
+    "item": 1,
+    "uid": 3,
+    "at": {
+     "x": 358,
+     "y": 399
+    },
+    "expect": {
+     "block": 4030,
+     "map": 4,
+     "waits": "text",
+     "item": [
+      1
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4030,
+     "map": 4,
+     "waits": "text",
+     "item": [
+      1
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4030,
+     "map": 4,
+     "waits": "text",
+     "item": [
+      1
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4030,
+     "map": 4,
+     "waits": "text",
+     "item": [
+      1
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4030,
+     "map": 4,
+     "waits": "text",
+     "item": [
+      1
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4030,
+     "map": 4,
+     "waits": "text",
+     "item": [
+      1
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4030,
+     "map": 4,
+     "waits": "text",
+     "item": [
+      1
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4030,
+     "map": 4,
+     "waits": "text",
+     "item": [
+      1
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4030,
+     "map": 4,
+     "waits": "",
+     "item": []
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 12,
+    "at": {
+     "x": 919,
+     "y": 733
+    },
+    "expect": {
+     "block": 4120,
+     "map": 4,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4120,
+     "map": 4,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4120,
+     "map": 4,
+     "waits": "itempop",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "wait": "itempop",
+    "expect": {
+     "block": 4120,
+     "map": 4,
+     "waits": "",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "use",
+    "item": 2,
+    "uid": 3,
+    "at": {
+     "x": 358,
+     "y": 399
+    },
+    "expect": {
+     "block": 4030,
+     "map": 4,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4030,
+     "map": 4,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4030,
+     "map": 4,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4030,
+     "map": 4,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4030,
+     "map": 4,
+     "waits": "qte",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "qte",
+    "kind": "release",
+    "expect": {
+     "block": 4039,
+     "map": 4,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4039,
+     "map": 4,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 4039,
+     "map": 4,
+     "waits": "",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 3,
+    "at": {
+     "x": 358,
+     "y": 399
+    },
+    "expect": {
+     "block": 5000,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5000,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5000,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5000,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5000,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5000,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5000,
+     "map": 5,
+     "waits": "",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 3,
+    "at": {
+     "x": 506,
+     "y": 162
+    },
+    "expect": {
+     "block": 5030,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5030,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5030,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5030,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5030,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5030,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5030,
+     "map": 5,
+     "waits": "",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 5,
+    "at": {
+     "x": 556,
+     "y": 706
+    },
+    "expect": {
+     "block": 5050,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5050,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5050,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5054,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5054,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5054,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5054,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5054,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5054,
+     "map": 5,
+     "waits": "itempop",
+     "item": [
+      2,
+      3
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "wait": "itempop",
+    "expect": {
+     "block": 5054,
+     "map": 5,
+     "waits": "",
+     "item": [
+      2,
+      3
+     ]
+    }
+   },
+   {
+    "a": "use",
+    "item": 3,
+    "uid": 3,
+    "at": {
+     "x": 506,
+     "y": 162
+    },
+    "expect": {
+     "block": 5030,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2,
+      3
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5030,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2,
+      3
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5030,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2,
+      3
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5030,
+     "map": 5,
+     "waits": "",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "use",
+    "item": 2,
+    "uid": 2,
+    "at": {
+     "x": 174,
+     "y": 553
+    },
+    "expect": {
+     "block": 5020,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5020,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5020,
+     "map": 5,
+     "waits": "qte",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "qte",
+    "kind": "release",
+    "expect": {
+     "block": 5026,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5026,
+     "map": 5,
+     "waits": "text",
+     "item": [
+      2
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5026,
+     "map": 5,
+     "waits": "",
+     "item": []
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 6,
+    "at": {
+     "x": 107,
+     "y": 170
+    },
+    "expect": {
+     "block": 5060,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5060,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5060,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5060,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5060,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5060,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5060,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5060,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5060,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5060,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5060,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5060,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5060,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5060,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5060,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5060,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5060,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5060,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5060,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5060,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5060,
+     "map": 5,
+     "waits": "choice",
+     "item": []
+    }
+   },
+   {
+    "a": "choice",
+    "row": 1,
+    "expect": {
+     "block": 5012,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5012,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5012,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5012,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5012,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5012,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5012,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5012,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5012,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5012,
+     "map": 5,
+     "waits": "qte",
+     "item": []
+    }
+   },
+   {
+    "a": "qte",
+    "kind": "rush",
+    "expect": {
+     "block": 5013,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5013,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5013,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5013,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5013,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5013,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5013,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5013,
+     "map": 5,
+     "waits": "choice",
+     "item": []
+    }
+   },
+   {
+    "a": "choice",
+    "row": 1,
+    "expect": {
+     "block": 5016,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5016,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5016,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5016,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5016,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5016,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5016,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5016,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5016,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5016,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5016,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5016,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5016,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5016,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5016,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5016,
+     "map": 5,
+     "waits": "qte",
+     "item": []
+    }
+   },
+   {
+    "a": "qte",
+    "kind": "release",
+    "expect": {
+     "block": 5017,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5017,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5017,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5017,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5017,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5017,
+     "map": 5,
+     "waits": "qte",
+     "item": []
+    }
+   },
+   {
+    "a": "qte",
+    "kind": "timing",
+    "expect": {
+     "block": 5019,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5019,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5019,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 5019,
+     "map": 5,
+     "waits": "qte",
+     "item": []
+    }
+   },
+   {
+    "a": "qte",
+    "kind": "slide",
+    "expect": {
+     "block": 5121,
+     "map": 5,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6000,
+     "map": 6,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6000,
+     "map": 6,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6000,
+     "map": 6,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6000,
+     "map": 6,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6000,
+     "map": 6,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6000,
+     "map": 6,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6000,
+     "map": 6,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6000,
+     "map": 6,
+     "waits": "",
+     "item": []
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 5,
+    "at": {
+     "x": 715,
+     "y": 73
+    },
+    "expect": {
+     "block": 6050,
+     "map": 6,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6050,
+     "map": 6,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6050,
+     "map": 6,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6050,
+     "map": 6,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6050,
+     "map": 6,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6050,
+     "map": 6,
+     "waits": "",
+     "item": []
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 7,
+    "at": {
+     "x": 1210,
+     "y": 613
+    },
+    "expect": {
+     "block": 6070,
+     "map": 6,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6070,
+     "map": 6,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6070,
+     "map": 6,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6070,
+     "map": 6,
+     "waits": "itempop",
+     "item": [
+      4
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "wait": "itempop",
+    "expect": {
+     "block": 6070,
+     "map": 6,
+     "waits": "",
+     "item": [
+      4
+     ]
+    }
+   },
+   {
+    "a": "use",
+    "item": 4,
+    "uid": 5,
+    "at": {
+     "x": 715,
+     "y": 73
+    },
+    "expect": {
+     "block": 6050,
+     "map": 6,
+     "waits": "text",
+     "item": [
+      4
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6050,
+     "map": 6,
+     "waits": "text",
+     "item": [
+      4
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6050,
+     "map": 6,
+     "waits": "text",
+     "item": [
+      4
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6050,
+     "map": 6,
+     "waits": "text",
+     "item": [
+      4
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6050,
+     "map": 6,
+     "waits": "",
+     "item": []
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 14,
+    "expect": {
+     "block": 6050,
+     "map": 6,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6050,
+     "map": 6,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6050,
+     "map": 6,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6050,
+     "map": 6,
+     "waits": "itempop",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "wait": "itempop",
+    "expect": {
+     "block": 6050,
+     "map": 6,
+     "waits": "",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "use",
+    "item": 5,
+    "uid": 2,
+    "at": {
+     "x": 307,
+     "y": 454
+    },
+    "expect": {
+     "block": 6020,
+     "map": 6,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6020,
+     "map": 6,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6020,
+     "map": 6,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6020,
+     "map": 6,
+     "waits": "qte",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "qte",
+    "kind": "rush",
+    "expect": {
+     "block": 6026,
+     "map": 6,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6026,
+     "map": 6,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6026,
+     "map": 6,
+     "waits": "",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 2,
+    "at": {
+     "x": 307,
+     "y": 454
+    },
+    "expect": {
+     "block": 6020,
+     "map": 6,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 6020,
+     "map": 6,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7000,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7000,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7000,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7000,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7000,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7000,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7000,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7000,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7000,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7000,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7000,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7000,
+     "map": 7,
+     "waits": "",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "pan",
+    "dx": 143,
+    "dy": 0,
+    "expect": {
+     "cam": {
+      "x": 143,
+      "y": 0
+     },
+     "map": 7,
+     "waits": "",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 19,
+    "at": {
+     "x": 1274,
+     "y": 627
+    },
+    "expect": {
+     "block": 7050,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7050,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7050,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7050,
+     "map": 7,
+     "waits": "itempop",
+     "item": [
+      5,
+      12
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "wait": "itempop",
+    "expect": {
+     "block": 7050,
+     "map": 7,
+     "waits": "",
+     "item": [
+      5,
+      12
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 10,
+    "at": {
+     "x": 322,
+     "y": 571
+    },
+    "expect": {
+     "block": 7100,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      12
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7100,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      12
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7100,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      12
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7100,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      12
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7100,
+     "map": 7,
+     "waits": "itempop",
+     "item": [
+      5,
+      12,
+      13
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "wait": "itempop",
+    "expect": {
+     "block": 7100,
+     "map": 7,
+     "waits": "",
+     "item": [
+      5,
+      12,
+      13
+     ]
+    }
+   },
+   {
+    "a": "merge",
+    "x": 12,
+    "y": 13,
+    "expect": {
+     "block": 7015,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      11
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7015,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      11
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7015,
+     "map": 7,
+     "waits": "",
+     "item": [
+      5,
+      11
+     ]
+    }
+   },
+   {
+    "a": "use",
+    "item": 11,
+    "uid": 2,
+    "at": {
+     "x": 950,
+     "y": 413
+    },
+    "expect": {
+     "block": 7020,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      11
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7020,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      11
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7020,
+     "map": 7,
+     "waits": "itempop",
+     "item": [
+      5,
+      11,
+      6
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "wait": "itempop",
+    "expect": {
+     "block": 7020,
+     "map": 7,
+     "waits": "",
+     "item": [
+      5,
+      11,
+      6
+     ]
+    }
+   },
+   {
+    "a": "use",
+    "item": 11,
+    "uid": 3,
+    "at": {
+     "x": 268,
+     "y": 413
+    },
+    "expect": {
+     "block": 7030,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      11,
+      6
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7030,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      11,
+      6
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7030,
+     "map": 7,
+     "waits": "itempop",
+     "item": [
+      5,
+      11,
+      6,
+      6
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "wait": "itempop",
+    "expect": {
+     "block": 7030,
+     "map": 7,
+     "waits": "",
+     "item": [
+      5,
+      11,
+      6,
+      6
+     ]
+    }
+   },
+   {
+    "a": "merge",
+    "x": 6,
+    "y": 6,
+    "expect": {
+     "block": 7012,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      11,
+      9
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7012,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      11,
+      9
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7012,
+     "map": 7,
+     "waits": "",
+     "item": [
+      5,
+      11,
+      9
+     ]
+    }
+   },
+   {
+    "a": "use",
+    "item": 11,
+    "uid": 4,
+    "at": {
+     "x": 87,
+     "y": 528
+    },
+    "expect": {
+     "block": 7040,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      11,
+      9
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7040,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      11,
+      9
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7040,
+     "map": 7,
+     "waits": "itempop",
+     "item": [
+      5,
+      11,
+      9,
+      6
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "wait": "itempop",
+    "expect": {
+     "block": 7040,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      11,
+      9,
+      6
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7040,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      11,
+      9,
+      6
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7040,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      11,
+      9,
+      6
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7040,
+     "map": 7,
+     "waits": "",
+     "item": [
+      5,
+      9,
+      6
+     ]
+    }
+   },
+   {
+    "a": "merge",
+    "x": 9,
+    "y": 6,
+    "expect": {
+     "block": 7013,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      10
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7013,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      10
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7013,
+     "map": 7,
+     "waits": "",
+     "item": [
+      5,
+      10
+     ]
+    }
+   },
+   {
+    "a": "use",
+    "item": 5,
+    "uid": 6,
+    "at": {
+     "x": 1034,
+     "y": 127
+    },
+    "expect": {
+     "block": 7060,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      10
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7060,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      10
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7060,
+     "map": 7,
+     "waits": "",
+     "item": [
+      5,
+      10
+     ]
+    }
+   },
+   {
+    "a": "use",
+    "item": 10,
+    "uid": 15,
+    "at": {
+     "x": 1272,
+     "y": 40
+    },
+    "expect": {
+     "block": 7150,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      10
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7150,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      10
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7150,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5,
+      10
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7150,
+     "map": 7,
+     "waits": "",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 6,
+    "at": {
+     "x": 1034,
+     "y": 127
+    },
+    "expect": {
+     "block": 7060,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7060,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 7060,
+     "map": 7,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8000,
+     "map": 8,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8000,
+     "map": 8,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8000,
+     "map": 8,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8000,
+     "map": 8,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8000,
+     "map": 8,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8000,
+     "map": 8,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8000,
+     "map": 8,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8000,
+     "map": 8,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8000,
+     "map": 8,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8000,
+     "map": 8,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8000,
+     "map": 8,
+     "waits": "",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "use",
+    "item": 5,
+    "uid": 4,
+    "at": {
+     "x": 931,
+     "y": 475
+    },
+    "expect": {
+     "block": 8040,
+     "map": 8,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8040,
+     "map": 8,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8040,
+     "map": 8,
+     "waits": "qte",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "qte",
+    "kind": "rush",
+    "expect": {
+     "block": 8045,
+     "map": 8,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8045,
+     "map": 8,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8045,
+     "map": 8,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8045,
+     "map": 8,
+     "waits": "text",
+     "item": [
+      5
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8045,
+     "map": 8,
+     "waits": "",
+     "item": []
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 2,
+    "at": {
+     "x": 769,
+     "y": 492
+    },
+    "expect": {
+     "block": 8020,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8020,
+     "map": 8,
+     "waits": "minigame",
+     "item": []
+    }
+   },
+   {
+    "a": "minigame",
+    "kind": "roll",
+    "input": [
+     3,
+     1,
+     9,
+     5
+    ],
+    "expect": {
+     "block": 8023,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8023,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8023,
+     "map": 8,
+     "waits": "",
+     "item": []
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 8,
+    "at": {
+     "x": 778,
+     "y": 407
+    },
+    "expect": {
+     "block": 8030,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8030,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8030,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8030,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8030,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8482,
+     "map": 8,
+     "waits": "qte",
+     "item": []
+    }
+   },
+   {
+    "a": "qte",
+    "kind": "slide",
+    "expect": {
+     "block": 8010,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8010,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8010,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8010,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8010,
+     "map": 8,
+     "waits": "qte",
+     "item": []
+    }
+   },
+   {
+    "a": "qte",
+    "kind": "tab",
+    "expect": {
+     "block": 8012,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8012,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8012,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8012,
+     "map": 8,
+     "waits": "qte",
+     "item": []
+    }
+   },
+   {
+    "a": "qte",
+    "kind": "slide",
+    "expect": {
+     "block": 8014,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8014,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8014,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8014,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8014,
+     "map": 8,
+     "waits": "qte",
+     "item": []
+    }
+   },
+   {
+    "a": "qte",
+    "kind": "timing",
+    "expect": {
+     "block": 8016,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8016,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8016,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8016,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8016,
+     "map": 8,
+     "waits": "qte",
+     "item": []
+    }
+   },
+   {
+    "a": "qte",
+    "kind": "timing",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8018,
+     "map": 8,
+     "waits": "talk",
+     "item": []
+    }
+   },
+   {
+    "a": "talent",
+    "answer": 0,
+    "expect": {
+     "block": 8361,
+     "map": 8,
+     "waits": "talk",
+     "item": []
+    }
+   },
+   {
+    "a": "talent",
+    "answer": 0,
+    "expect": {
+     "block": 8371,
+     "map": 8,
+     "waits": "talk",
+     "item": []
+    }
+   },
+   {
+    "a": "talent",
+    "answer": 0,
+    "expect": {
+     "block": 8381,
+     "map": 8,
+     "waits": "talk",
+     "item": []
+    }
+   },
+   {
+    "a": "talent",
+    "answer": 1,
+    "expect": {
+     "block": 8392,
+     "map": 8,
+     "waits": "talk",
+     "item": []
+    }
+   },
+   {
+    "a": "talent",
+    "answer": 1,
+    "expect": {
+     "block": 8402,
+     "map": 8,
+     "waits": "talk",
+     "item": []
+    }
+   },
+   {
+    "a": "talent",
+    "answer": 1,
+    "expect": {
+     "block": 8422,
+     "map": 8,
+     "waits": "talk",
+     "item": []
+    }
+   },
+   {
+    "a": "talent",
+    "answer": 0,
+    "expect": {
+     "block": 8431,
+     "map": 8,
+     "waits": "talk",
+     "item": []
+    }
+   },
+   {
+    "a": "talent",
+    "answer": 1,
+    "expect": {
+     "block": 8442,
+     "map": 8,
+     "waits": "talk",
+     "item": []
+    }
+   },
+   {
+    "a": "talent",
+    "answer": 1,
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8452,
+     "map": 8,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8470,
+     "map": 21,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8470,
+     "map": 21,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8470,
+     "map": 21,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8473,
+     "map": 21,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 8473,
+     "map": 21,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9000,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9000,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9000,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9000,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9000,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9000,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9000,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9000,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9000,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9000,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9000,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9000,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9000,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9000,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9000,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9000,
+     "map": 9,
+     "waits": "",
+     "item": []
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 2,
+    "at": {
+     "x": 240,
+     "y": 125
+    },
+    "expect": {
+     "block": 9020,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9020,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9020,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9020,
+     "map": 9,
+     "waits": "minigame",
+     "item": []
+    }
+   },
+   {
+    "a": "minigame",
+    "kind": "keypad",
+    "input": "1189",
+    "expect": {
+     "block": 9025,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9025,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9025,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9025,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9025,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9025,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9025,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9025,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9025,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9025,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9025,
+     "map": 9,
+     "waits": "itempop",
+     "item": [
+      16
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "wait": "itempop",
+    "expect": {
+     "block": 9025,
+     "map": 9,
+     "waits": "",
+     "item": [
+      16
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 8,
+    "at": {
+     "x": 768,
+     "y": 306
+    },
+    "expect": {
+     "block": 9080,
+     "map": 9,
+     "waits": "text",
+     "item": [
+      16
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9080,
+     "map": 9,
+     "waits": "text",
+     "item": [
+      16
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9080,
+     "map": 9,
+     "waits": "itempop",
+     "item": [
+      16,
+      17
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "wait": "itempop",
+    "expect": {
+     "block": 9080,
+     "map": 9,
+     "waits": "",
+     "item": [
+      16,
+      17
+     ]
+    }
+   },
+   {
+    "a": "use",
+    "item": 17,
+    "uid": 4,
+    "at": {
+     "x": 930,
+     "y": 259
+    },
+    "expect": {
+     "block": 9040,
+     "map": 9,
+     "waits": "text",
+     "item": [
+      16,
+      17
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9040,
+     "map": 9,
+     "waits": "text",
+     "item": [
+      16,
+      17
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9040,
+     "map": 9,
+     "waits": "",
+     "item": [
+      16
+     ]
+    }
+   },
+   {
+    "a": "use",
+    "item": 16,
+    "uid": 4,
+    "at": {
+     "x": 930,
+     "y": 259
+    },
+    "expect": {
+     "block": 9040,
+     "map": 9,
+     "waits": "text",
+     "item": [
+      16
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9040,
+     "map": 9,
+     "waits": "text",
+     "item": [
+      16
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9040,
+     "map": 9,
+     "waits": "text",
+     "item": [
+      16
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9040,
+     "map": 9,
+     "waits": "itempop",
+     "item": [
+      16,
+      18
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "wait": "itempop",
+    "expect": {
+     "block": 9040,
+     "map": 9,
+     "waits": "",
+     "item": [
+      16,
+      18
+     ]
+    }
+   },
+   {
+    "a": "use",
+    "item": 16,
+    "uid": 2,
+    "at": {
+     "x": 240,
+     "y": 125
+    },
+    "expect": {
+     "block": 9020,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9020,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9020,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9020,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9020,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9020,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 9020,
+     "map": 9,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 10000,
+     "map": 10,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 11003,
+     "map": 160,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 11003,
+     "map": 160,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 11003,
+     "map": 160,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 11003,
+     "map": 160,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 11003,
+     "map": 160,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 11003,
+     "map": 160,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 11003,
+     "map": 160,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 11003,
+     "map": 160,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 11003,
+     "map": 160,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 11003,
+     "map": 160,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 11003,
+     "map": 160,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 11003,
+     "map": 160,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 12000,
+     "map": 12,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 12000,
+     "map": 12,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 12000,
+     "map": 12,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 12000,
+     "map": 12,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 12000,
+     "map": 12,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 12000,
+     "map": 12,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 12000,
+     "map": 12,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 12000,
+     "map": 12,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 12000,
+     "map": 12,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 12000,
+     "map": 12,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 12000,
+     "map": 12,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 12000,
+     "map": 12,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 12000,
+     "map": 12,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 12000,
+     "map": 12,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 13000,
+     "map": 13,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 14000,
+     "map": 14,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 15000,
+     "map": 15,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 15000,
+     "map": 15,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 15000,
+     "map": 15,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 15000,
+     "map": 15,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 15000,
+     "map": 15,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 15000,
+     "map": 15,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 15000,
+     "map": 15,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 15000,
+     "map": 15,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 16000,
+     "map": 16,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17000,
+     "map": 17,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17000,
+     "map": 17,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17000,
+     "map": 17,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17000,
+     "map": 17,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17000,
+     "map": 17,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17000,
+     "map": 17,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17000,
+     "map": 17,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17000,
+     "map": 17,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17000,
+     "map": 17,
+     "waits": "itempop",
+     "item": [
+      19
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "wait": "itempop",
+    "expect": {
+     "block": 17000,
+     "map": 17,
+     "waits": "itempop",
+     "item": [
+      19,
+      20
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "wait": "itempop",
+    "expect": {
+     "block": 17000,
+     "map": 17,
+     "waits": "itempop",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "wait": "itempop",
+    "expect": {
+     "block": 17000,
+     "map": 17,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "pass",
+    "item": 19,
+    "char": 1,
+    "expect": {
+     "block": 17015,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17015,
+     "map": 17,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 2,
+    "at": {
+     "x": 1131,
+     "y": 374
+    },
+    "expect": {
+     "block": 17020,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17020,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17020,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17020,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17020,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17020,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17020,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17020,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17020,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17020,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17020,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17020,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17020,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17020,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17020,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17020,
+     "map": 17,
+     "waits": "itempop",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "wait": "itempop",
+    "expect": {
+     "block": 17020,
+     "map": 17,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "pass",
+    "item": 19,
+    "char": 1,
+    "expect": {
+     "block": 17015,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17015,
+     "map": 17,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 3,
+    "at": {
+     "x": 385,
+     "y": 514
+    },
+    "expect": {
+     "block": 17030,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17030,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17030,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17030,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17030,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17030,
+     "map": 17,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "pass",
+    "item": 75,
+    "char": 0,
+    "expect": {
+     "block": 17016,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17016,
+     "map": 17,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 5,
+    "at": {
+     "x": 799,
+     "y": 681
+    },
+    "expect": {
+     "block": 17050,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17050,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17050,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17050,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17050,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17050,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17050,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17050,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17050,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17050,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17050,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17050,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17050,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17050,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17050,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17050,
+     "map": 17,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "menu",
+    "mode": 2,
+    "expect": {
+     "block": 17013,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17013,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17013,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17013,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17013,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17013,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17013,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17013,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17013,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17013,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17013,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17013,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17013,
+     "map": 17,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 17013,
+     "map": 17,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 3,
+    "at": {
+     "x": 385,
+     "y": 514
+    },
+    "expect": {
+     "block": 18000,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18000,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18000,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18000,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18000,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18000,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18000,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18000,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18000,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18000,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18000,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18000,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18000,
+     "map": 18,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "use",
+    "item": 20,
+    "expect": {
+     "block": 18014,
+     "map": 18,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 4,
+    "at": {
+     "x": 407,
+     "y": 407
+    },
+    "expect": {
+     "block": 18040,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18040,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18040,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18040,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18040,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18040,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18040,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18040,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18040,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18040,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18040,
+     "map": 18,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "use",
+    "item": 20,
+    "expect": {
+     "block": 18014,
+     "map": 18,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 3,
+    "at": {
+     "x": 168,
+     "y": 562
+    },
+    "expect": {
+     "block": 18030,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18030,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18030,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18030,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18030,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18030,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18030,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18030,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18030,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18030,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18030,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18030,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18030,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18030,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18030,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18030,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18030,
+     "map": 18,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "pass",
+    "item": 75,
+    "char": 0,
+    "expect": {
+     "block": 18016,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18016,
+     "map": 18,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 5,
+    "at": {
+     "x": 502,
+     "y": 625
+    },
+    "expect": {
+     "block": 18050,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18050,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18050,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18050,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18050,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18050,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18050,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18050,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18050,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18050,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18050,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18050,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18050,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18050,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18050,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18050,
+     "map": 18,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "menu",
+    "mode": 2,
+    "expect": {
+     "block": 18013,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18013,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18013,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18013,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18013,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18013,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18013,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18013,
+     "map": 18,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 18013,
+     "map": 18,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 4,
+    "at": {
+     "x": 407,
+     "y": 407
+    },
+    "expect": {
+     "block": 19000,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19000,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19000,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19000,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19000,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19000,
+     "map": 19,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "use",
+    "item": 20,
+    "expect": {
+     "block": 19014,
+     "map": 19,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 2,
+    "at": {
+     "x": 1089,
+     "y": 398
+    },
+    "expect": {
+     "block": 19020,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19020,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19020,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19020,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19020,
+     "map": 19,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "pass",
+    "item": 75,
+    "char": 0,
+    "expect": {
+     "block": 19016,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19016,
+     "map": 19,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 4,
+    "at": {
+     "x": 911,
+     "y": 672
+    },
+    "expect": {
+     "block": 19040,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19040,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19040,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19040,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19040,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19040,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19040,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19040,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19040,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19040,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19040,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19040,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19040,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19040,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19040,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19040,
+     "map": 19,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "menu",
+    "mode": 2,
+    "expect": {
+     "block": 19013,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19013,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19013,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19013,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19013,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19013,
+     "map": 19,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "use",
+    "item": 21,
+    "expect": {
+     "block": 19017,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19017,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19017,
+     "map": 19,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 2,
+    "at": {
+     "x": 1089,
+     "y": 398
+    },
+    "expect": {
+     "block": 19020,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19020,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19020,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19020,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19020,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75,
+      21
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 19020,
+     "map": 19,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 2,
+    "at": {
+     "x": 1089,
+     "y": 398
+    },
+    "expect": {
+     "block": 19020,
+     "map": 19,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20000,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20000,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20000,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20000,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20000,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20000,
+     "map": 20,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 2,
+    "at": {
+     "x": 788,
+     "y": 445
+    },
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "use",
+    "item": 20,
+    "expect": {
+     "block": 20014,
+     "map": 20,
+     "waits": "",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "tap",
+    "uid": 2,
+    "at": {
+     "x": 788,
+     "y": 445
+    },
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 20020,
+     "map": 20,
+     "waits": "text",
+     "item": [
+      19,
+      20,
+      75
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 22000,
+     "map": 22,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 22000,
+     "map": 22,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 22000,
+     "map": 22,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 22000,
+     "map": 22,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 22000,
+     "map": 22,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 22000,
+     "map": 22,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 22000,
+     "map": 22,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 22000,
+     "map": 22,
+     "waits": "",
+     "item": []
+    }
+   },
+   {
+    "a": "menu",
+    "mode": 2,
+    "expect": {
+     "block": 22010,
+     "map": 22,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 22010,
+     "map": 22,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 22010,
+     "map": 22,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 22010,
+     "map": 22,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 22010,
+     "map": 22,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 22010,
+     "map": 22,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 22010,
+     "map": 22,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 22010,
+     "map": 22,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 22010,
+     "map": 22,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "text",
+     "item": []
+    }
+   },
+   {
+    "a": "advance",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "itempop",
+     "item": [
+      31
+     ]
+    }
+   },
+   {
+    "a": "advance",
+    "wait": "itempop",
+    "expect": {
+     "block": 23000,
+     "map": 23,
+     "waits": "",
+     "item": [
+      31
+     ]
+    }
+   }
+  ],
+  "end": {
+   "map": 23,
+   "block": 23000
+  }
+ }
+}

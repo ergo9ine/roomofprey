@@ -1,0 +1,176 @@
+{
+ "note": "RoP4 buy-gate reversal + guard-aware entry reach. Native truth: cond-0 (@0x8bbc4, r1 hardcoded 2 @0x8bbe0) tests ONLY gd+0x1847 for any nonzero operand. No flag was set in any VM: the set column is a labelled probe over parsed arms.",
+ "native": {
+  "getBuyItem": "0x91404",
+  "setBuyItem": "0x91388",
+  "cond0": "0x8bbc4",
+  "constId": "0x8bbe0",
+  "cells": {
+   "0": "gd+0x1845",
+   "1": "gd+0x1846",
+   "2": "gd+0x1847"
+  }
+ },
+ "cond0Sites": [
+  {
+   "sys": false,
+   "map": 0,
+   "chunk": 0,
+   "ops": [
+    2
+   ]
+  },
+  {
+   "sys": false,
+   "map": 0,
+   "chunk": 0,
+   "ops": [
+    1
+   ]
+  },
+  {
+   "sys": false,
+   "map": 48,
+   "chunk": 0,
+   "ops": [
+    2
+   ]
+  },
+  {
+   "sys": false,
+   "map": 48,
+   "chunk": 0,
+   "ops": [
+    2
+   ]
+  },
+  {
+   "sys": false,
+   "map": 48,
+   "chunk": 0,
+   "ops": [
+    2
+   ]
+  },
+  {
+   "sys": false,
+   "map": 48,
+   "chunk": 0,
+   "ops": [
+    1
+   ]
+  }
+ ],
+ "scene0": {
+  "c0": "ff03030301fe0201fe010100",
+  "arms": [
+   {
+    "arm": 0,
+    "nodes": "c0[2] F1"
+   },
+   {
+    "arm": 1,
+    "nodes": "c0[1] F1"
+   },
+   {
+    "arm": 2,
+    "nodes": "F0"
+   }
+  ],
+  "F0": "5a010000000050a300",
+  "F1": "5a0100000000503000"
+ },
+ "scene48": {
+  "arms": [
+   {
+    "arm": 0,
+    "nodes": ""
+   },
+   {
+    "arm": 1,
+    "nodes": "c5[37] c0[2] F7"
+   },
+   {
+    "arm": 2,
+    "nodes": "c5[36] c0[2] F1"
+   },
+   {
+    "arm": 3,
+    "nodes": "c5[25] c0[2] F7"
+   },
+   {
+    "arm": 4,
+    "nodes": "c5[6] c0[1] F6"
+   },
+   {
+    "arm": 5,
+    "nodes": "F0"
+   }
+  ]
+ },
+ "op80": {
+  "48F1": [
+   [
+    31,
+    1
+   ]
+  ],
+  "48F0": [
+   [
+    163,
+    0
+   ]
+  ],
+  "0F0": [
+   [
+    163,
+    0
+   ]
+  ],
+  "0F1": [
+   [
+    48,
+    0
+   ]
+  ],
+  "48F4": [
+   [
+    46,
+    0
+   ]
+  ]
+ },
+ "probe": {
+  "base": {
+   "scenes": [
+    0,
+    163
+   ],
+   "banks": []
+  },
+  "buySet": {
+   "scenes": [
+    0,
+    48,
+    163
+   ],
+   "banks": []
+  },
+  "buySetEndOpen": {
+   "scenes": [
+    0,
+    48,
+    163
+   ],
+   "banks": [
+    459
+   ]
+  }
+ },
+ "staticCombined": [
+  0,
+  48,
+  163
+ ],
+ "endingScenes": []
+}

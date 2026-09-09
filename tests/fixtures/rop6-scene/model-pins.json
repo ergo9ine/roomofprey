@@ -1,0 +1,330 @@
+{
+ "marker": "p6-AG",
+ "guest": ".analysis/rop6/native/assets/guest/libmyst2.original.4a6c17d3.arm32",
+ "note": "Bytes and populations re-derived by regen-model-pins.mjs; the rop6-render test recomputes them independently and deep-equals. See AG-models2.md.",
+ "radiusAxis": {
+  "field": "rec+6",
+  "axis": "height",
+  "store": "+0x74 (>>1 = radius @0x1a3d2c/@0x1a3c2c/@0x1a3ce2)",
+  "twinStore": "+0x70 = rec+4 = width (drives centre X @0x1a46b4/@0x1a4008)",
+  "getter": "blx [vtbl,#0x28] @0x1a46a0 on GameUtilDraw::LoadImgSet(28, idx) @0x1a005c result -> cflImageInfo (u16 w@+4 h@+6, the ftt.js parseImageInfos layout)",
+  "square": false,
+  "widgetImgs": [
+   {
+    "i": 0,
+    "w": 288,
+    "h": 288,
+    "square": true
+   },
+   {
+    "i": 1,
+    "w": 288,
+    "h": 288,
+    "square": true
+   },
+   {
+    "i": 2,
+    "w": 36,
+    "h": 36,
+    "square": true
+   },
+   {
+    "i": 3,
+    "w": 61,
+    "h": 239,
+    "square": false
+   },
+   {
+    "i": 4,
+    "w": 442,
+    "h": 218,
+    "square": false
+   },
+   {
+    "i": 5,
+    "w": 330,
+    "h": 330,
+    "square": true
+   },
+   {
+    "i": 6,
+    "w": 370,
+    "h": 370,
+    "square": true
+   },
+   {
+    "i": 7,
+    "w": 139,
+    "h": 88,
+    "square": false
+   },
+   {
+    "i": 8,
+    "w": 139,
+    "h": 88,
+    "square": false
+   }
+  ]
+ },
+ "scratch": {
+  "brushLiteral": 17.5,
+  "completeLiteral": 80,
+  "brushGateSite": "0x1a5450",
+  "ratioSite": "0x1a54b2 vdiv / 0x1a54ba vcmpe / 0x1a54c2 bge"
+ },
+ "talent": {
+  "getSelectScpNumElse": -1,
+  "elseSite": "0x15a606 mov.w r0,#-1"
+ },
+ "timing": {
+  "integerClean": true,
+  "divisor": 100,
+  "bias": 0.5,
+  "storeSite": "0x1a7c2a vcvt.s32.f32 -> 0x1a7c38 vstr",
+  "scale": "[singleton+0x9c] @0x1a7b94 (heap, refused)"
+ },
+ "fillRate": {
+  "storeSites": "0x1a45cc-0x1a45e2 (release) / 0x1a474c (rush)",
+  "formula": "round(scale*[REC+6]/100 + 0.5)/max(a1,1)",
+  "scale": "[singleton+0x9c] @0x1a468a"
+ },
+ "dialLock": {
+  "winCompare": "memcmp(this+0x140 key, this+0x144 dialled, this+0x148 count) @0x1a6bfc, ==0 -> win @0x1a6c02",
+  "keySource": "settled (P6-AW, AV2b-gate round, hand-set after regen): +0x140..143 = s8(cmd+10..13) (int8 idx 2,3,4,5 @0x149d9a-@0x149dc4, +idx stride — leg-1 dead, typeinfo a-vs-h; the gate's +2idx is refuted in AW-minigame.md §2.4); win/lose/sb = s16@14/@16/@18 (int16 idx 6,8,10). Regen alone still writes the old 'refused' sentence — it is a baked string, not a derivation."
+ },
+ "tabAccumulator": {
+  "site": "0x1a3a80-0x1a3aae",
+  "step": "[+0x50] widget record (runtime)",
+  "status": "refused (no shipped constant)"
+ },
+ "windows": {
+  "rushCtor_rec4_to_0x70": {
+   "va": "0x1a46ae",
+   "bytes": [
+    35,
+    103,
+    22,
+    22
+   ]
+  },
+  "rushCtor_rec6_to_0x74": {
+   "va": "0x1a46b0",
+   "bytes": [
+    195,
+    136,
+    99,
+    103,
+    131,
+    136
+   ]
+  },
+  "rushCtor_getter_blx_0x28": {
+   "va": "0x1a469a",
+   "bytes": [
+    3,
+    104,
+    0,
+    33,
+    155,
+    106,
+    152,
+    71
+   ]
+  },
+  "gauge_x_uses_0x78": {
+   "va": "0x1a4008",
+   "bytes": [
+    170,
+    235,
+    107,
+    10,
+    50
+   ]
+  },
+  "timing_int_clean_store": {
+   "va": "0x1a7c2a",
+   "bytes": [
+    253,
+    238,
+    230,
+    106,
+    189,
+    238,
+    199,
+    122,
+    22,
+    238,
+    144,
+    42,
+    186,
+    66,
+    196,
+    237
+   ]
+  },
+  "scratch_ratio_vdiv": {
+   "va": "0x1a54b2",
+   "bytes": [
+    136,
+    238,
+    39,
+    122,
+    223,
+    237,
+    111,
+    122,
+    180,
+    238,
+    231,
+    122,
+    241,
+    238,
+    16,
+    250
+   ]
+  },
+  "scratch_brush_vcmpe": {
+   "va": "0x1a544c",
+   "bytes": [
+    223,
+    237,
+    135,
+    122,
+    244,
+    238,
+    231,
+    170,
+    241,
+    238,
+    16,
+    250
+   ]
+  },
+  "talent_scpnum_else_minus1": {
+   "va": "0x15a5f8",
+   "bytes": [
+    203,
+    178,
+    2,
+    43,
+    3,
+    216,
+    14,
+    49,
+    80,
+    248,
+    33,
+    0,
+    112,
+    71,
+    79,
+    240,
+    255,
+    48
+   ]
+  },
+  "dial_win_compare_call": {
+   "va": "0x1a6bf4",
+   "bytes": [
+    4,
+    245,
+    162,
+    113,
+    4,
+    245,
+    160,
+    112,
+    103,
+    247,
+    226,
+    234,
+    0,
+    40,
+    20,
+    191,
+    2,
+    33,
+    1,
+    33,
+    32,
+    70
+   ]
+  },
+  "release_fill_rate_store": {
+   "va": "0x1a45cc",
+   "bytes": [
+    212,
+    237,
+    31,
+    106,
+    148,
+    237,
+    4,
+    106,
+    184,
+    238,
+    230,
+    122,
+    32,
+    70,
+    248,
+    238,
+    198,
+    122,
+    199,
+    238,
+    39,
+    122
+   ]
+  },
+  "tab_accumulator": {
+   "va": "0x1a3a80",
+   "bytes": [
+    148,
+    237,
+    21,
+    122,
+    212,
+    237,
+    20,
+    122,
+    119,
+    238,
+    39,
+    122,
+    159,
+    237,
+    11,
+    122,
+    244,
+    238,
+    199,
+    122,
+    196,
+    237
+   ]
+  }
+ },
+ "floats": {
+  "scratch_brush_17_5_0x1a566c": 17.5,
+  "scratch_complete_80_0_0x1a5674": 80,
+  "timing_divisor_100_0_0x1a7d64": 100,
+  "timing_bias_0_5_0x1a7d68": 0.5
+ },
+ "population": {
+  "ops": {
+   "slide": 18,
+   "talent": 9,
+   "keypad": 11,
+   "type2": 1,
+   "morse": 3,
+   "roll": 3,
+   "dial": 1,
+   "passD": 5
+  },
+  "judged": 51,
+  "refused": 0,
+  "detail": {},
+  "total": 51
+ }
+}

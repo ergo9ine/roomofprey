@@ -1,0 +1,479 @@
+{
+ "provenance": "derived from .analysis/rop4/spec-minigames/evidence/launch-sites.json (sibling scanner; READ-ONLY source)",
+ "totals": {
+  "sites": 321,
+  "minigame": 31,
+  "qte": 125,
+  "reqOn": 149,
+  "battleStart": 5,
+  "battleEnd": 11
+ },
+ "perSlot": {
+  "0": [
+   {
+    "asset": 255,
+    "band": "B",
+    "scene": 83,
+    "chunk": 29,
+    "rec": 7,
+    "args": [
+     0,
+     80,
+     28,
+     29
+    ],
+    "str": "1"
+   },
+   {
+    "asset": 255,
+    "band": "B",
+    "scene": 83,
+    "chunk": 30,
+    "rec": 2,
+    "args": [
+     0,
+     80,
+     28,
+     29
+    ],
+    "str": "1"
+   }
+  ],
+  "1": [
+   {
+    "asset": 326,
+    "band": "B",
+    "scene": 154,
+    "chunk": 21,
+    "rec": 6,
+    "args": [
+     1,
+     79,
+     28,
+     29
+    ],
+    "str": "1"
+   },
+   {
+    "asset": 326,
+    "band": "B",
+    "scene": 154,
+    "chunk": 22,
+    "rec": 2,
+    "args": [
+     1,
+     79,
+     28,
+     29
+    ],
+    "str": "1"
+   }
+  ],
+  "2": [
+   {
+    "asset": 352,
+    "band": "C",
+    "scene": null,
+    "chunk": 7,
+    "rec": 6,
+    "args": [
+     2,
+     24,
+     24,
+     25
+    ],
+    "str": "0"
+   }
+  ],
+  "3": [
+   {
+    "asset": 352,
+    "band": "C",
+    "scene": null,
+    "chunk": 8,
+    "rec": 6,
+    "args": [
+     3,
+     24,
+     24,
+     25
+    ],
+    "str": "0"
+   }
+  ],
+  "4": [
+   {
+    "asset": 196,
+    "band": "B",
+    "scene": 24,
+    "chunk": 19,
+    "rec": 4,
+    "args": [
+     4,
+     107,
+     21,
+     22
+    ],
+    "str": "1"
+   }
+  ],
+  "5": [
+   {
+    "asset": 192,
+    "band": "B",
+    "scene": 20,
+    "chunk": 14,
+    "rec": 12,
+    "args": [
+     5,
+     49,
+     12,
+     13
+    ],
+    "str": "1"
+   },
+   {
+    "asset": 192,
+    "band": "B",
+    "scene": 20,
+    "chunk": 17,
+    "rec": 4,
+    "args": [
+     5,
+     49,
+     12,
+     13
+    ],
+    "str": "1"
+   }
+  ],
+  "6": [
+   {
+    "asset": 372,
+    "band": "C",
+    "scene": null,
+    "chunk": 21,
+    "rec": 9,
+    "args": [
+     6,
+     71,
+     21,
+     22
+    ],
+    "str": "1"
+   },
+   {
+    "asset": 372,
+    "band": "C",
+    "scene": null,
+    "chunk": 22,
+    "rec": 3,
+    "args": [
+     6,
+     71,
+     21,
+     22
+    ],
+    "str": "1"
+   },
+   {
+    "asset": 379,
+    "band": "C",
+    "scene": null,
+    "chunk": 8,
+    "rec": 9,
+    "args": [
+     6,
+     22,
+     21,
+     22
+    ],
+    "str": "1"
+   },
+   {
+    "asset": 379,
+    "band": "C",
+    "scene": null,
+    "chunk": 9,
+    "rec": 3,
+    "args": [
+     6,
+     22,
+     21,
+     22
+    ],
+    "str": "1"
+   }
+  ],
+  "7": [
+   {
+    "asset": 267,
+    "band": "B",
+    "scene": 95,
+    "chunk": 5,
+    "rec": 15,
+    "args": [
+     7,
+     18,
+     29,
+     30
+    ],
+    "str": "TWOTEN"
+   }
+  ],
+  "8": [
+   {
+    "asset": 197,
+    "band": "B",
+    "scene": 25,
+    "chunk": 11,
+    "rec": 20,
+    "args": [
+     8,
+     18,
+     29,
+     30
+    ],
+    "str": "12369#"
+   },
+   {
+    "asset": 197,
+    "band": "B",
+    "scene": 25,
+    "chunk": 12,
+    "rec": 4,
+    "args": [
+     8,
+     18,
+     29,
+     30
+    ],
+    "str": "12369#"
+   },
+   {
+    "asset": 197,
+    "band": "B",
+    "scene": 25,
+    "chunk": 13,
+    "rec": 4,
+    "args": [
+     8,
+     21,
+     31,
+     32
+    ],
+    "str": "3299#*"
+   },
+   {
+    "asset": 228,
+    "band": "B",
+    "scene": 56,
+    "chunk": 20,
+    "rec": 11,
+    "args": [
+     8,
+     97,
+     28,
+     29
+    ],
+    "str": "412732"
+   },
+   {
+    "asset": 268,
+    "band": "B",
+    "scene": 96,
+    "chunk": 6,
+    "rec": 16,
+    "args": [
+     8,
+     20,
+     29,
+     30
+    ],
+    "str": "175643"
+   },
+   {
+    "asset": 268,
+    "band": "B",
+    "scene": 96,
+    "chunk": 7,
+    "rec": 8,
+    "args": [
+     8,
+     20,
+     29,
+     30
+    ],
+    "str": "175643"
+   },
+   {
+    "asset": 352,
+    "band": "C",
+    "scene": null,
+    "chunk": 23,
+    "rec": 10,
+    "args": [
+     8,
+     78,
+     27,
+     27
+    ],
+    "str": "9732466627"
+   },
+   {
+    "asset": 352,
+    "band": "C",
+    "scene": null,
+    "chunk": 24,
+    "rec": 3,
+    "args": [
+     8,
+     78,
+     27,
+     27
+    ],
+    "str": "9732466627"
+   },
+   {
+    "asset": 357,
+    "band": "C",
+    "scene": null,
+    "chunk": 13,
+    "rec": 2,
+    "args": [
+     8,
+     46,
+     13,
+     14
+    ],
+    "str": "333"
+   }
+  ],
+  "9": [
+   {
+    "asset": 352,
+    "band": "C",
+    "scene": null,
+    "chunk": 25,
+    "rec": 3,
+    "args": [
+     9,
+     80,
+     26,
+     27
+    ],
+    "str": "1"
+   }
+  ],
+  "10": [
+   {
+    "asset": 215,
+    "band": "B",
+    "scene": 43,
+    "chunk": 3,
+    "rec": 23,
+    "args": [
+     10,
+     49,
+     25,
+     25
+    ],
+    "str": "r99l99r99"
+   },
+   {
+    "asset": 215,
+    "band": "B",
+    "scene": 43,
+    "chunk": 5,
+    "rec": 3,
+    "args": [
+     10,
+     53,
+     23,
+     24
+    ],
+    "str": "R14L33R22"
+   },
+   {
+    "asset": 215,
+    "band": "B",
+    "scene": 43,
+    "chunk": 6,
+    "rec": 3,
+    "args": [
+     10,
+     54,
+     23,
+     24
+    ],
+    "str": "R11L33R25"
+   },
+   {
+    "asset": 215,
+    "band": "B",
+    "scene": 43,
+    "chunk": 7,
+    "rec": 3,
+    "args": [
+     10,
+     55,
+     23,
+     24
+    ],
+    "str": "R13L34R21"
+   },
+   {
+    "asset": 215,
+    "band": "B",
+    "scene": 43,
+    "chunk": 8,
+    "rec": 3,
+    "args": [
+     10,
+     53,
+     23,
+     24
+    ],
+    "str": "R14L33R22"
+   },
+   {
+    "asset": 215,
+    "band": "B",
+    "scene": 43,
+    "chunk": 9,
+    "rec": 3,
+    "args": [
+     10,
+     54,
+     23,
+     24
+    ],
+    "str": "R11L33R25"
+   },
+   {
+    "asset": 215,
+    "band": "B",
+    "scene": 43,
+    "chunk": 10,
+    "rec": 3,
+    "args": [
+     10,
+     55,
+     23,
+     24
+    ],
+    "str": "R13L34R21"
+   }
+  ]
+ },
+ "qteKinds": {
+  "0": 1,
+  "1": 37,
+  "2": 34,
+  "3": 32,
+  "4": 6,
+  "5": 10,
+  "6": 1,
+  "7": 4
+ }
+}

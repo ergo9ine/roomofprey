@@ -1,0 +1,415 @@
+{
+  "ending": 1,
+  "source": "ending-1.json",
+  "status": "GUARD-HELD",
+  "corpusStatus": "VERIFIED-STATIC",
+  "steps": [
+    {
+      "at": "title",
+      "act": "newgame",
+      "target": {
+        "control": "newgame",
+        "slot": 1
+      },
+      "expect": {
+        "map": 163,
+        "transition": "0->163"
+      },
+      "evidence": "DOM clicks 터치하여 시작 / 시작 / 새 게임 / 슬롯 1 -> boot enterScene(firstSceneId=0) = loadMap(0) (the loader-frame entry the title performs); scene 0 entry C0: getBuyItem @0x8bbc4 reads buyItems[1] — no in-port writer (spec-play/roots.md §3) -> default F0 op80[163]; op80 @0x8b32c -> ChangeLoadRes @0x96944 -> Scene::LoadScene @0xab4bc (host pairing: op80 value v loads asset 172+v)"
+    },
+    {
+      "at": "scene:163",
+      "act": "tap",
+      "target": {
+        "site": "scene:163",
+        "cond": 6,
+        "cells": [
+          "zones#0@(1,24,16,129)"
+        ]
+      },
+      "expect": {
+        "event": 167,
+        "map": 163
+      },
+      "evidence": "c6 fresh else-arm F3 {op112[167,0,1] SetSwitch 0x70 @0x8b4c8, chunk-final op35[25] event-goto @0x8b7fc} (tap trigger 2: CheckObject @0x5ea0c (doors @0x5ea88 -> colAni @0x5ec4c -> zones @0x5edf8) -> DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010 -> getToken(cond +0x18) @0x9fa74 -> doEvent @0x9fc94)"
+    },
+    {
+      "at": "scene:163",
+      "act": "tap",
+      "target": {
+        "site": "scene:163",
+        "cond": 7,
+        "cells": [
+          "zones#3@(87,45,43,15)"
+        ]
+      },
+      "expect": {
+        "map": 163
+      },
+      "evidence": "c7 fresh -> F5 (dialogue only, no latch: the hub zone #3 has no else-write) (tap trigger 2: CheckObject @0x5ea0c (doors @0x5ea88 -> colAni @0x5ec4c -> zones @0x5edf8) -> DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010 -> getToken(cond +0x18) @0x9fa74 -> doEvent @0x9fc94)"
+    },
+    {
+      "at": "scene:163",
+      "act": "tap",
+      "target": {
+        "site": "scene:163",
+        "cond": 8,
+        "cells": [
+          "zones#2@(107,86,48,57)"
+        ]
+      },
+      "expect": {
+        "event": 170,
+        "map": 163
+      },
+      "evidence": "c8 fresh else-arm F6 {op112[170,0,1], op35[25]} (tap trigger 2: CheckObject @0x5ea0c (doors @0x5ea88 -> colAni @0x5ec4c -> zones @0x5edf8) -> DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010 -> getToken(cond +0x18) @0x9fa74 -> doEvent @0x9fc94)"
+    },
+    {
+      "at": "scene:163",
+      "act": "tap",
+      "target": {
+        "site": "scene:163",
+        "cond": 10,
+        "cells": [
+          "zones#15@(250,131,26,17)"
+        ]
+      },
+      "expect": {
+        "event": 168,
+        "map": 163
+      },
+      "evidence": "c10 fresh else-arm F10 {op112[168,0,1], op35[25]} (tap trigger 2: CheckObject @0x5ea0c (doors @0x5ea88 -> colAni @0x5ec4c -> zones @0x5edf8) -> DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010 -> getToken(cond +0x18) @0x9fa74 -> doEvent @0x9fc94)"
+    },
+    {
+      "at": "scene:163",
+      "act": "tap",
+      "target": {
+        "site": "scene:163",
+        "cond": 9,
+        "cells": [
+          "zones#22@(76,148,21,16)"
+        ]
+      },
+      "expect": {
+        "map": 1,
+        "transitions": [
+          "163->176",
+          "176->28"
+        ],
+        "wait": "route"
+      },
+      "evidence": "c9 fresh else-arm F8 {op112[169,0,1], op35[25]} -> C25 arm0 [167&170&169]+arm1[168] holds -> F25 chunk-final op80[176,0]@190 (the single boot-room exit) -> b348 entry C0 else F0 op80[28,0]@248 -> scene 28 entry C0: arm0[sw456]/arm1[sw415] closed -> default F0 op41[0] LoadRouteSelect @0x87774 parks the one-bar route menu (tap trigger 2: CheckObject @0x5ea0c (doors @0x5ea88 -> colAni @0x5ec4c -> zones @0x5edf8) -> DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010 -> getToken(cond +0x18) @0x9fa74 -> doEvent @0x9fc94)"
+    },
+    {
+      "at": "wait:route",
+      "act": "route",
+      "target": {
+        "bar": 0
+      },
+      "expect": {
+        "map": 1,
+        "transition": "28->1"
+      },
+      "evidence": "product route-bar tap -> respondRoute(0) -> TickEvent latch-0x29 CheckAndDoEvent(255, s8(1)) @0x89420 -> s28 C1 armtop F1 {op112[84,0,1], op80[1,0]@87}"
+    },
+    {
+      "at": "scene:1",
+      "act": "tap",
+      "target": {
+        "site": "scene:1",
+        "cond": 11,
+        "cells": [
+          "doors#0@(294,8,13,119)",
+          "colAni#3@(303,67)"
+        ]
+      },
+      "expect": {
+        "blocked": "scene-1 corridor door: C11 arm1 -> F30 (op80[22,0]@162) is gated on event 39; the sweep (every tappable cond, armed and unarmed, 12 rounds) keeps event 39 = 0 and the door queues only F28 (first tap, latches 25) / F29 / F51 (armed) — NEVER F30"
+      },
+      "evidence": "BLOCKING GUARD for every leg below: event 39 has exactly ONE op112 writer across all 311 banks (s1 F45@66); F45 = C27 (else) whose only producer is the F44 op38 WIN event 27 (win->da @0xc49d8, lose->db @0xc49dc, QTE::getProcEvtNum @0xc49d0); F44 = C24 arm0 [keyword 12] / C26 else; C24 = op35[24]@s1F9 only; F9 = C7 arm0 useItemEq(3) (cond 14 @0x8badc: cursorType==1 + useData==3, @0x8be64); item 3 on s1 = op48[3]@s1F47 only = C29 else, and C29 = op38 win event 29 from F49 (C31); C31 = SOLE referrer F26 (op35[31]@s1F26@13) = C10 arm0 [event 38 + useItemEq(4)] — ITEM 4 HAS ZERO op48/op49 GRANTERS corpus-wide (spec-play/item3.md, tests/rop4-item3.test.js, spec-reach/gate-satisfiable.md §7 dead content) (tap trigger 2: CheckObject @0x5ea0c (doors @0x5ea88 -> colAni @0x5ec4c -> zones @0x5edf8) -> DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010 -> getToken(cond +0x18) @0x9fa74 -> doEvent @0x9fc94)"
+    },
+    {
+      "at": "scene:5",
+      "act": "entry",
+      "target": {
+        "via": "loader-frame enter (frozen corpus enter step; NO real-input route from the boot side is derivable — see guards)",
+        "scene": 5
+      },
+      "expect": {
+        "scene": 5
+      },
+      "evidence": "scene 5 sits behind the s28 route-2 leg (c0 arm0 [event 456]) — 456 sole writer s16 F0@52 inside the sealed door web; and behind the s7 C9 arm1 door (needs arriving on 7 first — circular)"
+    },
+    {
+      "at": "scene:5",
+      "act": "tap",
+      "target": {
+        "site": "scene:5",
+        "cond": 14,
+        "cells": [
+          "zones#1@(177,75)"
+        ]
+      },
+      "expect": {},
+      "evidence": "C14 fresh else-arm F36 latches event 451 (op112[195,1,1]@67) (tap trigger 2 @0x5f38c/@0x8a428/@0x88eb8/@0xa0010/@0x9fa74/@0x9fc94)"
+    },
+    {
+      "at": "scene:5",
+      "act": "tap",
+      "target": {
+        "site": "scene:5",
+        "cond": 12,
+        "cells": [
+          "doors#1@(348,84)"
+        ]
+      },
+      "expect": {},
+      "evidence": "C12 fresh else-arm F32 latches event 450 (op112[194,1,1]@40) (tap trigger 2 @0x5f38c/@0x8a428/@0x88eb8/@0xa0010/@0x9fa74/@0x9fc94)"
+    },
+    {
+      "at": "scene:5",
+      "act": "tap",
+      "target": {
+        "site": "scene:5",
+        "cond": 7,
+        "cells": [
+          "colAni#1@(261,156)"
+        ]
+      },
+      "expect": {},
+      "evidence": "C7 fresh else-arm F13 latches event 452 (op112[196,1,1]@70) (tap trigger 2 @0x5f38c/@0x8a428/@0x88eb8/@0xa0010/@0x9fa74/@0x9fc94)"
+    },
+    {
+      "at": "scene:5",
+      "act": "tap",
+      "target": {
+        "site": "scene:5",
+        "cond": 12,
+        "cells": [
+          "doors#1@(348,84)"
+        ]
+      },
+      "expect": {
+        "map": 7
+      },
+      "evidence": "C12 arm1 [450&451&452] -> F34 op80[7,0]@12 (cond 3 @0x8bc68 triple shape); scene-7 entry C0 default arm3 F0 latches events 462+469 (tap trigger 2 @0x5f38c/@0x8a428/@0x88eb8/@0xa0010/@0x9fa74/@0x9fc94)"
+    },
+    {
+      "at": "scene:7",
+      "act": "tap",
+      "target": {
+        "site": "scene:7",
+        "cond": 7,
+        "cells": [
+          "colAni#1@(153,111)"
+        ]
+      },
+      "expect": {},
+      "evidence": "C7 fresh else-arm F14 latches event 463 (op112[207,1,1]@116) (tap trigger 2 @0x5f38c/@0x8a428/@0x88eb8/@0xa0010/@0x9fa74/@0x9fc94)"
+    },
+    {
+      "at": "scene:7",
+      "act": "tap",
+      "target": {
+        "site": "scene:7",
+        "cond": 7,
+        "cells": [
+          "colAni#1@(153,111)"
+        ]
+      },
+      "expect": {},
+      "evidence": "C7 arm9 [463] F15 latches event 467 + op35[24] (cond 10 @0x8bd78 select latch not yet set — C24 else-arms) (tap trigger 2 @0x5f38c/@0x8a428/@0x88eb8/@0xa0010/@0x9fa74/@0x9fc94)"
+    },
+    {
+      "at": "scene:7",
+      "act": "tap",
+      "target": {
+        "site": "scene:7",
+        "cond": 8,
+        "cells": [
+          "colAni#0@(153,114)"
+        ]
+      },
+      "expect": {},
+      "evidence": "C8 fresh else-arm F20 (idempotent 463) (tap trigger 2 @0x5f38c/@0x8a428/@0x88eb8/@0xa0010/@0x9fa74/@0x9fc94)"
+    },
+    {
+      "at": "scene:7",
+      "act": "tap",
+      "target": {
+        "site": "scene:7",
+        "cond": 9,
+        "cells": [
+          "doors#0@(36,60)"
+        ]
+      },
+      "expect": {
+        "map": 5
+      },
+      "evidence": "C9 fresh else-arm F26 op80[5,0] — the return door (tap trigger 2 @0x5f38c/@0x8a428/@0x88eb8/@0xa0010/@0x9fa74/@0x9fc94)"
+    },
+    {
+      "at": "scene:5",
+      "act": "tap",
+      "target": {
+        "site": "scene:5",
+        "cond": 8,
+        "cells": [
+          "colAni#2@(327,114)"
+        ]
+      },
+      "expect": {},
+      "evidence": "C8 arm6 [473]? 473 not yet -> falls through; 473 arrived on the 7 pass (C24 arm2 [469&(463,467,468)] -> F47 {op112[217,1,1]@36, op35[24]}) (tap trigger 2 @0x5f38c/@0x8a428/@0x88eb8/@0xa0010/@0x9fa74/@0x9fc94)"
+    },
+    {
+      "at": "scene:5",
+      "act": "tap",
+      "target": {
+        "site": "scene:5",
+        "cond": 6,
+        "cells": [
+          "colAni#0@(132,141)"
+        ]
+      },
+      "expect": {},
+      "evidence": "C6 arm9 [473] F5 latches event 457 + op35[23] (tap trigger 2 @0x5f38c/@0x8a428/@0x88eb8/@0xa0010/@0x9fa74/@0x9fc94)"
+    },
+    {
+      "at": "scene:5",
+      "act": "tap",
+      "target": {
+        "site": "scene:5",
+        "cond": 8,
+        "cells": [
+          "colAni#2@(327,114)"
+        ]
+      },
+      "expect": {},
+      "evidence": "C8 arm6 [473] F22 latches event 458 + op35[23] -> C23 arm0 [457&458] F48 latches event 453 (tap trigger 2 @0x5f38c/@0x8a428/@0x88eb8/@0xa0010/@0x9fa74/@0x9fc94)"
+    },
+    {
+      "at": "scene:5",
+      "act": "tap",
+      "target": {
+        "site": "scene:5",
+        "cond": 6,
+        "cells": [
+          "colAni#0@(132,141)"
+        ]
+      },
+      "expect": {},
+      "evidence": "C6 arm8 [453] F6 stands up the op107 GROUP-52 BOX (22/23/24 choices) + op35[8] (tap trigger 2 @0x5f38c/@0x8a428/@0x88eb8/@0xa0010/@0x9fa74/@0x9fc94)"
+    },
+    {
+      "at": "wait:select",
+      "act": "select",
+      "target": {
+        "groupBase": 52,
+        "row": 0
+      },
+      "expect": "respondSelect(0); C8 arm2 [52,0] F24 -> op35[24] -> C24 arm2 [52,0] F58",
+      "evidence": {
+        "latch": "selectSwitch (52<<2)+0 (SetSelectSwitch @0x90a04)"
+      }
+    },
+    {
+      "at": "wait:qte",
+      "act": "qte",
+      "target": {
+        "verdict": "win"
+      },
+      "expect": "F58 op38[80,48,2,2,29,30] WIN event 29 -> C29 top F62 {op48[22]@17} (SetItemScript @0x886d0)",
+      "evidence": {
+        "item": 22
+      }
+    },
+    {
+      "at": "scene:5",
+      "act": "tap",
+      "target": {
+        "site": "scene:5",
+        "cond": 12,
+        "cells": [
+          "doors#1@(348,84)"
+        ]
+      },
+      "expect": {
+        "map": 7
+      },
+      "evidence": "door 5->7 again (450/451/452 held) (tap trigger 2 @0x5f38c/@0x8a428/@0x88eb8/@0xa0010/@0x9fa74/@0x9fc94)"
+    },
+    {
+      "at": "item-use",
+      "act": "item-use",
+      "target": {
+        "item": 22
+      },
+      "expect": {
+        "cursorType": 1,
+        "useData": 22
+      },
+      "evidence": "re-tap arm @0xa370c-@0xa3758 -> Cursor::ChangeItem @0x5f4d8 (cursorType 1) + @0x93790 (useData 22)"
+    },
+    {
+      "at": "scene:7",
+      "act": "tap",
+      "target": {
+        "site": "scene:7",
+        "cond": 7,
+        "cells": [
+          "colAni#1@(153,111)"
+        ]
+      },
+      "expect": {
+        "ending": 1,
+        "endBit": 1
+      },
+      "evidence": "C7 arm3 [useItemEq(22)] (cond 14 @0x8badc/@0x8be64) -> F17 {op111[1]@36}; the frozen site F10@94 is the C6 arm6 [useItemEq(24)] twin; VM-PROVEN ending-1 effect + profile end-bit 1 (op111 SetSwitchEndOn @0x93020 -> @0x92f7c, auto-quicksave tail; no op26 in the arrival chunks) (tap trigger 2 @0x5f38c/@0x8a428/@0x88eb8/@0xa0010/@0x9fa74/@0x9fc94)"
+    }
+  ],
+  "guards": [
+    {
+      "kind": "switch",
+      "id": "event 39 (scene-1 door to 22)",
+      "satisfiedBy": "NO PLAYER ROUTE DERIVABLE: s1 F45@66 requires the F44 QTE win, which requires the F9 item-use chain, which requires cond 31, which requires useItemEq(4)",
+      "evidence": "sole-writer scan over 311 banks (test); op38@F44@0 (27/28), op38@F49@0 (29/30)"
+    },
+    {
+      "kind": "switch",
+      "id": "events 450/451/452 (the 5->7 door)",
+      "satisfiedBy": "s5 taps C14/C12/C7 fresh else-arms F36/F32/F13 (VM-proven)",
+      "evidence": "s5 F32@40, F36@67, F13@70, F34@12 op80[7]"
+    },
+    {
+      "kind": "item",
+      "id": "item 22 or 23 or 24 (the arrival arms)",
+      "satisfiedBy": "the box-52 row-0 + WIN(29) ladder above grants 22 (s5 F62); 23 via box-51 + WIN(27) -> C27 -> F55; 24 via box-50 + WIN(25) -> C25 -> F60",
+      "evidence": "granter scan: 22 [s5 F62@17, s82 F35@9], 23 [s5 F19@21, F20@21, F55@17], 24 [s5 F10/F11/F12@21, F60@17]"
+    },
+    {
+      "kind": "keyword",
+      "id": "box gates 453/457/458/473",
+      "satisfiedBy": "VM-proven tap ladder above (s5 F5/F22/F48; s7 F14/F15/F20/F47)",
+      "evidence": "cond 10 (op107 group 52/53 latch) @0x8bd78; op112 @0x8b4c8 s16-LE"
+    }
+  ],
+  "terminal": {
+    "site": {
+      "bank": "scene",
+      "scene": 7,
+      "asset": 179,
+      "funcChunk": 10,
+      "byteOffset": 94,
+      "rawHex": "6f01"
+    },
+    "presentation": "gameover",
+    "returnBy": "state"
+  },
+  "alternatives": [
+    "arm 24 (C6 arm6 -> F10) or 23/24 (C7 arm4/6, C8 arm3/4) — three op111[1] sites F10/F17/F23; the frozen corpus pins F10@94"
+  ],
+  "unresolved": [
+    "the exact item-ladder step order is carried by the VM-verified trail in the test",
+    "the trail visits 5 twice through the s7 c9 F26 return door (both entries are the same player tap)"
+  ]
+}

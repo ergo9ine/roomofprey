@@ -1,0 +1,68 @@
+{
+ "ending": 29,
+ "status": "VERIFIED-STATIC",
+ "site": {
+  "bank": "scene",
+  "scene": 132,
+  "asset": 304,
+  "funcChunk": 22,
+  "byteOffset": 75,
+  "rawHex": "6f1d"
+ },
+ "gate": {
+  "condChunk": 11,
+  "refOffset": 22
+ },
+ "guardClass": "satisfiable",
+ "satisfiedBy": [
+  "item use (arm + use item 97)",
+  "event-switch progression (switches 219:3)"
+ ],
+ "arrival": {
+  "verb": "tap",
+  "evidence": "scene 132 cond 11 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+ },
+ "steps": [
+  {
+   "enter": 132,
+   "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+  },
+  {
+   "dispatch": 11,
+   "via": "tap",
+   "bank": "scene:132",
+   "gate": [
+    {
+     "code": 14,
+     "name": "useItemEq",
+     "operands": [
+      97
+     ]
+    },
+    {
+     "code": 3,
+     "name": "defaultSwTriple",
+     "operands": [
+      219,
+      3,
+      255,
+      255,
+      255,
+      255
+     ]
+    }
+   ],
+   "gateNote": "gate satisfied by: item use (arm + use item 97); event-switch progression (switches 219:3)"
+  },
+  {
+   "run": 22,
+   "op": 111,
+   "ending": 29,
+   "byteOffset": 75,
+   "rawHex": "6f1d",
+   "note": "op111[29] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F22@75"
+  }
+ ],
+ "alternatives": 5,
+ "provenance": "static derivation from scenario bytes only (derive.mjs); no VM, no session"
+}

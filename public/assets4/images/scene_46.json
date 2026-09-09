@@ -1,0 +1,1 @@
+{"format":"roomofprey4-scene-images-v1","scene":46,"mapFile":26,"bg":40,"bgAsset":"df524_0","assets":["df524_0"],"nonPixel":[],"note":"assets: pixel files this room draws (fetch images/<asset>.json each); nonPixel: sprite-def DATA names on the same draw calls (938/1361/1470/1481 families, no committed decoder, not served as images)"}

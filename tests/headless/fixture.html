@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>headless qa fixture</title>
+</head>
+<body>
+<canvas id="stage" width="240" height="400"></canvas>
+<script type="module">
+import { Renderer } from '/src/render/renderer.js';
+import { viewportGeometry, worldToScreen } from '/src/render/viewport.js';
+
+const canvas = document.getElementById('stage');
+
+function px(ctx, x, y) {
+  const d = ctx.getImageData(x, y, 1, 1).data;
+  return [d[0], d[1], d[2], d[3]];
+}
+
+async function sourcePixels(url, points) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`fixture: cannot fetch ${url}`);
+  const bitmap = await createImageBitmap(await response.blob());
+  const temp = document.createElement('canvas');
+  temp.width = bitmap.width;
+  temp.height = bitmap.height;
+  const tctx = temp.getContext('2d', { willReadFrequently: true });
+  tctx.drawImage(bitmap, 0, 0);
+  return {
+    w: bitmap.width,
+    h: bitmap.height,
+    at: (x, y) => px(tctx, x, y),
+  };
+}
+
+async function manifestImages() {
+  const response = await fetch('/assets/manifest.json');
+  if (!response.ok) throw new Error('fixture: cannot fetch manifest.json');
+  const manifest = await response.json();
+  const byId = new Map((manifest.images || []).map((image) => [image.id, image]));
+  const urlFor = (recordName) => {
+    const record = (manifest.records || []).find((r) => r.name === recordName);
+    if (!record) throw new Error(`fixture: no record ${recordName}`);
+    const image = byId.get(record.imageIds[0]);
+    if (!image) throw new Error(`fixture: no image for ${recordName}`);
+    return { url: image.src, format: image.format || 'png', w: image.width, h: image.height };
+  };
+  return { urlFor };
+}
+
+function mapState(bg, { mapW, mapH, camera, extra = {} }) {
+  return {
+    background: { url: bg.url, format: bg.format },
+    mapW, mapH, camera, sprites: [], markers: [], ...extra,
+  };
+}
+
+async function sceneCloseup(manifest) {
+  const bg = manifest.urlFor('mt/_IMG_M_00');
+  const clue = manifest.urlFor('u/RPU0');
+  const renderer = new Renderer(canvas);
+  const state = {
+    screen: 'scene',
+    map: mapState(bg, { mapW: 275, mapH: 206, camera: { x: 17, y: 0 } }),
+    closeup: { image: { url: clue.url, format: clue.format }, x: 57, y: 115 },
+  };
+  const first = await renderer.render(state);
+  if (!first || first.status !== 'painted') throw new Error('fixture: closeup first paint failed');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const dimmer = px(ctx, 10, 350);
+  const src = await sourcePixels(clue.url, null);
+  // Several clue points: canvas pixel vs same-coordinate source pixel.
+  // Colorkey-knocked source pixels are handled case-side (native magenta
+  // key is documented behavior, not a mismatch).
+  const points = [[5, 5], [60, 50], [120, 110], [20, 90], [100, 20]];
+  const cluePoints = points.map(([sx, sy]) => ({
+    at: [57 + sx, 115 + sy],
+    canvas: px(ctx, 57 + sx, 115 + sy),
+    source: src.at(sx, sy),
+  }));
+  // Camera independence: same clue must paint identically at camera 0.
+  const stability = [[62, 120], [100, 150], [150, 200]];
+  await renderer.render({
+    ...state,
+    map: mapState(bg, { mapW: 275, mapH: 206, camera: { x: 0, y: 0 } }),
+  });
+  const clueCanvasCam0 = stability.map(([x, y]) => px(ctx, x, y));
+  await renderer.render(state);
+  const clueCanvasCam17 = stability.map(([x, y]) => px(ctx, x, y));
+  return {
+    scene: 'closeup',
+    clueSize: { w: src.w, h: src.h },
+    placedOrigin: { x: 57, y: 115 },
+    geometry: first.geometry,
+    dimmer,
+    cluePoints,
+    clueCanvasCam0,
+    clueCanvasCam17,
+  };
+}
+
+async function sceneFlashlight(manifest) {
+  const bg = manifest.urlFor('mt/_IMG_M_00');
+  const renderer = new Renderer(canvas);
+  const cursor = { x: 120, y: 150 };
+  const radius = 60;
+  const base = { mapW: 275, mapH: 206 };
+  const render = async (camera, flashlight) => {
+    const result = await renderer.render({
+      screen: 'scene',
+      map: mapState(bg, { ...base, camera, extra: flashlight ? { flashlight } : {} }),
+    });
+    if (!result || result.status !== 'painted') throw new Error('fixture: flashlight paint failed');
+    return result.geometry;
+  };
+  const geoA = await render({ x: 17, y: 0 }, null);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const centerA = worldToScreen(cursor.x, cursor.y, geoA);
+  // Adaptive far probe: brightest viewport pixel well outside the mask,
+  // so the differential proves the mask darkened real content.
+  const img = ctx.getImageData(0, 52, 240, 296).data;
+  const bright = (x, y) => {
+    const i = (y * 240 + x) * 4;
+    return img[i] + img[i + 1] + img[i + 2];
+  };
+  let far = { x: 10, y: 60 };
+  let farBright = -1;
+  for (let y = 56; y < 344; y += 6) {
+    for (let x = 4; x < 236; x += 6) {
+      if (Math.hypot(centerA.x - x, centerA.y - y) < 90) continue;
+      const b = bright(x, y);
+      if (b > farBright) {
+        farBright = b;
+        far = { x, y };
+      }
+    }
+  }
+  const centerBefore = px(ctx, Math.round(centerA.x), Math.round(centerA.y));
+  const farBefore = px(ctx, far.x, far.y);
+  const geoB = await render({ x: 17, y: 0 }, { ...cursor, radius });
+  const centerB = worldToScreen(cursor.x, cursor.y, geoB);
+  const centerAfter = px(ctx, Math.round(centerB.x), Math.round(centerB.y));
+  const farAfter = px(ctx, far.x, far.y);
+  // Camera hold: same world cursor at camera 0 must open elsewhere.
+  const geoC = await render({ x: 0, y: 0 }, { ...cursor, radius });
+  const centerC = worldToScreen(cursor.x, cursor.y, geoC);
+  const centerMoved = px(ctx, Math.round(centerC.x), Math.round(centerC.y));
+  return {
+    scene: 'flashlight',
+    geometry: geoB,
+    centerScreen: centerB,
+    centerScreenCam0: centerC,
+    far,
+    centerBefore, centerAfter, centerMoved, farBefore, farAfter,
+    centerDist: Math.hypot(centerB.x - far.x, centerB.y - far.y),
+  };
+}
+
+async function sceneAlias(manifest) {
+  const raw12 = manifest.urlFor('mt/_IMG_M_12');
+  const renderer = new Renderer(canvas);
+  const camera = { x: 0, y: 0 };
+  const plain = await renderer.render({
+    screen: 'scene',
+    map: mapState(raw12, { mapW: 275, mapH: 206, camera }),
+  });
+  if (!plain || plain.status !== 'painted') throw new Error('fixture: alias plain paint failed');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const geo = plain.geometry;
+  const topLeft = { x: Math.round(geo.originX), y: Math.round(geo.originY) };
+  // In-page mirrored reference of the same source (raw canvas ops only).
+  const src = await sourcePixels(raw12.url, null);
+  const temp = document.createElement('canvas');
+  temp.width = src.w;
+  temp.height = src.h;
+  const tctx = temp.getContext('2d', { willReadFrequently: true });
+  tctx.save();
+  tctx.translate(src.w, 0);
+  tctx.scale(-1, 1);
+  tctx.drawImage(await createImageBitmap(await (await fetch(raw12.url)).blob()), 0, 0);
+  tctx.restore();
+  const refAt = (x, y) => px(tctx, x, y);
+  const flipped = await renderer.render({
+    screen: 'scene',
+    map: mapState(raw12, { mapW: 275, mapH: 206, camera, extra: { bgTransform: { flipH: true, flipV: false } } }),
+  });
+  if (!flipped || flipped.status !== 'painted') throw new Error('fixture: alias flipped paint failed');
+  // Sample interior points (stay inside viewport clip and source bounds).
+  const samples = [];
+  for (const [sx, sy] of [[40, 120], [100, 200], [180, 150], [60, 300]]) {
+    const rx = sx - topLeft.x;
+    const ry = sy - topLeft.y;
+    if (rx < 0 || ry < 0 || rx >= src.w || ry >= src.h) continue;
+    samples.push({ screen: [sx, sy], rendered: px(ctx, sx, sy), reference: refAt(rx, ry) });
+  }
+  return {
+    scene: 'alias',
+    geometryPlain: plain.geometry,
+    geometryFlipped: flipped.geometry,
+    topLeft,
+    sourceSize: { w: src.w, h: src.h },
+    samples,
+  };
+}
+
+async function sceneInvert(manifest) {
+  const bg = manifest.urlFor('mt/_IMG_M_00');
+  const renderer = new Renderer(canvas);
+  const camera = { x: 17, y: 0 };
+  const points = [[30, 100], [100, 200], [200, 120], [60, 300]];
+  const renderCount = async (count) => {
+    const result = await renderer.render({
+      screen: 'scene',
+      map: mapState(bg, { mapW: 275, mapH: 206, camera, extra: { invertCount: count } }),
+    });
+    if (!result || result.status !== 'painted') throw new Error(`fixture: invert paint ${count} failed`);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    return points.map(([x, y]) => px(ctx, x, y));
+  };
+  const inv0 = await renderCount(0);
+  const inv1 = await renderCount(1);
+  const inv2 = await renderCount(2);
+  const inv0Again = await renderCount(0);
+  return { scene: 'invert', points, inv0, inv1, inv2, inv0Again };
+}
+
+try {
+  const params = new URLSearchParams(location.search);
+  const scene = params.get('scene') || 'closeup';
+  const manifest = await manifestImages();
+  window.__qa = { done: false, phase: scene };
+  let report;
+  if (scene === 'closeup') report = await sceneCloseup(manifest);
+  else if (scene === 'flashlight') report = await sceneFlashlight(manifest);
+  else if (scene === 'alias') report = await sceneAlias(manifest);
+  else if (scene === 'invert') report = await sceneInvert(manifest);
+  else throw new Error(`fixture: unknown scene ${scene}`);
+  window.__qa = { done: true, ...report };
+} catch (error) {
+  window.__qa = { done: false, error: String((error && error.message) || error) };
+}
+</script>
+</body>
+</html>

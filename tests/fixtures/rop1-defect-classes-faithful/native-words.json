@@ -1,0 +1,88 @@
+{
+  "binary": ".analysis/rop4/native/libroomofprey1.arm32",
+  "classes": {
+    "A": {
+      "name": "room-sprite-paint",
+      "census": {
+        "definitionsCount": 139,
+        "emittedPartsCount": 2362,
+        "wideParts": 0,
+        "narrowMirrors": 0,
+        "wideFlips": 0,
+        "wideAngles": 0,
+        "non255Alpha": 0,
+        "nonZeroBlend": 0,
+        "blend16Gray": 0,
+        "mapOverlays": 0
+      },
+      "nativeWords": {
+        "0x5d484": { "word": "0xe52de004", "desc": "SS_DrawSprite entry (str lr, [sp, #-4]!)" },
+        "0x5d24c": { "word": "0xe92d4ff0", "desc": "SS_DrawSpriteFrame entry (push {r4-r8, sb, sl, fp, lr})" },
+        "0x5d278": { "word": "0xe1590c40", "desc": "SS_DrawSpriteFrame frame bound check (cmp r9, r0, asr #24)" },
+        "0x5d290": { "word": "0x13a09000", "desc": "SS_DrawSpriteFrame frame reset to 0 (movne r9, #0)" },
+        "0x5d358": { "word": "0xe3a09009", "desc": "SS_DrawSpriteFrame anchor #9 to MI_DrawImage (mov r9, #9)" },
+        "0x5d400": { "word": "0xe3a0c009", "desc": "SS_DrawSpriteFrame anchor #9 to Gbm_DrawGbmImg (mov ip, #9)" },
+        "0x5d458": { "word": "0xe3a09009", "desc": "SS_DrawSpriteFrame anchor #9 to Gbm_DrawGbmImg slot 2 (mov r9, #9)" },
+        "0x5d4a8": { "word": "0xe92d4ff0", "desc": "SS_DrawSpriteAlpha entry (push {r4-r8, sb, sl, fp, lr})" },
+        "0x5d5c8": { "word": "0xe3a0c009", "desc": "SS_DrawSpriteAlpha anchor #9 (mov ip, #9)" },
+        "0x5cf40": { "word": "0xe92d4ff0", "desc": "SS_DrawSpriteColl entry (push {r4-r8, sb, sl, fp, lr})" },
+        "0x3faa4": { "word": "0xe52d4004", "desc": "GM_CalcAnchor entry (str r4, [sp, #-4]!)" },
+        "0x3faac": { "word": "0xe31c0010", "desc": "GM_CalcAnchor test 0x10 HCENTER (tst r12, #0x10)" },
+        "0x3fab8": { "word": "0xe31c0002", "desc": "GM_CalcAnchor test 0x02 VCENTER (tst r12, #0x02)" },
+        "0x31df8": { "word": "0xe52d4004", "desc": "DM_CalcAnchor entry (str r4, [sp, #-4]!)" },
+        "0x4f71c": { "word": "0xe92d4ff0", "desc": "drawMap entry (push {r4-r8, sb, sl, fp, lr})" },
+        "0x4fa0c": { "word": "0xebffaa02", "desc": "drawMap bl drawAniObj @ 0x3a21c (sprites drawn before overlays)" },
+        "0x4fb0c": { "word": "0xebffaa11", "desc": "drawMap bl drawEvtObj @ 0x3a358 (overlays drawn after sprites)" },
+        "0x512a8": { "word": "0xe92d4ff0", "desc": "loadObject entry" },
+        "0x5132c": { "word": "0xe3a02001", "desc": "loadObject write hold = 1 for objects (mov r2, #1)" },
+        "0x51394": { "word": "0xe3a0b001", "desc": "loadObject write hold = 1 for sprites (mov r11, #1)" }
+      }
+    },
+    "B": {
+      "name": "audio-bgm-sfx",
+      "nativeWords": {
+        "0x38994": { "word": "0xea000091", "desc": "EventMgr_onFunctions slot 52 branch to 0x38be0 (SFX opcode 52)" },
+        "0x38880": { "word": "0xe3a01000", "desc": "PlayLoadedEffect non-looping parameter (mov r1, #0)" },
+        "0x5c83c": { "word": "0xe358000b", "desc": "SFX capacity check (cmp r8, #0xb -> 11 slots)" },
+        "0x38ce4": { "word": "0xea000024", "desc": "EventMgr_onConditions slot 1 branch to 0x38d7c (BGM cond 1)" },
+        "0x38d9c": { "word": "0xe3530000", "desc": "BGM enabled gate (cmp r3, #0)" },
+        "0x38da8": { "word": "0x03a020ff", "desc": "BGM silence sentinel on disable (moveq r2, #0xff)" },
+        "0x5c930": { "word": "0xe3550008", "desc": "BGM capacity check (cmp r5, #8 -> 9 slots)" },
+        "0x5e128": { "word": "0xebfff98f", "desc": "Title play BGM (bl SM_PlayBg)" },
+        "0x5e124": { "word": "0xe3a00001", "desc": "Title BGM loop = 1 (mov r0, #1)" },
+        "0x5dd90": { "word": "0xe3a00008", "desc": "Title load BGM clip 8 (mov r0, #8)" }
+      }
+    },
+    "C": {
+      "name": "hotspot-consume-and-finishing-frame",
+      "nativeWords": {
+        "0x3893c": { "word": "0xea000052", "desc": "EventMgr_onFunctions slot 30 branch to 0x38a8c" },
+        "0x384c8": { "word": "0xea000039", "desc": "EventMgr_setObjScript case 0 (op 30) branch to 0x385b4" },
+        "0x385d4": { "word": "0xeb00051f", "desc": "Op 30 bl AniObject_SetMotion @ 0x39a58" },
+        "0x385f0": { "word": "0xea000d40", "desc": "Op 30 b setSwitchNpc @ 0x3baf8" },
+        "0x39a68": { "word": "0xe3a0302c", "desc": "AniObject_SetMotion stride 44 (mov r3, #0x2c)" },
+        "0x39a70": { "word": "0xe5821024", "desc": "AniObject_SetMotion store action/motion at [record, #0x24] (str r1, [r2, #0x24])" },
+        "0x39f48": { "word": "0xe5935004", "desc": "getEvtObjColX read motion from [record, #0x24] (ldr r5, [r3, #4])" },
+        "0x392f0": { "word": "0xe3530000", "desc": "EventMgr_checkEvent busy check (cmp r3, #0)" },
+        "0x392f4": { "word": "0x1a00001a", "desc": "EventMgr_checkEvent bne exit if busy (bne 0x39364)" },
+        "0x37d78": { "word": "0xe3a00001", "desc": "EventMgr_tickMovie return 1 (BUSY) while active (mov r0, #1)" }
+      }
+    },
+    "D": {
+      "name": "textbox-metrics-and-face",
+      "nativeWords": {
+        "0x36bf4": { "word": "0xe5937044", "desc": "EventMgr_setTextBox read LCD width _lcdG[0x44] (ldr r7, [r3, #0x44])" },
+        "0x36bf8": { "word": "0xeb000f41", "desc": "EventMgr_setTextBox bl marginX @ 0x3a904" },
+        "0x36c04": { "word": "0xe0473083", "desc": "EventMgr_setTextBox wrap width sub r3, r7, r3, lsl #1 (lcdW - 2*(margin+1) = 218)" },
+        "0x3a904": { "word": "0xe3a0000a", "desc": "marginX return 10 (mov r0, #10)" },
+        "0x3a90c": { "word": "0xe3a00009", "desc": "marginY return 9 (mov r0, #9)" },
+        "0x47f98": { "word": "0xe280000f", "desc": "HF_DrawTextAnchorH3 line pitch 15 (add r0, r0, #15)" },
+        "0x48328": { "word": "0xe280000f", "desc": "HF_DrawTextAnchorH3 line pitch 15 slot 2 (add r0, r0, #15)" },
+        "0x375e0": { "word": "0xe5d22000", "desc": "EventMgr_setTextScript op35 operand 0 profileId (ldrb r2, [r2])" },
+        "0x37650": { "word": "0xe1d030d1", "desc": "EventMgr_setTextScript op35 operand 1 motion (ldrsh r3, [r0, #1])" },
+        "0x37658": { "word": "0xe5d00002", "desc": "EventMgr_setTextScript op35 operand 2 textId (ldrb r0, [r0, #2])" },
+        "0x37660": { "word": "0xebffffa0", "desc": "EventMgr_setTextScript op35 bl EventMgr_setTextBoxWithFace @ 0x374e8" }
+      }
+    }
+  }
+}

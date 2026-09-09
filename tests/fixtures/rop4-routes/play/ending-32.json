@@ -1,0 +1,124 @@
+{
+  "ending": 32,
+  "source": "ending-32.json",
+  "status": "GUARD-HELD",
+  "corpusStatus": "VERIFIED-STATIC",
+  "steps": [
+    {
+      "at": "title",
+      "act": "newgame",
+      "target": { "control": "newgame" },
+      "expect": { "scene": 0 },
+      "evidence": "boot funnel as ending 30 (scene 0 C0 purchase arm -> 48, default -> 163)"
+    },
+    {
+      "at": "scene:48",
+      "act": "tap",
+      "target": { "site": "scene:48", "wantCond": 5, "producingCell": "NONE" },
+      "expect": { "blocked": "NO-PRODUCER" },
+      "evidence": "blocking guard G-HUB (map 26 zero rows, no dynamic supplier on 48) — the hub bank 349 is the only door to every bank hosting endings 32..39"
+    },
+    {
+      "at": "bank:349",
+      "act": "walk",
+      "target": { "boundary": "hub entry (G-HUB-blocked; loadMap(349) stands in at the VM)", "corridor": "route dst 6 -> C6 -> F17 -> v138 (scene 138) -> door rows 138..147 -> scene 150 -> the ending-31 WIN ladder -> 151 (door evt 15) -> 152 (door evt 10) -> 153 (door evt 9) -> 154" },
+      "expect": { "scene": 154 },
+      "evidence": "the room-walk prefix shared with endings 30/31 (see play/ending-31.json steps 4-6 for the per-door rows + arm switches); the bare-hub C1..C8 dispatch set is enumerated in the E4 test component-seal control case"
+    },
+    {
+      "at": "bank:154",
+      "act": "minigame",
+      "target": { "site": "scene:154", "op": 34, "operands": [1, 79, 28, 29], "arm": "C8 arm [defaultSwTriple(161,4)=event switch 1185] -> F21 / [166,4]->F22", "verdict": "WIN (win event 28)" },
+      "expect": { "scene": 349 },
+      "evidence": "the clear leg of room 154 (see ending-31 walk): F21/F22 op34[1,79,28,29] -> C28 -> F43 -> op112[182,0,1]@375 + op80[177]@384 back to the hub — event switch 182 is what arms the 349 route that leads to bank 350. Item/equipment context of the room is the corridor's live layer."
+    },
+    {
+      "at": "bank:349",
+      "act": "route",
+      "target": { "site": "bank:349", "arm": "entry C0 [defaultSwTriple(182,0)] -> F15 -> op41[21] route table row 21: count 1, dsts [8]; answer -> CheckAndDoEvent(255, 8) -> C8 -> F20", "boundary": "loadMap(349) stands in for the G-HUB-blocked 48 F5 hop in the VM proof" },
+      "expect": { "scene": 380 },
+      "evidence": "op41 LoadRouteSelect @0x87774 case @0x8b6bc parks wait='route' (vm-rop4.js ROP4_ROUTE_TABLE row 21); respondRoute(0) is the host seam (DrawPostRouteSelect @0x82140 commit -> TickEvent latch @0x893f0). F20 ends op80 s16le(208,0)=v208 -> asset 380 (`add r0,r8,#0xac` @0x8b32c ChangeLoadRes @0x96944)."
+    },
+    {
+      "at": "bank:380",
+      "act": "walk",
+      "target": { "site": "bank:380", "arm": "entry C0 arm1 [defaultSwTriple(182,0)] -> F2 (138 ops: writes event switch 183 at @415 + op120 objects, NO op80) — the visit stays in 380 (the same switch 182 that armed 349's route also routes 380's entry away from F0's auto-return arm)" },
+      "expect": { "scene": 380 },
+      "evidence": "380 C0: [3:183]->F1 | [3:182]->F2 | [BARE]->F0; F0 is the auto-return leg (op112[180,0,1]@197 + op80[177]@211) taken only WITHOUT switch 182; F2 is the stay leg (no op80 source in its 138 ops, measured). The bare F0 visit is also the switch-180 feeder for 349's C0 arm [180,0] -> F9 -> op41[15] (dsts 4,5)."
+    },
+    {
+      "at": "bank:380",
+      "act": "tap",
+      "target": { "site": "bank:380", "kind": "door", "evtIdx": 14, "mapFile": 59, "rect": { "x": 190, "y": 119, "w": 11, "h": 24 }, "arm": "C14 [BARE] -> F8 -> op80[209]@12" },
+      "expect": { "scene": 381 },
+      "evidence": "door row measured from public/assets4/maps.json df59_0 (evtIdx 14); F8 = op109[31]+op80 s16le(209,0)=v209 -> asset 381"
+    },
+    {
+      "at": "bank:381",
+      "act": "tap",
+      "target": { "site": "bank:381", "kind": "door", "evtIdx": 8, "mapFile": 114, "rect": { "x": 185, "y": 110, "w": 12, "h": 31 }, "arm": "C8: first pass [BARE] -> F4 (op112[184,0,1]@24); second pass [defaultSwTriple(184,0)] -> F5 -> op80[178]@12" },
+      "expect": { "scene": 350 },
+      "evidence": "door row measured (df114_0 evt 8); v178 -> asset 350. The double-tap pattern is 381's own room logic (arm order: cursor arm first, sw-184 arm second, bare last)."
+    },
+    {
+      "at": "bank:350",
+      "act": "select",
+      "target": { "site": "bank:350", "op": 107, "operands": [10, 1, 26, 27, 28, 31], "answer": "row 1 (switch (31<<2)+1 = 125)" },
+      "expect": { "queuedFunc": 25 },
+      "evidence": "entry C0 [setEdgeMap(1,1)] -> F0 (case @0x8b3fc op107 = SetSelect @0x874e4; group base byte is the LAST operand = 31, 2 bars per SetSelMenu @0xab6d4 sb=3-1... base-31 domain {124,125}); the answer latches 125 (SetSelectOkKey @0x85990 -> SetSelectSwitch @0x90a04 — respondSelect(1) is the host seam), then F0 tail op35[24]@173 dispatches C24: arm0 [selectSwitchEq(31,1)] -> F25. This is the frozen gate ('select answer switch 31 row 1') taken by a REAL answer, no bank write: the row-0 answer instead opens F24 (writes op112[71,4]=1127, op119[11,1], no site) — choice-dependent, verified live."
+    },
+    {
+      "at": "wait:itemPopup",
+      "act": "dismiss",
+      "target": { "hold": "op115[17/16/18]-class mission popup + op108 parks in F25's run", "release": "dismissItemPopup (H5 host seam)" },
+      "expect": { "scene": 350 },
+      "evidence": "F25: op118[31,1,0]@0 (clear the latch, MakeSelectedData @0x90a2c shape) then dialogue run (op109 24/1/20/32/15/7/255/62) — the itemPopup park observed live is released through the host dismiss seam before the gameover hold"
+    },
+    {
+      "at": "bank:350",
+      "act": "dismiss",
+      "target": { "hold": "op26 gameover @177 (F25, immediately before the site op111[32]@178)", "release": "resolveGameOver = FreeGameOver @0x809a0" },
+      "expect": { "ending": 32, "endBit": 1, "scene": 350 },
+      "evidence": "VM proof: tests/rop4-play-routes-E4.test.js case 'E32' (loadMap(350) boundary, itemPopup dismiss, respondSelect(1), dialogues advanced, gameover release -> ending effect id 32 + profile bit 1)"
+    }
+  ],
+  "guards": [
+    {
+      "kind": "switch",
+      "id": "buyItems[1] slot 2 + G-HUB (48 C5 dispatcher)",
+      "satisfiedBy": "NOT-SATISFIABLE in-port (see ending-30 guards)",
+      "evidence": "map-26 census + 48 op-scan (roots.md §1 method, re-run for C5/C7)"
+    },
+    {
+      "kind": "item",
+      "id": "select switch 125 = (31<<2)+1 (the F25 site gate)",
+      "satisfiedBy": "the REAL select answer row 1 at 350's entry box (SetSelectOkKey @0x85990 latch), driven in the VM proof",
+      "evidence": "cond-10 case @0x8bd78 index op1+(op0<<2) reads (31<<2)+1; commitSelect4 replicates @0x90a04 exactly"
+    },
+    {
+      "kind": "switch",
+      "id": "event switches 180/182/184 (hub arms + room returns)",
+      "satisfiedBy": "S154 F43 (op112[182] on the minigame-win clear), Y380 F0 (op112[180]), Y381 F4 (op112[184]) — all in-component player visits",
+      "evidence": "writers measured corpus-wide: 182: S154:F43@375; 180: Y380:F0@197; 184: Y381:F4@24"
+    }
+  ],
+  "terminal": {
+    "site": {
+      "bank": "system",
+      "scene": null,
+      "asset": 350,
+      "funcChunk": 25,
+      "byteOffset": 178,
+      "rawHex": "6f20"
+    },
+    "presentation": "gameover",
+    "returnBy": "state"
+  },
+  "alternatives": [
+    "the frozen replay route (loadMap(350) + selectSwitchEq satisfier latch) is the same chain with the answer faked via setSwitchSelect4; the drive script above replaces the fake with respondSelect(1)"
+  ],
+  "unresolved": [
+    "reaching S154 at all requires the G-HUB walk (ending-31 corridor); until the hub entry seam exists, every step from 349 onward is proven but unreachable from the title",
+    "350's C12 situSwitchEq(11) arm (F10 -> v179 -> the 351..371 tail toward endings 33/34/35/36) needs situ bank 11 (op119[11,1] IS written by F24 — the row-0 select answer — so the row-0 path is the walk-forward door for ending 33's chain, disclosed there)"
+  ]
+}

@@ -1,0 +1,218 @@
+{
+ "ending": 15,
+ "status": "VERIFIED-MODEL",
+ "title": "반갑지 않은 만남",
+ "section": 0,
+ "site": {
+  "scene": 117,
+  "funcChunk": 3,
+  "byteOffset": 91,
+  "op": 18,
+  "arg": 15
+ },
+ "needs": [
+  {
+   "kind": "event",
+   "id": 246,
+   "condChunk": 0,
+   "depth": 0
+  },
+  {
+   "kind": "event",
+   "id": 247,
+   "depth": 0
+  },
+  {
+   "kind": "select",
+   "idx": 153,
+   "depth": 1
+  }
+ ],
+ "steps": [
+  {
+   "n": 0,
+   "beforeMap": 1,
+   "action": {
+    "enter": 117
+   },
+   "bank": {
+    "mapId": 117,
+    "wait": "gameover",
+    "events": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     16,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     64
+    ],
+    "char": [
+     80
+    ],
+    "keyword": [
+     170,
+     168,
+     0,
+     0,
+     0,
+     32
+    ],
+    "select": [],
+    "situ": [],
+    "mission": [
+     16
+    ],
+    "profile": [
+     128,
+     0,
+     8
+    ],
+    "passChar": [
+     16
+    ],
+    "inventory": [
+     54,
+     0
+    ],
+    "heroChar": 0,
+    "useDataChar": 0,
+    "useData": [
+     -1,
+     -1
+    ],
+    "cursorType": 0,
+    "charHp": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "rTimerOn": false,
+    "tickTimeS": -1,
+    "tickEvtNum": -1,
+    "timerLimit": 0,
+    "profileEndings": [
+     0,
+     128,
+     0,
+     0
+    ],
+    "clearCount": 0
+   }
+  }
+ ],
+ "picks": [
+  0,
+  1
+ ],
+ "openingBank": {
+  "mapId": 1,
+  "wait": null,
+  "events": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   16
+  ],
+  "char": [
+   80
+  ],
+  "keyword": [
+   170,
+   168,
+   0,
+   0,
+   0,
+   32
+  ],
+  "select": [],
+  "situ": [],
+  "mission": [],
+  "profile": [
+   128,
+   0,
+   8
+  ],
+  "passChar": [
+   16
+  ],
+  "inventory": [
+   54,
+   0
+  ],
+  "heroChar": 0,
+  "useDataChar": 0,
+  "useData": [
+   -1,
+   -1
+  ],
+  "cursorType": 0,
+  "charHp": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "rTimerOn": false,
+  "tickTimeS": -1,
+  "tickEvtNum": -1,
+  "timerLimit": 0,
+  "profileEndings": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "clearCount": 0
+ },
+ "terminal": {
+  "kind": "gameover",
+  "mapId": 117,
+  "gameoverId": 15,
+  "profileEndings": [
+   0,
+   128,
+   0,
+   0
+  ]
+ },
+ "navigation": {
+  "navigated": false,
+  "facadeEnters": 1,
+  "inEngineTransitions": 0
+ }
+}

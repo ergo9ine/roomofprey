@@ -1,0 +1,1961 @@
+{
+ "format": "roomofprey23-overlays-v1",
+ "packs": {
+  "pack2": {
+   "mapFormat": "roomofprey2-map-audit-v1",
+   "mapCount": 47,
+   "rows": [
+    {
+     "room": 0,
+     "group": "top",
+     "offset": 23,
+     "x": 300,
+     "y": 65526,
+     "byte": 1,
+     "pool": [
+      0,
+      1,
+      2
+     ],
+     "indexArt": {
+      "definition": "sao/SPR_AO_00",
+      "container": "iao/IMG_AO_00"
+     },
+     "nativeArt": {
+      "definition": "sao/SPR_AO_00",
+      "container": "iao/IMG_AO_00"
+     },
+     "outcome": "agree",
+     "visited": true
+    },
+    {
+     "room": 0,
+     "group": "top",
+     "offset": 28,
+     "x": 194,
+     "y": 123,
+     "byte": 1,
+     "pool": [
+      0,
+      1,
+      2
+     ],
+     "indexArt": {
+      "definition": "sao/SPR_AO_00",
+      "container": "iao/IMG_AO_00"
+     },
+     "nativeArt": {
+      "definition": "sao/SPR_AO_00",
+      "container": "iao/IMG_AO_00"
+     },
+     "outcome": "agree",
+     "visited": true
+    },
+    {
+     "room": 0,
+     "group": "top",
+     "offset": 33,
+     "x": 110,
+     "y": 60,
+     "byte": 1,
+     "pool": [
+      0,
+      1,
+      2
+     ],
+     "indexArt": {
+      "definition": "sao/SPR_AO_00",
+      "container": "iao/IMG_AO_00"
+     },
+     "nativeArt": {
+      "definition": "sao/SPR_AO_00",
+      "container": "iao/IMG_AO_00"
+     },
+     "outcome": "agree",
+     "visited": true
+    },
+    {
+     "room": 0,
+     "group": "top",
+     "offset": 38,
+     "x": 152,
+     "y": 54,
+     "byte": 2,
+     "pool": [
+      0,
+      1,
+      2
+     ],
+     "indexArt": {
+      "definition": "sao/SPR_AO_01",
+      "container": "iao/IMG_AO_01"
+     },
+     "nativeArt": {
+      "definition": "sao/SPR_AO_01",
+      "container": "iao/IMG_AO_01"
+     },
+     "outcome": "agree",
+     "visited": true
+    },
+    {
+     "room": 1,
+     "group": "top",
+     "offset": 22,
+     "x": 67,
+     "y": 154,
+     "byte": 1,
+     "pool": [
+      0,
+      1
+     ],
+     "indexArt": {
+      "definition": "sao/SPR_AO_00",
+      "container": "iao/IMG_AO_00"
+     },
+     "nativeArt": {
+      "definition": "sao/SPR_AO_00",
+      "container": "iao/IMG_AO_00"
+     },
+     "outcome": "agree",
+     "visited": true
+    },
+    {
+     "room": 2,
+     "group": "top",
+     "offset": 25,
+     "x": 98,
+     "y": 147,
+     "byte": 1,
+     "pool": [
+      0,
+      1,
+      44,
+      45
+     ],
+     "indexArt": {
+      "definition": "sao/SPR_AO_00",
+      "container": "iao/IMG_AO_00"
+     },
+     "nativeArt": {
+      "definition": "sao/SPR_AO_00",
+      "container": "iao/IMG_AO_00"
+     },
+     "outcome": "agree",
+     "visited": true
+    },
+    {
+     "room": 2,
+     "group": "top",
+     "offset": 30,
+     "x": 160,
+     "y": 128,
+     "byte": 1,
+     "pool": [
+      0,
+      1,
+      44,
+      45
+     ],
+     "indexArt": {
+      "definition": "sao/SPR_AO_00",
+      "container": "iao/IMG_AO_00"
+     },
+     "nativeArt": {
+      "definition": "sao/SPR_AO_00",
+      "container": "iao/IMG_AO_00"
+     },
+     "outcome": "agree",
+     "visited": true
+    },
+    {
+     "room": 2,
+     "group": "top",
+     "offset": 35,
+     "x": 122,
+     "y": 219,
+     "byte": 44,
+     "pool": [
+      0,
+      1,
+      44,
+      45
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_43",
+      "container": "iao/IMG_AO_43"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 2,
+     "group": "top",
+     "offset": 40,
+     "x": 41,
+     "y": 76,
+     "byte": 45,
+     "pool": [
+      0,
+      1,
+      44,
+      45
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_44",
+      "container": "iao/IMG_AO_44"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 2,
+     "group": "top",
+     "offset": 45,
+     "x": 125,
+     "y": 94,
+     "byte": 45,
+     "pool": [
+      0,
+      1,
+      44,
+      45
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_44",
+      "container": "iao/IMG_AO_44"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 2,
+     "group": "top",
+     "offset": 50,
+     "x": 206,
+     "y": 75,
+     "byte": 45,
+     "pool": [
+      0,
+      1,
+      44,
+      45
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_44",
+      "container": "iao/IMG_AO_44"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 3,
+     "group": "top",
+     "offset": 16,
+     "x": 170,
+     "y": 219,
+     "byte": 3,
+     "pool": [
+      0,
+      3
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_02",
+      "container": "iao/IMG_AO_02"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 4,
+     "group": "top",
+     "offset": 20,
+     "x": 64,
+     "y": 169,
+     "byte": 5,
+     "pool": [
+      0,
+      5
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_04",
+      "container": "iao/IMG_AO_04"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 5,
+     "group": "top",
+     "offset": 22,
+     "x": 130,
+     "y": 219,
+     "byte": 4,
+     "pool": [
+      0,
+      4
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_03",
+      "container": "iao/IMG_AO_03"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 6,
+     "group": "top",
+     "offset": 22,
+     "x": 125,
+     "y": 115,
+     "byte": 6,
+     "pool": [
+      0,
+      6
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_05",
+      "container": "iao/IMG_AO_05"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 7,
+     "group": "top",
+     "offset": 18,
+     "x": 170,
+     "y": 122,
+     "byte": 7,
+     "pool": [
+      0,
+      7,
+      8,
+      9
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_06",
+      "container": "iao/IMG_AO_06"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 7,
+     "group": "top",
+     "offset": 23,
+     "x": 173,
+     "y": 122,
+     "byte": 8,
+     "pool": [
+      0,
+      7,
+      8,
+      9
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_07",
+      "container": "iao/IMG_AO_07"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 7,
+     "group": "top",
+     "offset": 28,
+     "x": 146,
+     "y": 122,
+     "byte": 9,
+     "pool": [
+      0,
+      7,
+      8,
+      9
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_08",
+      "container": "iao/IMG_AO_08"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 8,
+     "group": "top",
+     "offset": 22,
+     "x": 123,
+     "y": 161,
+     "byte": 10,
+     "pool": [
+      0,
+      10,
+      11,
+      12
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_09",
+      "container": "iao/IMG_AO_09"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 8,
+     "group": "top",
+     "offset": 27,
+     "x": 144,
+     "y": 219,
+     "byte": 11,
+     "pool": [
+      0,
+      10,
+      11,
+      12
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_10",
+      "container": "iao/IMG_AO_10"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 8,
+     "group": "top",
+     "offset": 32,
+     "x": 130,
+     "y": 220,
+     "byte": 12,
+     "pool": [
+      0,
+      10,
+      11,
+      12
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_11",
+      "container": "iao/IMG_AO_11"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 9,
+     "group": "top",
+     "offset": 23,
+     "x": 123,
+     "y": 219,
+     "byte": 13,
+     "pool": [
+      0,
+      13,
+      14,
+      15
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_12",
+      "container": "iao/IMG_AO_12"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 9,
+     "group": "top",
+     "offset": 28,
+     "x": 113,
+     "y": 178,
+     "byte": 14,
+     "pool": [
+      0,
+      13,
+      14,
+      15
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_13",
+      "container": "iao/IMG_AO_13"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 9,
+     "group": "top",
+     "offset": 33,
+     "x": 120,
+     "y": 191,
+     "byte": 15,
+     "pool": [
+      0,
+      13,
+      14,
+      15
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_14",
+      "container": "iao/IMG_AO_14"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 10,
+     "group": "top",
+     "offset": 25,
+     "x": 169,
+     "y": 174,
+     "byte": 22,
+     "pool": [
+      0,
+      22,
+      23
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_21",
+      "container": "iao/IMG_AO_21"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 10,
+     "group": "top",
+     "offset": 30,
+     "x": 154,
+     "y": 174,
+     "byte": 23,
+     "pool": [
+      0,
+      22,
+      23
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_22",
+      "container": "iao/IMG_AO_22"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 11,
+     "group": "top",
+     "offset": 25,
+     "x": 120,
+     "y": 219,
+     "byte": 24,
+     "pool": [
+      0,
+      24
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_23",
+      "container": "iao/IMG_AO_23"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 12,
+     "group": "top",
+     "offset": 20,
+     "x": 112,
+     "y": 219,
+     "byte": 16,
+     "pool": [
+      0,
+      16,
+      17,
+      18
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_15",
+      "container": "iao/IMG_AO_15"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 12,
+     "group": "top",
+     "offset": 25,
+     "x": 129,
+     "y": 219,
+     "byte": 17,
+     "pool": [
+      0,
+      16,
+      17,
+      18
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_16",
+      "container": "iao/IMG_AO_16"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 12,
+     "group": "top",
+     "offset": 30,
+     "x": 129,
+     "y": 219,
+     "byte": 18,
+     "pool": [
+      0,
+      16,
+      17,
+      18
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_17",
+      "container": "iao/IMG_AO_17"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 13,
+     "group": "top",
+     "offset": 22,
+     "x": 120,
+     "y": 219,
+     "byte": 19,
+     "pool": [
+      0,
+      19,
+      20,
+      21
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_18",
+      "container": "iao/IMG_AO_18"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 13,
+     "group": "top",
+     "offset": 27,
+     "x": 120,
+     "y": 219,
+     "byte": 20,
+     "pool": [
+      0,
+      19,
+      20,
+      21
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_19",
+      "container": "iao/IMG_AO_19"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 13,
+     "group": "top",
+     "offset": 32,
+     "x": 120,
+     "y": 219,
+     "byte": 21,
+     "pool": [
+      0,
+      19,
+      20,
+      21
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_20",
+      "container": "iao/IMG_AO_20"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 14,
+     "group": "top",
+     "offset": 23,
+     "x": 116,
+     "y": 219,
+     "byte": 46,
+     "pool": [
+      0,
+      46,
+      47
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_45",
+      "container": "iao/IMG_AO_45"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 14,
+     "group": "top",
+     "offset": 28,
+     "x": 136,
+     "y": 175,
+     "byte": 47,
+     "pool": [
+      0,
+      46,
+      47
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_46",
+      "container": "iao/IMG_AO_46"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 16,
+     "group": "top",
+     "offset": 22,
+     "x": 95,
+     "y": 115,
+     "byte": 25,
+     "pool": [
+      0,
+      25,
+      26,
+      27
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_24",
+      "container": "iao/IMG_AO_24"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 16,
+     "group": "top",
+     "offset": 27,
+     "x": 34,
+     "y": 97,
+     "byte": 26,
+     "pool": [
+      0,
+      25,
+      26,
+      27
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_25",
+      "container": "iao/IMG_AO_25"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 16,
+     "group": "top",
+     "offset": 32,
+     "x": 143,
+     "y": 190,
+     "byte": 27,
+     "pool": [
+      0,
+      25,
+      26,
+      27
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_26",
+      "container": "iao/IMG_AO_26"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 18,
+     "group": "top",
+     "offset": 24,
+     "x": 136,
+     "y": 157,
+     "byte": 28,
+     "pool": [
+      0,
+      28,
+      29,
+      48
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_27",
+      "container": "iao/IMG_AO_27"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 18,
+     "group": "top",
+     "offset": 29,
+     "x": 226,
+     "y": 130,
+     "byte": 29,
+     "pool": [
+      0,
+      28,
+      29,
+      48
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_28",
+      "container": "iao/IMG_AO_28"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 18,
+     "group": "top",
+     "offset": 34,
+     "x": 139,
+     "y": 129,
+     "byte": 48,
+     "pool": [
+      0,
+      28,
+      29,
+      48
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_47",
+      "container": "iao/IMG_AO_47"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 19,
+     "group": "top",
+     "offset": 16,
+     "x": 83,
+     "y": 104,
+     "byte": 30,
+     "pool": [
+      0,
+      30
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_29",
+      "container": "iao/IMG_AO_29"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 20,
+     "group": "top",
+     "offset": 20,
+     "x": 154,
+     "y": 64,
+     "byte": 31,
+     "pool": [
+      0,
+      31
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_30",
+      "container": "iao/IMG_AO_30"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 21,
+     "group": "top",
+     "offset": 25,
+     "x": 73,
+     "y": 83,
+     "byte": 32,
+     "pool": [
+      0,
+      32,
+      51
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_31",
+      "container": "iao/IMG_AO_31"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 21,
+     "group": "top",
+     "offset": 30,
+     "x": 205,
+     "y": 147,
+     "byte": 51,
+     "pool": [
+      0,
+      32,
+      51
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_50",
+      "container": "iao/IMG_AO_50"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 22,
+     "group": "top",
+     "offset": 15,
+     "x": 119,
+     "y": 219,
+     "byte": 49,
+     "pool": [
+      49
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_48",
+      "container": "iao/IMG_AO_48"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 26,
+     "group": "top",
+     "offset": 18,
+     "x": 151,
+     "y": 72,
+     "byte": 33,
+     "pool": [
+      33
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_32",
+      "container": "iao/IMG_AO_32"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 27,
+     "group": "top",
+     "offset": 19,
+     "x": 14,
+     "y": 137,
+     "byte": 34,
+     "pool": [
+      0,
+      34
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_33",
+      "container": "iao/IMG_AO_33"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 30,
+     "group": "top",
+     "offset": 19,
+     "x": 235,
+     "y": 127,
+     "byte": 35,
+     "pool": [
+      0,
+      35
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_34",
+      "container": "iao/IMG_AO_34"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 32,
+     "group": "top",
+     "offset": 18,
+     "x": 98,
+     "y": 90,
+     "byte": 36,
+     "pool": [
+      36
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_35",
+      "container": "iao/IMG_AO_35"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 33,
+     "group": "top",
+     "offset": 21,
+     "x": 227,
+     "y": 46,
+     "byte": 37,
+     "pool": [
+      0,
+      37,
+      38
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_36",
+      "container": "iao/IMG_AO_36"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 33,
+     "group": "top",
+     "offset": 26,
+     "x": 124,
+     "y": 127,
+     "byte": 38,
+     "pool": [
+      0,
+      37,
+      38
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_37",
+      "container": "iao/IMG_AO_37"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 34,
+     "group": "top",
+     "offset": 20,
+     "x": 231,
+     "y": 187,
+     "byte": 39,
+     "pool": [
+      0,
+      39
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_38",
+      "container": "iao/IMG_AO_38"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 35,
+     "group": "top",
+     "offset": 22,
+     "x": 203,
+     "y": 210,
+     "byte": 41,
+     "pool": [
+      0,
+      41
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_40",
+      "container": "iao/IMG_AO_40"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 37,
+     "group": "top",
+     "offset": 21,
+     "x": 102,
+     "y": 112,
+     "byte": 42,
+     "pool": [
+      0,
+      42,
+      43
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_41",
+      "container": "iao/IMG_AO_41"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 37,
+     "group": "top",
+     "offset": 26,
+     "x": 52,
+     "y": 80,
+     "byte": 43,
+     "pool": [
+      0,
+      42,
+      43
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_42",
+      "container": "iao/IMG_AO_42"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 38,
+     "group": "top",
+     "offset": 22,
+     "x": 128,
+     "y": 100,
+     "byte": 40,
+     "pool": [
+      0,
+      40
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_39",
+      "container": "iao/IMG_AO_39"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 39,
+     "group": "top",
+     "offset": 20,
+     "x": 123,
+     "y": 156,
+     "byte": 50,
+     "pool": [
+      0,
+      50
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_49",
+      "container": "iao/IMG_AO_49"
+     },
+     "outcome": "missing",
+     "visited": true
+    }
+   ],
+   "tally": {
+    "total": 58,
+    "agree": 7,
+    "missing": 51,
+    "wrongArt": 0,
+    "visitedRoomsWithDivergence": [
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12,
+     13,
+     18,
+     30,
+     32,
+     33,
+     34,
+     35,
+     37,
+     38,
+     39
+    ],
+    "visitedDivergentPlacements": 39
+   }
+  },
+  "pack3": {
+   "mapFormat": "roomofprey3-map-audit-v1",
+   "mapCount": 50,
+   "rows": [
+    {
+     "room": 0,
+     "group": "top",
+     "offset": 21,
+     "x": 202,
+     "y": 185,
+     "byte": 1,
+     "pool": [
+      0,
+      1
+     ],
+     "indexArt": {
+      "definition": "sao/SPR_AO_00",
+      "container": "iao/MGR_AO_00"
+     },
+     "nativeArt": {
+      "definition": "sao/SPR_AO_00",
+      "container": "iao/MGR_AO_00"
+     },
+     "outcome": "agree",
+     "visited": false
+    },
+    {
+     "room": 1,
+     "group": "top",
+     "offset": 25,
+     "x": 120,
+     "y": 156,
+     "byte": 3,
+     "pool": [
+      0,
+      2,
+      3
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_02",
+      "container": "iao/MGR_AO_02"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 1,
+     "group": "top",
+     "offset": 30,
+     "x": 120,
+     "y": 149,
+     "byte": 2,
+     "pool": [
+      0,
+      2,
+      3
+     ],
+     "indexArt": {
+      "definition": "sao/SPR_AO_02",
+      "container": "iao/MGR_AO_02"
+     },
+     "nativeArt": {
+      "definition": "sao/SPR_AO_01",
+      "container": "iao/MGR_AO_01"
+     },
+     "outcome": "wrong-art",
+     "visited": false
+    },
+    {
+     "room": 2,
+     "group": "top",
+     "offset": 17,
+     "x": 152,
+     "y": 76,
+     "byte": 4,
+     "pool": [
+      0,
+      4
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_03",
+      "container": "iao/MGR_AO_03"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 3,
+     "group": "top",
+     "offset": 16,
+     "x": 107,
+     "y": 127,
+     "byte": 6,
+     "pool": [
+      0,
+      6
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_05",
+      "container": "iao/MGR_AO_05"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 3,
+     "group": "top",
+     "offset": 21,
+     "x": 192,
+     "y": 184,
+     "byte": 6,
+     "pool": [
+      0,
+      6
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_05",
+      "container": "iao/MGR_AO_05"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 3,
+     "group": "top",
+     "offset": 26,
+     "x": 340,
+     "y": 127,
+     "byte": 6,
+     "pool": [
+      0,
+      6
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_05",
+      "container": "iao/MGR_AO_05"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 4,
+     "group": "top",
+     "offset": 18,
+     "x": 239,
+     "y": 157,
+     "byte": 7,
+     "pool": [
+      0,
+      7,
+      8
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_06",
+      "container": "iao/MGR_AO_06"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 4,
+     "group": "top",
+     "offset": 23,
+     "x": 99,
+     "y": 172,
+     "byte": 8,
+     "pool": [
+      0,
+      7,
+      8
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_07",
+      "container": "iao/MGR_AO_07"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 5,
+     "group": "top",
+     "offset": 17,
+     "x": 135,
+     "y": 129,
+     "byte": 31,
+     "pool": [
+      31
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_30",
+      "container": "iao/MGR_AO_30"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 5,
+     "group": "top",
+     "offset": 22,
+     "x": 71,
+     "y": 239,
+     "byte": 31,
+     "pool": [
+      31
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_30",
+      "container": "iao/MGR_AO_30"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 6,
+     "group": "top",
+     "offset": 21,
+     "x": 120,
+     "y": 112,
+     "byte": 31,
+     "pool": [
+      31
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_30",
+      "container": "iao/MGR_AO_30"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 7,
+     "group": "top",
+     "offset": 22,
+     "x": 38,
+     "y": 73,
+     "byte": 9,
+     "pool": [
+      0,
+      9,
+      17
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_08",
+      "container": "iao/MGR_AO_08"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 7,
+     "group": "top",
+     "offset": 27,
+     "x": 60,
+     "y": 133,
+     "byte": 17,
+     "pool": [
+      0,
+      9,
+      17
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_16",
+      "container": "iao/MGR_AO_16"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 8,
+     "group": "top",
+     "offset": 22,
+     "x": 170,
+     "y": 140,
+     "byte": 18,
+     "pool": [
+      0,
+      18
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_17",
+      "container": "iao/MGR_AO_17"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 9,
+     "group": "top",
+     "offset": 23,
+     "x": 186,
+     "y": 58,
+     "byte": 11,
+     "pool": [
+      0,
+      11,
+      19
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_10",
+      "container": "iao/MGR_AO_10"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 9,
+     "group": "top",
+     "offset": 28,
+     "x": 175,
+     "y": 140,
+     "byte": 19,
+     "pool": [
+      0,
+      11,
+      19
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_18",
+      "container": "iao/MGR_AO_18"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 13,
+     "group": "top",
+     "offset": 18,
+     "x": 41,
+     "y": 97,
+     "byte": 12,
+     "pool": [
+      0,
+      12,
+      14
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_11",
+      "container": "iao/MGR_AO_11"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 13,
+     "group": "top",
+     "offset": 23,
+     "x": 88,
+     "y": 166,
+     "byte": 14,
+     "pool": [
+      0,
+      12,
+      14
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_13",
+      "container": "iao/MGR_AO_13"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 14,
+     "group": "top",
+     "offset": 17,
+     "x": 81,
+     "y": 252,
+     "byte": 15,
+     "pool": [
+      0,
+      15
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_14",
+      "container": "iao/MGR_AO_14"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 15,
+     "group": "top",
+     "offset": 17,
+     "x": 88,
+     "y": 166,
+     "byte": 14,
+     "pool": [
+      0,
+      14
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_13",
+      "container": "iao/MGR_AO_13"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 19,
+     "group": "top",
+     "offset": 20,
+     "x": 127,
+     "y": 184,
+     "byte": 13,
+     "pool": [
+      13
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_12",
+      "container": "iao/MGR_AO_12"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 20,
+     "group": "top",
+     "offset": 21,
+     "x": 123,
+     "y": 185,
+     "byte": 13,
+     "pool": [
+      13
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_12",
+      "container": "iao/MGR_AO_12"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 22,
+     "group": "top",
+     "offset": 21,
+     "x": 130,
+     "y": 122,
+     "byte": 20,
+     "pool": [
+      0,
+      20,
+      22,
+      30,
+      31
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_19",
+      "container": "iao/MGR_AO_19"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 22,
+     "group": "top",
+     "offset": 26,
+     "x": 52,
+     "y": 162,
+     "byte": 22,
+     "pool": [
+      0,
+      20,
+      22,
+      30,
+      31
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_21",
+      "container": "iao/MGR_AO_21"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 22,
+     "group": "top",
+     "offset": 31,
+     "x": 153,
+     "y": 90,
+     "byte": 30,
+     "pool": [
+      0,
+      20,
+      22,
+      30,
+      31
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_29",
+      "container": "iao/MGR_AO_29"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 22,
+     "group": "top",
+     "offset": 36,
+     "x": 135,
+     "y": 61,
+     "byte": 31,
+     "pool": [
+      0,
+      20,
+      22,
+      30,
+      31
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_30",
+      "container": "iao/MGR_AO_30"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 24,
+     "group": "top",
+     "offset": 19,
+     "x": 266,
+     "y": 129,
+     "byte": 21,
+     "pool": [
+      0,
+      21,
+      22
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_20",
+      "container": "iao/MGR_AO_20"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 24,
+     "group": "top",
+     "offset": 24,
+     "x": 165,
+     "y": 130,
+     "byte": 22,
+     "pool": [
+      0,
+      21,
+      22
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_21",
+      "container": "iao/MGR_AO_21"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 26,
+     "group": "top",
+     "offset": 20,
+     "x": 128,
+     "y": 142,
+     "byte": 29,
+     "pool": [
+      0,
+      29
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_28",
+      "container": "iao/MGR_AO_28"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 107,
+     "group": "top",
+     "offset": 17,
+     "x": 51,
+     "y": 140,
+     "byte": 23,
+     "pool": [
+      0,
+      23
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_22",
+      "container": "iao/MGR_AO_22"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 108,
+     "group": "top",
+     "offset": 17,
+     "x": 130,
+     "y": 116,
+     "byte": 24,
+     "pool": [
+      0,
+      24
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_23",
+      "container": "iao/MGR_AO_23"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 112,
+     "group": "top",
+     "offset": 16,
+     "x": 229,
+     "y": 174,
+     "byte": 27,
+     "pool": [
+      0,
+      27
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_26",
+      "container": "iao/MGR_AO_26"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 117,
+     "group": "top",
+     "offset": 22,
+     "x": 120,
+     "y": 210,
+     "byte": 26,
+     "pool": [
+      26
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_25",
+      "container": "iao/MGR_AO_25"
+     },
+     "outcome": "missing",
+     "visited": true
+    },
+    {
+     "room": 118,
+     "group": "top",
+     "offset": 18,
+     "x": 121,
+     "y": 146,
+     "byte": 28,
+     "pool": [
+      28
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_27",
+      "container": "iao/MGR_AO_27"
+     },
+     "outcome": "missing",
+     "visited": false
+    },
+    {
+     "room": 121,
+     "group": "top",
+     "offset": 18,
+     "x": 3,
+     "y": 3,
+     "byte": 25,
+     "pool": [
+      25
+     ],
+     "indexArt": null,
+     "nativeArt": {
+      "definition": "sao/SPR_AO_24",
+      "container": "iao/MGR_AO_24"
+     },
+     "outcome": "missing",
+     "visited": true
+    }
+   ],
+   "tally": {
+    "total": 36,
+    "agree": 1,
+    "missing": 34,
+    "wrongArt": 1,
+    "visitedRoomsWithDivergence": [
+     2,
+     3,
+     5,
+     7,
+     19,
+     20,
+     22,
+     26,
+     112,
+     117,
+     121
+    ],
+    "visitedDivergentPlacements": 18
+   }
+  }
+ }
+}

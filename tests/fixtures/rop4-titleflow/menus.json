@@ -1,0 +1,367 @@
+{
+  "format": "roomofprey4-titleflow-menus-v1",
+  "menufFrame": {
+    "entry": "MenuFrame::SelectMenu @0xac0b4 (7-arm cmp#6+addls @0xac0c4-c8)",
+    "tap": "onReleasedComponent @0xac248 (bg frame N -> SelectMenu(N))",
+    "scene": "12_MAIN"
+  },
+  "entries": [
+    {
+      "index": 0,
+      "target": {
+        "frame": 1,
+        "sub": 10
+      },
+      "screen": "GameStart",
+      "addr": "0xac0f0",
+      "labelSource": "12_MAIN bg art frame 0 (image; unviewable)",
+      "role": "start menu (new/continue)"
+    },
+    {
+      "index": 1,
+      "target": {
+        "frame": 2,
+        "sub": 4
+      },
+      "screen": "CharMenu",
+      "addr": "0xac144",
+      "gate": "FS Common @0x8d4a4 + Cash @0x8e6c4 loads must succeed",
+      "labelSource": "12_MAIN bg art frame 1 (image; unviewable)",
+      "role": "collection hub"
+    },
+    {
+      "index": 2,
+      "target": {
+        "frame": 2,
+        "sub": 27
+      },
+      "screen": "Option",
+      "addr": "0xac150",
+      "labelSource": "12_MAIN bg art frame 2 (image; unviewable)",
+      "role": "options"
+    },
+    {
+      "index": 3,
+      "target": {
+        "frame": 2,
+        "sub": 20
+      },
+      "screen": "BuyCollection",
+      "addr": "0xac174",
+      "labelSource": "12_MAIN bg art frame 3 (image; unviewable)",
+      "role": "shop (EXCLUDED)"
+    },
+    {
+      "index": 4,
+      "target": {
+        "frame": 2,
+        "sub": 25
+      },
+      "screen": "Help",
+      "addr": "0xac190",
+      "labelSource": "12_MAIN bg art frame 4 (image; unviewable)",
+      "role": "help"
+    },
+    {
+      "index": 5,
+      "target": {
+        "frame": 2,
+        "sub": 24
+      },
+      "screen": "Contact",
+      "addr": "0xac1a4",
+      "labelSource": "12_MAIN bg art frame 5 (image; unviewable)",
+      "role": "contact (EXCLUDED)"
+    },
+    {
+      "index": 6,
+      "target": {
+        "frame": 2,
+        "sub": 23
+      },
+      "screen": "Community",
+      "addr": "0xac1b0",
+      "labelSource": "12_MAIN bg art frame 6 (image; unviewable)",
+      "role": "community (EXCLUDED)"
+    }
+  ],
+  "episodeShortcut": {
+    "comps": [
+      3,
+      4
+    ],
+    "via": "MenuFrame::GoEpisode @0xabfd8",
+    "target": {
+      "frame": 2,
+      "sub": 22
+    },
+    "note": "SetSelectEpisode(r1) then push episode shop (EXCLUDED)"
+  },
+  "gameStart": {
+    "select": "GameStart::onReleasedComponent @0x99bb8 (state [GS+0x79]; comp 3 + button frame r2 0..3 -> GS_MoveSceneCheck @0x99910, 4-arm @0x99928)",
+    "moveSceneCheck": "GameStart::GS_MoveSceneCheck @0x99910 (choice stored [GS+0x7a]; save-exists [FS+0x1c])",
+    "checkGDFile": "GameStart::GS_CheckGDFile @0x99a44 (FS_isExistDGData @0x8d294 loop over slots 0..2)",
+    "spriteEnd": "GameStart::UI_OnSpriteEndFrame @0x99a8c (re-dispatch stored choice: 0->(2,11) @0x99ae4, 1->(2,12) @0x99b84, 2->(2,26) @0x99b78, abort->(1,0) @0x99b74)",
+    "returnRefresh": "GameStart::ReturnFrameLoad @0x9a1a0",
+    "scene": "13_GAMESTART",
+    "buttons": [
+      {
+        "index": 0,
+        "choice": 0,
+        "noSave": {
+          "frame": 2,
+          "sub": 11
+        },
+        "withSave": "overwrite-confirm popup",
+        "addr": "0x999d8",
+        "role": "NEW GAME (art-order inference; see UNKNOWN)"
+      },
+      {
+        "index": 1,
+        "choice": 1,
+        "noSave": {
+          "frame": 2,
+          "sub": 12
+        },
+        "withSave": "overwrite-confirm popup",
+        "addr": "0x999b4",
+        "role": "CONTINUE (art-order inference; see UNKNOWN)"
+      },
+      {
+        "index": 2,
+        "choice": 2,
+        "sideEffect": "SetMissionSwitch(11,1) @0x92a48",
+        "noSave": {
+          "frame": 2,
+          "sub": 26
+        },
+        "addr": "0x99978",
+        "role": "gift/redeem (EXCLUDED surface)"
+      },
+      {
+        "index": 3,
+        "choice": 3,
+        "action": "arms confirm popup inline ([GS+0x79]:=1 @0x99940)",
+        "addr": "0x99940",
+        "role": "data delete (OK wipes profile @0x99d58; cancel @0x99cec)"
+      }
+    ],
+    "backClose": {
+      "comps": [
+        4,
+        9
+      ],
+      "noSave": {
+        "frame": 1,
+        "sub": 0
+      },
+      "addr": "0x99ca0",
+      "note": "back to MenuFrame; save-exists shows confirm @0x99f68"
+    },
+    "labelSource": "gamestart_bg art frames (image; unviewable). No catalog/text-bank source exists."
+  },
+  "newLoad": {
+    "select": "NewLoad::onReleasedComponent @0xb9e60 (comp-3 dispatch @0xb9ea8; comps 4/5/6 = slot rows)",
+    "useSlot": "NewLoad::NL_UseSlot @0xb9ad4 ([NL+0xa2] 0xb=new-mode 0xc=load-mode; empty slot -> LoadDataType(0) new-game init @0x8fcf4 -> (1,2) @0x9b9b5c; occupied -> load path -> (1,2) @0xba110)",
+    "buyGate": "GetBuyItem @0x91404 @0xb9fdc; locked slot -> (2,20) shop @0xba160",
+    "back": {
+      "comp": 3,
+      "target": {
+        "frame": 3,
+        "sub": 10
+      },
+      "addr": "0xba080"
+    },
+    "toTitle": {
+      "comp": 11,
+      "target": {
+        "frame": 1,
+        "sub": 0
+      },
+      "addr": "0xba0ac"
+    },
+    "confirmPopup": {
+      "comp": 8,
+      "addr": "0xba01c"
+    },
+    "scene": "14_NEW_LOAD",
+    "slots": [
+      0,
+      1,
+      2
+    ],
+    "labelSource": "NL_DrawSlotData @0xb9448 renders save-record captions (not catalog text)"
+  },
+  "option": {
+    "select": "Option::onReleasedComponent @0xbf070 (back -> (3,2)); Option::SelectPop @0xbf5b0",
+    "scene": "15_OPTION",
+    "rows": [
+      {
+        "index": 0,
+        "comp": "opt_01_sound",
+        "role": "sound"
+      },
+      {
+        "index": 1,
+        "comp": "opt_02_graphic",
+        "role": "graphics"
+      },
+      {
+        "index": 2,
+        "comp": "opt_03_speed",
+        "role": "speed"
+      },
+      {
+        "index": 3,
+        "comp": "opt_04_vibration",
+        "role": "vibration"
+      },
+      {
+        "index": 4,
+        "comp": "opt_05_screen",
+        "role": "screen"
+      }
+    ],
+    "checks": [
+      "check01_sound_bg",
+      "check02_speed_menu_ef",
+      "check03_breath",
+      "check04_particle",
+      "check05_map_ani",
+      "check06_vibration_screen",
+      "check07_sound_ef"
+    ],
+    "record": "Option 0xD record (FS+0x12 11 bytes @0x8e398/@0x8e4f8; +0x1D raw; +0x1E normalized) — exact row->byte map save-seam-owned (UNKNOWN here)",
+    "labelSource": "component names (art keys) + baked art; NOT content.json"
+  },
+  "saveSlot": {
+    "select": "SelSaveSlotFrame::onReleasedComponent @0xc8538 (comps 4/5/6 = slots -> isSaveAbleSlot @0xc84d8; buy-locked -> (2,20) @0xc85f4)",
+    "doSave": "SelSaveSlotFrame::DoSaveSlot @0xc8160 -> (2,13) quicksave modal + [cVar+0x10]:=1",
+    "back": {
+      "comp": 11,
+      "target": {
+        "frame": 3,
+        "sub": 2
+      },
+      "addr": "0xc862c"
+    },
+    "scene": "16_SAVE SLOT_KEY",
+    "slots": [
+      "slot01",
+      "slot02",
+      "slot03",
+      "slot04",
+      "slot05"
+    ],
+    "buyButtons": [
+      "buy01",
+      "buy02",
+      "buy03",
+      "buy04"
+    ],
+    "labelSource": "slot art + save-record captions; NOT content.json"
+  },
+  "gallery": {
+    "reach": "collection hub sibling (5,8) from CharMenu/ProfileBase/Keyword/Mission/CollectDetail onReleased",
+    "page": "ColEnd::CE_PageSet @0xd3114",
+    "count": "ColEnd::CE_GetAttainmentCnt @0xd31bc (40-loop GetSwitchEnd @0x90458; 4 tab cases @0xd32e0/@0xd3398/@0xd3458/@0xd3448)",
+    "scene": "8_COLLEC_END",
+    "tabs": [
+      {
+        "index": 0,
+        "comps": [
+          "04_c_m_pro"
+        ],
+        "role": "profiles"
+      },
+      {
+        "index": 1,
+        "comps": [
+          "04_c_m_key"
+        ],
+        "role": "keywords"
+      },
+      {
+        "index": 2,
+        "comps": [
+          "04_c_m_end"
+        ],
+        "role": "endings"
+      },
+      {
+        "index": 3,
+        "comps": [
+          "04_c_m_miss"
+        ],
+        "role": "missions"
+      }
+    ],
+    "episodeTabs": [
+      "04_c_tep_all",
+      "04_c_tep_e01",
+      "04_c_tep_e02",
+      "04_c_tep_e03"
+    ],
+    "cells": 12,
+    "back": {
+      "frame": 4,
+      "sub": 2,
+      "note": "pop-to-root (4,2) or sibling (5,*) paths"
+    },
+    "labelSource": "public/assets4/content.json endings[] {title,categoryLabel,dsc,hint} (df1588 csv6) for ending cells; keyword/profile/mission cells from keywords[]/profiles[]/missions[]"
+  },
+  "systemMenu": {
+    "select": "GameFrame::SelectSystemMenu @0x97128 (5-arm cmp#4+addls @0x97140-44)",
+    "entries": [
+      {
+        "index": 0,
+        "target": {
+          "frame": 2,
+          "sub": 28
+        },
+        "screen": "SelSaveSlotFrame",
+        "addr": "0x9724c",
+        "gate": "save-exists",
+        "role": "save slots"
+      },
+      {
+        "index": 1,
+        "target": {
+          "frame": 2,
+          "sub": 27
+        },
+        "screen": "Option",
+        "addr": "0x97204",
+        "role": "options"
+      },
+      {
+        "index": 2,
+        "target": {
+          "frame": 2,
+          "sub": 25
+        },
+        "screen": "Help",
+        "addr": "0x97228",
+        "role": "help"
+      },
+      {
+        "index": 3,
+        "target": {
+          "frame": 1,
+          "sub": 0
+        },
+        "screen": "MenuFrame",
+        "addr": "0x97244",
+        "note": "quit-to-title (StopSound @0xc9570 first)",
+        "role": "quit to title"
+      },
+      {
+        "index": 4,
+        "target": null,
+        "addr": "0x97160",
+        "role": "resume (no frame change)"
+      }
+    ],
+    "labelSource": "in-game menu art (image; unviewable)"
+  }
+}

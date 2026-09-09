@@ -1,0 +1,57 @@
+{
+  "name": "scene0-map26-empty",
+  "scene": {
+    "id": 0,
+    "widths": [
+      1,
+      1,
+      1
+    ],
+    "mapFile": 26,
+    "bgm": 255,
+    "entry": 0,
+    "bg": 40
+  },
+  "map": 26,
+  "bg": {
+    "asset": "df524_0",
+    "w": 400,
+    "h": 240,
+    "bpp": 8
+  },
+  "note": "empty room: no doors/zones/objects; twin-shared map 26 (7 scenes)",
+  "drawList": {
+    "format": "roomofprey4-room-drawlist-v1",
+    "sceneId": 0,
+    "mapFileId": 26,
+    "bgm": 255,
+    "entry": 0,
+    "bgId": 40,
+    "bgAsset": "df524_0",
+    "orderAuthority": "DrawObjects @0xbc4bc via GetEvtObjectCol @0xbc164 (k1/2->@0xbc20c, k3->@0xbc1f0, k4->@0xbc1d4, k5->@0xbc1b8) + DrawObject @0xbbb34 (BL @0xbc81c); bg via Map::LoadMapImage @0xaac30 (asset 0x1E4+s8)",
+    "interKindOrder": "UNKNOWN-inter-kind-paint-order (DrawObjects @0xbc4bc jump table @0xbc538 arm-to-kind mapping not closed; serialization colAni,ncolAni,par is deterministic, not engine order)",
+    "landscape": "landscape 240-high (bgs 324..421x240; NOT RoP3 portrait 240x400)",
+    "bg": {
+      "asset": "df524_0",
+      "w": 400,
+      "h": 240,
+      "bpp": 8
+    },
+    "oorSurfaced": "Y-ABOVE-240 rows are flagged, never clamped (10/1032 corpus rows, all in unreferenced df164_0)",
+    "calls": [
+      {
+        "seq": 0,
+        "kind": "background",
+        "asset": "df524_0",
+        "x": 0,
+        "y": 0,
+        "w": 400,
+        "h": 240,
+        "bpp": 8,
+        "key": 63519,
+        "clip": "UNKNOWN-no-clipping-rule (no clip consumer found on the DrawObjects @0xbc4bc path; host must not invent one)",
+        "z": "background-first (room photograph root via Map::LoadMapImage @0xaac30; objects paint over)"
+      }
+    ]
+  }
+}

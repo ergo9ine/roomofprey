@@ -1,0 +1,11 @@
+{
+  "walk": "pack-4 playthrough, three parks and four maps, real taps",
+  "statusLineVerbatim": "검은방 4 — 장면 163 (대기 idle)",
+  "coverage": [163, 1, 176, 28],
+  "liveMapAtObservation": 1,
+  "routeSelectAnswers": 1,
+  "itemPopupDismissals": 3,
+  "mapTransitions": 3,
+  "expectedPostFixFormat": "검은방 4 — 장면 {sceneId} (대기 {wait ?? 'idle'})",
+  "expectedSceneAtObservation": 1
+}

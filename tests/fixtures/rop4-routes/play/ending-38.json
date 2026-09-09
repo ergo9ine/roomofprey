@@ -1,0 +1,81 @@
+{
+  "ending": 38,
+  "source": "ending-38.json",
+  "status": "GUARD-HELD",
+  "corpusStatus": "VERIFIED-STATIC",
+  "steps": [
+    {
+      "at": "title",
+      "act": "newgame",
+      "target": { "control": "newgame" },
+      "expect": { "scene": 0 },
+      "evidence": "boot funnel as ending 30"
+    },
+    {
+      "at": "scene:48",
+      "act": "tap",
+      "target": { "site": "scene:48", "wantCond": 5, "producingCell": "NONE" },
+      "expect": { "blocked": "NO-PRODUCER" },
+      "evidence": "blocking guard G-HUB (map 26 zero rows, no dynamic supplier on scene 48)"
+    },
+    {
+      "at": "bank:349",
+      "act": "route",
+      "target": { "boundary": "hub entry", "arm": "C1 -> F1 -> op80[90]@105 -> scene 90" },
+      "expect": { "scene": 90 },
+      "evidence": "349's route-9 answer (row count 1) dispatches event 1 -> C1 -> F1 -> v90 (measured)"
+    },
+    {
+      "at": "scene:90",
+      "act": "walk",
+      "target": { "site": "scene:90", "arm": "entry C0 [BARE] -> F0 -> dialogues + keyword 139 (op114[1,139,1]) + op80[91]@247" },
+      "expect": { "scene": 91 },
+      "evidence": "single-func room, entry-auto hop (measured)"
+    },
+    {
+      "at": "scene:91",
+      "act": "tap",
+      "target": { "site": "scene:91", "kind": "door", "evtIdx": 18, "mapFile": 71, "rect": { "x": 161, "y": 72, "w": 27, "h": 30 }, "arm": "C18 arm0 [endBit(37) && useItemEq(174)] -> F44" },
+      "expect": { "blocked": "DEAD-ITEM" },
+      "evidence": "blocking guard G-ITEM-174: the ONLY op80 source into bank 460 (v288) is S91 F49@15, and the only source into bank 461 (v289) is Y460 F0@785. F49 is queued by C18 arm [useItemEq(174)] / select leg [selectSwitchEq(35,0)]; arm0 also demands endBit 37 (a PRIOR run's ending-37 bit). Items 174..177 have ZERO op48/op49 granters corpus-wide (re-measured by the E4 test — the pack-3-item-64 shape, gate-satisfiable.md §3). F44's own op107[0,0,72,73,74,35] select (group 35) is the row-0/row-1 branch into v288/v293."
+    },
+    {
+      "at": "bank:461",
+      "act": "advance",
+      "target": { "site": "bank:461 F0", "run": "dialogue run + op35[1]@574", "chain": "C1 [BARE] -> F2 -> op111[38]@10" },
+      "expect": { "ending": 38, "endBit": 1, "scene": 461 },
+      "evidence": "VM proof: tests/rop4-play-routes-E4.test.js case 'E38' (loadMap(461) boundary -> entry C0 -> F0 auto, op35[1] handoff -> C1 -> F2 -> ending effect id 38 + profile bit 1). 460/461 arrival is a two-entry auto chain: Y460 F0@785 -> v289."
+    }
+  ],
+  "guards": [
+    {
+      "kind": "switch",
+      "id": "buyItems[1] slot 2 + G-HUB (48 C5 dispatcher)",
+      "satisfiedBy": "NOT-SATISFIABLE in-port (see ending-30 guards)",
+      "evidence": "cond-0 @0x8bbc4; roots.md §1 method"
+    },
+    {
+      "kind": "item",
+      "id": "G-ITEM-174 (and the endBit-37 companion on arm0)",
+      "satisfiedBy": "NOT-SATISFIABLE: zero granters for item 174 corpus-wide (dead content, gate-satisfiable.md §3); endBit(37) requires ending 37's prior unlock (which requires 36...)",
+      "evidence": "op48/op49 operand census = {} for 174..177 (E4 test case 'dead gallery doors'); cond-5 case @0x8bc88"
+    }
+  ],
+  "terminal": {
+    "site": {
+      "bank": "system",
+      "scene": null,
+      "asset": 461,
+      "funcChunk": 2,
+      "byteOffset": 10,
+      "rawHex": "6f26"
+    },
+    "presentation": "quicksave",
+    "returnBy": "state"
+  },
+  "alternatives": [],
+  "unresolved": [
+    "ending 38's door content (items 174..177) is dead in the SCENARIO BYTES, not merely in the port — the native supplier, if any, lives outside the scenario banks (the excluded BuyCollection/episode surface is the only candidate class; roots.md UNKNOWN-c)",
+    "the C31 checkParamValue(1,...) arms around 91's puzzle (ending 26's family) are save/param-dependent — recorded, unused here"
+  ]
+}

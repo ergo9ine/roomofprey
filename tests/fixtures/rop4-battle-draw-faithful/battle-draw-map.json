@@ -1,0 +1,229 @@
+{
+  "functions": {
+    "DrawBattle": {
+      "addr": "0x89604",
+      "size": "0x1d0",
+      "demangled": "EventMgr::DrawBattle(SDKGraphics*)",
+      "handedOverAddrDisagreement": {
+        "handedOver": "0x82730",
+        "actual": "0x89604",
+        "handedOverFunction": "DrawPreRouteSelect @0x82680 (+0xb0)"
+      }
+    },
+    "DrawBattleFace": {
+      "addr": "0x811ac",
+      "size": "0x62c",
+      "demangled": "EventMgr::DrawBattleFace(SDKGraphics*)"
+    },
+    "DrawBattleBack": {
+      "addr": "0x802c4",
+      "size": "0xd4",
+      "demangled": "EventMgr::DrawBattleBack(SDKGraphics*)"
+    },
+    "DrawBattleGauge": {
+      "addr": "0x7f318",
+      "size": "0x4c",
+      "demangled": "EventMgr::DrawBattleGauge(SDKGraphics*)"
+    },
+    "DrawBattleNameTag": {
+      "addr": "0x7f200",
+      "size": "0x8c",
+      "demangled": "EventMgr::DrawBattleNameTag(SDKGraphics*)"
+    },
+    "DrawBattleComponent": {
+      "addr": "0x7f28c",
+      "size": "0x8c",
+      "demangled": "EventMgr::DrawBattleComponent(SDKGraphics*)"
+    },
+    "BattleStart": {
+      "addr": "0x83320",
+      "size": "0x238",
+      "demangled": "EventMgr::BattleStart(signed char, signed char, signed char, signed char, signed char)"
+    },
+    "BattleEnd": {
+      "addr": "0x898ac",
+      "size": "0x80",
+      "demangled": "EventMgr::BattleEnd(signed char)"
+    },
+    "ReleaseBattle": {
+      "addr": "0x80c88",
+      "size": "0x2c",
+      "demangled": "EventMgr::ReleaseBattle()"
+    },
+    "CalcBattleParam": {
+      "addr": "0x89b44",
+      "size": "0x90",
+      "demangled": "EventMgr::CalcBattleParam(signed char)"
+    }
+  },
+  "states": {
+    "0": {
+      "name": "BattleStart_Init",
+      "busy": 0,
+      "draws": ["DrawBattleBack @0x802c4"],
+      "timerInit": 10,
+      "onExpiry": { "nextState": 1, "nextTimer": 10, "target": "0x8969c" }
+    },
+    "1": {
+      "name": "BattleStart_FaceIn",
+      "busy": 1,
+      "draws": ["DrawBattleFace @0x811ac", "DrawBattleGauge @0x7f318"],
+      "timerInit": 10,
+      "onExpiry": { "nextState": 2, "call": "SetBattleGaugeMot @0x7ec98", "target": "0x897b4" }
+    },
+    "2": {
+      "name": "Battle_Interactive",
+      "busy": 2,
+      "draws": ["DrawBattleFace @0x811ac", "DrawTextBackGround @0x8450c", "DrawBattleNameTag @0x7f200", "DrawBattleGauge @0x7f318"],
+      "onInput": "onReleasedComponent @0x86480 components 0x14, 0x15, 0x16"
+    },
+    "3": {
+      "name": "Battle_Dialogue",
+      "busy": 3,
+      "draws": ["DrawBattleFace @0x811ac", "DrawTextBackGround @0x8450c", "DrawBattleNameTag @0x7f200", "DrawBattleGauge @0x7f318"],
+      "setBy": "SetTextBox_BattleTwo @0x89e50"
+    },
+    "4": {
+      "name": "BattleEnd_TeardownSlide",
+      "busy": 4,
+      "draws": ["DrawBattleFace @0x811ac", "DrawBattleGauge @0x7f318"],
+      "perIterationDecrement": "s16[evm+0x3BE]-- @0x81514",
+      "timerInit": 5,
+      "onExpiry": { "nextState": 5, "nextTimer": 10, "target": "0x89788" }
+    },
+    "5": {
+      "name": "BattleEnd_FadeOut",
+      "busy": 5,
+      "draws": ["FadeRect @0x89720 (alpha 255 - min(255, 30 * [0x31b]))", "DrawBattleGauge @0x7f318"],
+      "timerInit": 10,
+      "onExpiry": { "nextState": 255, "call": "ReleaseBattle @0x80c88", "verdictDispatch": "CheckAndDoEvent @0x88eb8", "target": "0x89738" }
+    },
+    "255": {
+      "name": "Battle_Released",
+      "busy": -1,
+      "draws": []
+    }
+  },
+  "actionIndexFormulas": {
+    "sprite1_player": {
+      "characterIdCell": "s16[evm+0x3b0] (battleId4)",
+      "baseCells": {
+        "even": "s16[evm+0x3b2] = b1 + 1",
+        "odd": "s16[evm+0x3b2] = b1"
+      },
+      "altCells": {
+        "even": "s16[evm+0x3b4] = b1",
+        "odd": "s16[evm+0x3b4] = b1 - 1"
+      },
+      "formula": "actionIdx = r8 + 12",
+      "selection": {
+        "mode0_gauge_ge": "s16[evm+0x3b2] + 12",
+        "mode0_gauge_lt": "s16[evm+0x3b4] + 12",
+        "mode1": "s16[evm+0x3b2] + 12"
+      }
+    },
+    "sprite2_opponent": {
+      "characterIdCell": "s16[evm+0x39a] (from op60 operand b2)",
+      "baseCells": {
+        "even": "s16[evm+0x39c] = b3 + 1",
+        "odd": "s16[evm+0x39c] = b3"
+      },
+      "altCells": {
+        "even": "s16[evm+0x39e] = b3",
+        "odd": "s16[evm+0x39e] = b3 - 1"
+      },
+      "formula": "actionIdx = r3",
+      "selection": {
+        "mode0": "s16[evm+0x39c]",
+        "mode1_gauge_ge": "s16[evm+0x39c]",
+        "mode1_gauge_lt": "s16[evm+0x39e]"
+      }
+    }
+  },
+  "cells": {
+    "0x31d": {
+      "name": "battleMode_or_speaker",
+      "writers": ["SetSelect @0x8755c (2)", "BattleEnd @0x898e8 (2)", "SetTextBox_BattleTwo @0x89cec (0 or 1)", "Ctor @0x8c138 (0)"],
+      "meaning": "0 = player focus/speaker, 1 = opponent focus/speaker, 2 = select/teardown mode"
+    },
+    "0x39a": {
+      "name": "opponentCharId_or_printDir",
+      "writers": ["BattleStart @0x83414 (op60 b2)", "SetPrintPDir @0x7e684 (dir)", "Ctor @0x8c1a0 (0)"],
+      "meaning": "Opponent character ID in battle; face print direction in dialogue"
+    },
+    "0x3a0": {
+      "name": "dialogueMode_or_dirToggle",
+      "writers": ["BattleStart @0x834b0 (0)", "SetPrintPDir @0x7e688 (toggle)", "Ctor @0x8c67c (0)"],
+      "meaning": "2 = battle mode (op66 gate bypasses face check); 0 = default left; 1 = right"
+    },
+    "0x3be_arms": {
+      "increment_arm": {
+        "addr": "0x81708",
+        "condition": "[0x31f] == 1 && [0x31b] == 3 && [0x31d] == 0 && s16[0x3BE] <= 4",
+        "action": "s16[0x3BE]++ (saturates at 5)"
+      },
+      "decrement_facing_arm": {
+        "addr": "0x81794",
+        "condition": "[0x31f] == 1 && [0x31b] == 3 && [0x31d] == 1 && s16[0x3BE] >= -4",
+        "action": "s16[0x3BE]-- (floors at -5)"
+      },
+      "decrement_teardown_arm": {
+        "addr": "0x81514",
+        "condition": "battleBusy4 == 4",
+        "action": "s16[0x3BE]-- on every draw iteration"
+      }
+    }
+  },
+  "corpusOp60Sites": [
+    {
+      "scene": 26,
+      "chunk": 42,
+      "operands": [0, 8, 1, 1, 4],
+      "playerChar": 0,
+      "opponentChar": 1,
+      "playerActions": { "primary": 21, "secondary": 20 },
+      "opponentActions": { "primary": 1, "secondary": 0 },
+      "param0": 4
+    },
+    {
+      "scene": 86,
+      "chunk": 0,
+      "operands": [8, 6, 0, 8, 5],
+      "playerChar": 8,
+      "opponentChar": 0,
+      "playerActions": { "primary": 19, "secondary": 18 },
+      "opponentActions": { "primary": 9, "secondary": 8 },
+      "param0": 5
+    },
+    {
+      "scene": 157,
+      "chunk": 1,
+      "operands": [8, 6, 0, 8, 8],
+      "playerChar": 8,
+      "opponentChar": 0,
+      "playerActions": { "primary": 19, "secondary": 18 },
+      "opponentActions": { "primary": 9, "secondary": 8 },
+      "param0": 8
+    },
+    {
+      "scene": 157,
+      "chunk": 2,
+      "operands": [8, 6, 0, 8, 8],
+      "playerChar": 8,
+      "opponentChar": 0,
+      "playerActions": { "primary": 19, "secondary": 18 },
+      "opponentActions": { "primary": 9, "secondary": 8 },
+      "param0": 8
+    },
+    {
+      "scene": 157,
+      "chunk": 3,
+      "operands": [8, 4, 0, 8, 8],
+      "playerChar": 8,
+      "opponentChar": 0,
+      "playerActions": { "primary": 17, "secondary": 16 },
+      "opponentActions": { "primary": 9, "secondary": 8 },
+      "param0": 8
+    }
+  ]
+}

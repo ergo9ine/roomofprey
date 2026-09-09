@@ -1,0 +1,2313 @@
+{
+  "format": "roomofprey4-titleflow-uiscenes-v1",
+  "source": "df1882_0 record 0980 (19,718 B) via staged UIData decoder (read-only); labels are art keys, NOT captions",
+  "scenes": [
+    {
+      "name": "25_TITLE",
+      "index": 25,
+      "components": [
+        {
+          "index": 0,
+          "name": "00",
+          "id": 169,
+          "x": -160,
+          "y": -120,
+          "wPct": null,
+          "hPct": null,
+          "action": 3,
+          "frames": [],
+          "nsub": 0
+        }
+      ]
+    },
+    {
+      "name": "12_MAIN",
+      "index": 12,
+      "components": [
+        {
+          "index": 0,
+          "name": "bg",
+          "id": 99,
+          "x": -140,
+          "y": -120,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 150,
+              "dy": 36,
+              "w": 70,
+              "h": 63
+            },
+            {
+              "dx": 57,
+              "dy": 35,
+              "w": 54,
+              "h": 28
+            },
+            {
+              "dx": 60,
+              "dy": 88,
+              "w": 67,
+              "h": 32
+            },
+            {
+              "dx": 40,
+              "dy": 133,
+              "w": 68,
+              "h": 27
+            },
+            {
+              "dx": 92,
+              "dy": 166,
+              "w": 56,
+              "h": 31
+            },
+            {
+              "dx": 217,
+              "dy": 101,
+              "w": 59,
+              "h": 27
+            },
+            {
+              "dx": 185,
+              "dy": 138,
+              "w": 72,
+              "h": 28
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 1,
+          "name": "01_m_bg",
+          "id": 54,
+          "x": 0,
+          "y": 5,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 2,
+          "name": "03_i_btn_back",
+          "id": 54,
+          "x": 0,
+          "y": 0,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 3,
+          "name": "down_chapter2",
+          "id": 166,
+          "x": -155,
+          "y": 85,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -4,
+              "dy": -3,
+              "w": 71,
+              "h": 37
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 4,
+          "name": "down_chapter3",
+          "id": 167,
+          "x": 90,
+          "y": 85,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": -1,
+              "w": 71,
+              "h": 35
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 5,
+          "name": "00_c_popb",
+          "id": 3,
+          "x": -86,
+          "y": -59,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 6,
+          "name": "00_c_popclos",
+          "id": 2,
+          "x": 61,
+          "y": -51,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -5,
+              "dy": -6,
+              "w": 26,
+              "h": 27
+            }
+          ],
+          "nsub": 0
+        }
+      ]
+    },
+    {
+      "name": "13_GAMESTART",
+      "index": 13,
+      "components": [
+        {
+          "index": 0,
+          "name": "01_m_bg",
+          "id": 54,
+          "x": 0,
+          "y": 0,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 1,
+          "name": "05_time_bg",
+          "id": 91,
+          "x": -131,
+          "y": -119,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 2,
+          "name": "05_time_chain",
+          "id": 92,
+          "x": -171,
+          "y": -245,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 3,
+          "name": "gamestart_bg",
+          "id": 100,
+          "x": -110,
+          "y": -80,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 31,
+              "dy": 55,
+              "w": 86,
+              "h": 44
+            },
+            {
+              "dx": 136,
+              "dy": 59,
+              "w": 80,
+              "h": 42
+            },
+            {
+              "dx": 20,
+              "dy": 107,
+              "w": 85,
+              "h": 42
+            },
+            {
+              "dx": 118,
+              "dy": 111,
+              "w": 90,
+              "h": 37
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 4,
+          "name": "04_c_back",
+          "id": 50,
+          "x": 92,
+          "y": 93,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -1,
+              "dy": -2,
+              "w": 50,
+              "h": 25
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 5,
+          "name": "00_c_popb",
+          "id": 3,
+          "x": -82,
+          "y": -67,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 6,
+          "name": "00_c_popclos",
+          "id": 2,
+          "x": 65,
+          "y": -60,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -3,
+              "dy": -4,
+              "w": 23,
+              "h": 23
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 7,
+          "name": "btn_ok",
+          "id": 102,
+          "x": -55,
+          "y": 23,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 4,
+              "dy": 5,
+              "w": 48,
+              "h": 31
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 8,
+          "name": "btn_no",
+          "id": 103,
+          "x": 7,
+          "y": 23,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 9,
+              "dy": 5,
+              "w": 46,
+              "h": 31
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 9,
+          "name": "00_c_close",
+          "id": 2,
+          "x": 118,
+          "y": -117,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -8,
+              "dy": -3,
+              "w": 32,
+              "h": 29
+            }
+          ],
+          "nsub": 0
+        }
+      ]
+    },
+    {
+      "name": "14_NEW_LOAD",
+      "index": 14,
+      "components": [
+        {
+          "index": 0,
+          "name": "01_m_bg",
+          "id": 54,
+          "x": 0,
+          "y": 0,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 1,
+          "name": "05_time_bg",
+          "id": 91,
+          "x": -131,
+          "y": -119,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 2,
+          "name": "05_time_chain",
+          "id": 92,
+          "x": -171,
+          "y": -245,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 3,
+          "name": "04_c_back",
+          "id": 50,
+          "x": 92,
+          "y": 93,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 1,
+              "dy": -1,
+              "w": 50,
+              "h": 24
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 4,
+          "name": "newload_01",
+          "id": 101,
+          "x": -109,
+          "y": -85,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 5,
+              "w": 225,
+              "h": 47
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 5,
+          "name": "newload_02",
+          "id": 101,
+          "x": -108,
+          "y": -24,
+          "wPct": null,
+          "hPct": null,
+          "action": 2,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 5,
+              "w": 225,
+              "h": 47
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 6,
+          "name": "newload_03",
+          "id": 101,
+          "x": -107,
+          "y": 38,
+          "wPct": null,
+          "hPct": null,
+          "action": 4,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 5,
+              "w": 225,
+              "h": 47
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 7,
+          "name": "00_c_popb",
+          "id": 3,
+          "x": -81,
+          "y": -67,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 8,
+          "name": "00_c_popclos",
+          "id": 2,
+          "x": 66,
+          "y": -60,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 17,
+              "h": 17
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 9,
+          "name": "btn_ok",
+          "id": 102,
+          "x": -54,
+          "y": 23,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 11,
+              "dy": 7,
+              "w": 34,
+              "h": 26
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 10,
+          "name": "btn_no",
+          "id": 103,
+          "x": 8,
+          "y": 23,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 15,
+              "dy": 7,
+              "w": 34,
+              "h": 26
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 11,
+          "name": "00_c_close",
+          "id": 2,
+          "x": 118,
+          "y": -117,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -7,
+              "dy": -3,
+              "w": 30,
+              "h": 30
+            }
+          ],
+          "nsub": 0
+        }
+      ]
+    },
+    {
+      "name": "15_OPTION",
+      "index": 15,
+      "components": [
+        {
+          "index": 0,
+          "name": "01_m_bg",
+          "id": 54,
+          "x": 0,
+          "y": 0,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 1,
+          "name": "05_time_bg",
+          "id": 91,
+          "x": -131,
+          "y": -119,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 2,
+          "name": "05_time_chain",
+          "id": 92,
+          "x": -171,
+          "y": -245,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 3,
+          "name": "04_c_back",
+          "id": 50,
+          "x": 92,
+          "y": 93,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 1,
+              "dy": -1,
+              "w": 50,
+              "h": 24
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 4,
+          "name": "bg",
+          "id": 107,
+          "x": -113,
+          "y": -82,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 5,
+          "name": "menu",
+          "id": 108,
+          "x": -61,
+          "y": -52,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 12,
+              "dy": -10,
+              "w": 53,
+              "h": 30
+            },
+            {
+              "dx": 81,
+              "dy": -6,
+              "w": 53,
+              "h": 28
+            },
+            {
+              "dx": -9,
+              "dy": 24,
+              "w": 52,
+              "h": 27
+            },
+            {
+              "dx": 62,
+              "dy": 25,
+              "w": 76,
+              "h": 24
+            },
+            {
+              "dx": 36,
+              "dy": 52,
+              "w": 46,
+              "h": 28
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 6,
+          "name": "game date",
+          "id": 109,
+          "x": 52,
+          "y": -2,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -1,
+              "dy": 0,
+              "w": 79,
+              "h": 35
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 7,
+          "name": "opt_01_sound",
+          "id": 110,
+          "x": -97,
+          "y": -81,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 159,
+              "dy": 29,
+              "w": 24,
+              "h": 21
+            },
+            {
+              "dx": 159,
+              "dy": 52,
+              "w": 24,
+              "h": 21
+            },
+            {
+              "dx": 6,
+              "dy": 89,
+              "w": 57,
+              "h": 21
+            },
+            {
+              "dx": 149,
+              "dy": 88,
+              "w": 54,
+              "h": 22
+            },
+            {
+              "dx": 24,
+              "dy": 52,
+              "w": 58,
+              "h": 16
+            },
+            {
+              "dx": 24,
+              "dy": 28,
+              "w": 58,
+              "h": 21
+            },
+            {
+              "dx": 24,
+              "dy": 73,
+              "w": 58,
+              "h": 15
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 8,
+          "name": "00_c_close",
+          "id": 2,
+          "x": 118,
+          "y": -117,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -7,
+              "dy": -3,
+              "w": 31,
+              "h": 30
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 9,
+          "name": "speed_fast_slow",
+          "id": 156,
+          "x": -160,
+          "y": -120,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 0,
+              "h": 0
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 10,
+          "name": "opt_02_graphic",
+          "id": 161,
+          "x": -97,
+          "y": -82,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 166,
+              "dy": 29,
+              "w": 20,
+              "h": 17
+            },
+            {
+              "dx": 165,
+              "dy": 55,
+              "w": 20,
+              "h": 19
+            },
+            {
+              "dx": 165,
+              "dy": 83,
+              "w": 19,
+              "h": 17
+            },
+            {
+              "dx": 12,
+              "dy": 28,
+              "w": 84,
+              "h": 24
+            },
+            {
+              "dx": 12,
+              "dy": 54,
+              "w": 84,
+              "h": 24
+            },
+            {
+              "dx": 12,
+              "dy": 80,
+              "w": 85,
+              "h": 24
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 11,
+          "name": "opt_03_speed",
+          "id": 162,
+          "x": -97,
+          "y": -82,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 125,
+              "dy": 59,
+              "w": 27,
+              "h": 22
+            },
+            {
+              "dx": 159,
+              "dy": 84,
+              "w": 24,
+              "h": 22
+            },
+            {
+              "dx": 2,
+              "dy": 43,
+              "w": 64,
+              "h": 18
+            },
+            {
+              "dx": 153,
+              "dy": 45,
+              "w": 58,
+              "h": 15
+            },
+            {
+              "dx": 25,
+              "dy": 26,
+              "w": 64,
+              "h": 17
+            },
+            {
+              "dx": 24,
+              "dy": 62,
+              "w": 63,
+              "h": 18
+            },
+            {
+              "dx": 24,
+              "dy": 85,
+              "w": 65,
+              "h": 21
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 12,
+          "name": "opt_04_vibration",
+          "id": 163,
+          "x": -97,
+          "y": -82,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 159,
+              "dy": 47,
+              "w": 36,
+              "h": 36
+            },
+            {
+              "dx": 9,
+              "dy": 45,
+              "w": 74,
+              "h": 36
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 13,
+          "name": "opt_05_screen",
+          "id": 164,
+          "x": -97,
+          "y": -82,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 159,
+              "dy": 47,
+              "w": 38,
+              "h": 36
+            },
+            {
+              "dx": 13,
+              "dy": 45,
+              "w": 97,
+              "h": 35
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 14,
+          "name": "check01_sound_bg",
+          "id": 112,
+          "x": 67,
+          "y": -50,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -2,
+              "dy": 1,
+              "w": 18,
+              "h": 18
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 15,
+          "name": "check02_speed_menu_ef",
+          "id": 112,
+          "x": 68,
+          "y": 4,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -2,
+              "dy": 1,
+              "w": 17,
+              "h": 18
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 16,
+          "name": "check03_breath",
+          "id": 112,
+          "x": 72,
+          "y": -54,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -4,
+              "dy": 0,
+              "w": 19,
+              "h": 19
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 17,
+          "name": "check04_particle",
+          "id": 112,
+          "x": 71,
+          "y": -27,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -1,
+              "dy": 0,
+              "w": 17,
+              "h": 19
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 18,
+          "name": "check05_map_ani",
+          "id": 112,
+          "x": 71,
+          "y": 0,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -2,
+              "dy": 0,
+              "w": 18,
+              "h": 18
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 19,
+          "name": "check06_vibration_screen",
+          "id": 112,
+          "x": 74,
+          "y": -26,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -3,
+              "dy": 0,
+              "w": 19,
+              "h": 18
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 20,
+          "name": "check07_sound_ef",
+          "id": 112,
+          "x": 67,
+          "y": -29,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -3,
+              "dy": 1,
+              "w": 18,
+              "h": 18
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 21,
+          "name": "small",
+          "id": 155,
+          "x": 27,
+          "y": -22,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 34,
+              "dy": -1,
+              "w": 28,
+              "h": 23
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 22,
+          "name": "sound_point",
+          "id": 111,
+          "x": -51,
+          "y": 13,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -4,
+              "dy": -4,
+              "w": 24,
+              "h": 20
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 23,
+          "name": "00_c_popb",
+          "id": 3,
+          "x": -82,
+          "y": -55,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 24,
+          "name": "00_c_popclos",
+          "id": 2,
+          "x": 65,
+          "y": -47,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -5,
+              "dy": -6,
+              "w": 26,
+              "h": 27
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 25,
+          "name": "loading",
+          "id": 168,
+          "x": -9,
+          "y": -20,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 26,
+          "name": "update",
+          "id": 170,
+          "x": -113,
+          "y": 1,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -3,
+              "dy": -1,
+              "w": 79,
+              "h": 31
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 27,
+          "name": "speed_point",
+          "id": 111,
+          "x": -51,
+          "y": -34,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": -3,
+              "w": 16,
+              "h": 16
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 28,
+          "name": "check_x",
+          "id": 173,
+          "x": 78,
+          "y": -44,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -9,
+              "dy": -8,
+              "w": 19,
+              "h": 16
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 29,
+          "name": "check02",
+          "id": 173,
+          "x": 80,
+          "y": -16,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        }
+      ]
+    },
+    {
+      "name": "16_SAVE SLOT_KEY",
+      "index": 16,
+      "components": [
+        {
+          "index": 0,
+          "name": "01_m_bg",
+          "id": 54,
+          "x": 0,
+          "y": 0,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 1,
+          "name": "05_time_bg",
+          "id": 91,
+          "x": -131,
+          "y": -119,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 2,
+          "name": "05_time_chain",
+          "id": 92,
+          "x": -171,
+          "y": -245,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 0,
+              "h": 0
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 3,
+          "name": "04_c_back",
+          "id": 50,
+          "x": 92,
+          "y": 93,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 1,
+              "dy": -1,
+              "w": 50,
+              "h": 24
+            },
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 0,
+              "h": 0
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 4,
+          "name": "menu_slot_",
+          "id": 123,
+          "x": -158,
+          "y": -109,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 46,
+              "h": 42
+            },
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 0,
+              "h": 0
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 5,
+          "name": "menu_key_",
+          "id": 124,
+          "x": -158,
+          "y": -63,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 45,
+              "h": 39
+            },
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 0,
+              "h": 0
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 6,
+          "name": "menu_costu_",
+          "id": 125,
+          "x": -158,
+          "y": -20,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 44,
+              "h": 40
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 7,
+          "name": "newload_01",
+          "id": 101,
+          "x": -103,
+          "y": 43,
+          "wPct": null,
+          "hPct": null,
+          "action": 6,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 0,
+              "h": 0
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 8,
+          "name": "slot01",
+          "id": 115,
+          "x": -104,
+          "y": -84,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 1,
+              "dy": -2,
+              "w": 228,
+              "h": 25
+            },
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 0,
+              "h": 0
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 9,
+          "name": "slot02",
+          "id": 115,
+          "x": -104,
+          "y": -58,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 1,
+              "dy": 0,
+              "w": 228,
+              "h": 22
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 10,
+          "name": "slot03",
+          "id": 115,
+          "x": -104,
+          "y": -32,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 1,
+              "dy": 0,
+              "w": 228,
+              "h": 22
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 11,
+          "name": "slot04",
+          "id": 115,
+          "x": -104,
+          "y": -6,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 1,
+              "dy": 0,
+              "w": 227,
+              "h": 23
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 12,
+          "name": "slot05",
+          "id": 115,
+          "x": -104,
+          "y": 20,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 1,
+              "dy": 0,
+              "w": 227,
+              "h": 23
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 13,
+          "name": "buy01",
+          "id": 116,
+          "x": 79,
+          "y": -83,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 34,
+              "h": 21
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 14,
+          "name": "buy02",
+          "id": 116,
+          "x": 79,
+          "y": -57,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 34,
+              "h": 20
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 15,
+          "name": "buy03",
+          "id": 116,
+          "x": 79,
+          "y": -31,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 34,
+              "h": 20
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 16,
+          "name": "buy04",
+          "id": 116,
+          "x": 79,
+          "y": -5,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 34,
+              "h": 21
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 17,
+          "name": "buy04",
+          "id": 116,
+          "x": 79,
+          "y": 21,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 34,
+              "h": 20
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 18,
+          "name": "btn_ok",
+          "id": 102,
+          "x": -54,
+          "y": -2,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 4,
+              "dy": 5,
+              "w": 48,
+              "h": 31
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 19,
+          "name": "btn_no",
+          "id": 103,
+          "x": 8,
+          "y": -2,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 9,
+              "dy": 5,
+              "w": 46,
+              "h": 31
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 20,
+          "name": "00_c_popb",
+          "id": 3,
+          "x": -77,
+          "y": -65,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 21,
+          "name": "00_c_popclos",
+          "id": 2,
+          "x": 70,
+          "y": -58,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -3,
+              "dy": -3,
+              "w": 23,
+              "h": 23
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 22,
+          "name": "00_c_close",
+          "id": 2,
+          "x": 118,
+          "y": -117,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -7,
+              "dy": -3,
+              "w": 31,
+              "h": 31
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 23,
+          "name": "03_i_btn_next",
+          "id": 54,
+          "x": 0,
+          "y": 0,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 24,
+          "name": "03_i_btn_pre",
+          "id": 54,
+          "x": 0,
+          "y": 0,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 25,
+          "name": "menu_episode",
+          "id": 165,
+          "x": -158,
+          "y": 23,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 44,
+              "h": 40
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 26,
+          "name": "loading",
+          "id": 168,
+          "x": 0,
+          "y": -24,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 27,
+          "name": "menu_gift",
+          "id": 172,
+          "x": -158,
+          "y": 67,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 46,
+              "h": 43
+            }
+          ],
+          "nsub": 0
+        }
+      ]
+    },
+    {
+      "name": "8_COLLEC_END",
+      "index": 8,
+      "components": [
+        {
+          "index": 0,
+          "name": "01_m_bg",
+          "id": 54,
+          "x": 0,
+          "y": 0,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 1,
+          "name": "03_i_btn_back",
+          "id": 54,
+          "x": 0,
+          "y": 0,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 2,
+          "name": "04_c_endbg",
+          "id": 35,
+          "x": -128,
+          "y": -120,
+          "wPct": null,
+          "hPct": null,
+          "action": 2,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 3,
+          "name": "04_c_chain",
+          "id": 34,
+          "x": -155,
+          "y": -191,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 4,
+          "name": "04_c_m_pro",
+          "id": 30,
+          "x": -160,
+          "y": -65,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 4,
+              "dy": 2,
+              "w": 43,
+              "h": 25
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 5,
+          "name": "04_c_m_key",
+          "id": 31,
+          "x": -160,
+          "y": -37,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 4,
+              "dy": 7,
+              "w": 43,
+              "h": 24
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 6,
+          "name": "04_c_m_end",
+          "id": 32,
+          "x": -160,
+          "y": 2,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 4,
+              "dy": 4,
+              "w": 42,
+              "h": 24
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 7,
+          "name": "04_c_m_miss",
+          "id": 33,
+          "x": -160,
+          "y": 38,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 5,
+              "dy": 3,
+              "w": 42,
+              "h": 24
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 8,
+          "name": "04_c_box",
+          "id": 36,
+          "x": -94,
+          "y": -78,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 9,
+          "name": "04_c_tep_all",
+          "id": 37,
+          "x": -82,
+          "y": -72,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -9,
+              "dy": -4,
+              "w": 55,
+              "h": 27
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 10,
+          "name": "04_c_tep_e01",
+          "id": 41,
+          "x": -22,
+          "y": -72,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -12,
+              "dy": -4,
+              "w": 57,
+              "h": 27
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 11,
+          "name": "04_c_tep_e02",
+          "id": 42,
+          "x": 37,
+          "y": -72,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -12,
+              "dy": -4,
+              "w": 56,
+              "h": 27
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 12,
+          "name": "04_c_tep_e03",
+          "id": 43,
+          "x": 84,
+          "y": -72,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": -3,
+              "w": 58,
+              "h": 26
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 13,
+          "name": "04_c_box_nex",
+          "id": 46,
+          "x": 139,
+          "y": 14,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -4,
+              "dy": -21,
+              "w": 25,
+              "h": 73
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 14,
+          "name": "04_c_box_pre",
+          "id": 47,
+          "x": -107,
+          "y": 16,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -3,
+              "dy": -20,
+              "w": 24,
+              "h": 65
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 15,
+          "name": "04_c_scrollbar",
+          "id": 48,
+          "x": -84,
+          "y": 78,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 16,
+          "name": "04_c_boxmore",
+          "id": 49,
+          "x": 121,
+          "y": 84,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -58,
+              "dy": 0,
+              "w": 83,
+              "h": 28
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 17,
+          "name": "04_c_end01",
+          "id": 52,
+          "x": -85,
+          "y": -22,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 32,
+              "h": 45
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 18,
+          "name": "04_c_end02",
+          "id": 52,
+          "x": -48,
+          "y": -22,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -1,
+              "dy": 1,
+              "w": 34,
+              "h": 44
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 19,
+          "name": "04_c_end03",
+          "id": 52,
+          "x": -11,
+          "y": -22,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -1,
+              "dy": 0,
+              "w": 34,
+              "h": 45
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 20,
+          "name": "04_c_end04",
+          "id": 52,
+          "x": 26,
+          "y": -22,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -1,
+              "dy": 0,
+              "w": 35,
+              "h": 45
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 21,
+          "name": "04_c_end05",
+          "id": 52,
+          "x": 64,
+          "y": -22,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -1,
+              "dy": 0,
+              "w": 34,
+              "h": 45
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 22,
+          "name": "04_c_end06",
+          "id": 52,
+          "x": 102,
+          "y": -22,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 32,
+              "h": 45
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 23,
+          "name": "04_c_end07",
+          "id": 52,
+          "x": -85,
+          "y": 34,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 32,
+              "h": 44
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 24,
+          "name": "04_c_end08",
+          "id": 52,
+          "x": -48,
+          "y": 34,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -1,
+              "dy": 0,
+              "w": 34,
+              "h": 44
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 25,
+          "name": "04_c_end09",
+          "id": 52,
+          "x": -11,
+          "y": 34,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 32,
+              "h": 44
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 26,
+          "name": "04_c_end10",
+          "id": 52,
+          "x": 26,
+          "y": 34,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -1,
+              "dy": 0,
+              "w": 35,
+              "h": 44
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 27,
+          "name": "04_c_end11",
+          "id": 52,
+          "x": 64,
+          "y": 34,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 33,
+              "h": 44
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 28,
+          "name": "04_c_end12",
+          "id": 52,
+          "x": 102,
+          "y": 34,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": 0,
+              "dy": 0,
+              "w": 32,
+              "h": 44
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 29,
+          "name": "00_c_close",
+          "id": 2,
+          "x": 138,
+          "y": -117,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [
+            {
+              "dx": -7,
+              "dy": -2,
+              "w": 31,
+              "h": 31
+            }
+          ],
+          "nsub": 0
+        },
+        {
+          "index": 30,
+          "name": "03_i_btn_next",
+          "id": 54,
+          "x": 0,
+          "y": 0,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        },
+        {
+          "index": 31,
+          "name": "03_i_btn_pre",
+          "id": 54,
+          "x": 0,
+          "y": 0,
+          "wPct": null,
+          "hPct": null,
+          "action": 0,
+          "frames": [],
+          "nsub": 0
+        }
+      ]
+    }
+  ]
+}

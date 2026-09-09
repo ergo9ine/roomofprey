@@ -1,0 +1,1264 @@
+:root {
+  color-scheme: dark;
+  --bg: #000;
+  --fg: #f2f2f2;
+  --accent: #9fd0ff;
+}
+
+* { box-sizing: border-box; }
+
+/* Native GLSurfaceView parity (R19): the page never pans, zooms, or
+   rubber-bands — GameFrame_checkTouchPoint 0x3c700 acts on the press point
+   only, with no drag/swipe semantics (onHandleEvent 0x56964: 0x13/0x14). */
+html {
+  overscroll-behavior: none;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100svh;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: "Malgun Gothic", "Noto Sans KR", sans-serif;
+  display: flex;
+  justify-content: center;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* iOS Safari / Chrome Android dynamic toolbar parity (R18): the small
+   viewport (svh, then dvh where supported) keeps the y380..400 softkey
+   band (*MAP, 1/3/7/9/0, MENU CLR) on screen; safe-area insets keep it
+   clear of the home indicator. viewport-fit=cover is set in index.html. */
+.stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  padding: env(safe-area-inset-top, 12px) env(safe-area-inset-right, 12px) env(safe-area-inset-bottom, 12px) env(safe-area-inset-left, 12px);
+  width: min(100vw, 560px);
+  box-sizing: border-box;
+  min-height: 100vh;
+  min-height: 100svh;
+}
+
+@supports (min-height: 100dvh) {
+  .stage {
+    min-height: 100dvh;
+  }
+}
+
+/* Normal play owns the whole viewport like the immersive native wrapper
+   (black FrameLayout + fullscreen GameSurface): no stage padding/gap, full
+   width, frame centered on both axes. ?inspect=1 keeps the padded
+   diagnostic stack above. */
+html:not([data-inspect="1"]) .stage {
+  width: 100vw;
+  max-width: none;
+  gap: 0;
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  justify-content: center;
+  justify-content: safe center;
+}
+
+.frame-wrap {
+  position: relative;
+  /* Native GameSurface.onSurfaceChanged fit: width = min(100vw, 100svh*0.6)
+     (dvh where supported), centered on both axes via the .stage flexbox.
+     The first declaration is the pre-svh 100vh fallback for obsolete
+     browsers; modern engines use the svh/dvh lines. Ratio stays 240:400;
+     native touch projection unchanged. image-rendering stays pixelated. */
+  width: min(92vw, calc((100vh - 24px) * 0.6), 360px);
+  width: min(100vw, calc(100vh * 0.6));
+  width: min(100vw, calc(100svh * 0.6));
+  min-width: 0;
+  aspect-ratio: 240 / 400;
+  margin: auto;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+@supports (width: min(100vw, calc(100dvh * 0.6))) {
+  .frame-wrap {
+    width: min(100vw, calc(100dvh * 0.6));
+  }
+}
+
+/* Pack 1: fit the full logical frame inside the safe-area content box.
+   Host geometry 0x1a9e64..0x1a9ea4 uses min(available W/240, H/400). */
+html[data-pack="1"]:not([data-inspect="1"]) .stage {
+  --rop1-viewport-height: 100vh;
+  --rop1-content-width: max(0px, calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+  --rop1-content-height: max(0px, calc(var(--rop1-viewport-height) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
+  height: var(--rop1-viewport-height);
+  min-height: 0;
+  /* S22-01: the native GameSurface is one fullscreen view whose parent never
+     scrolls, so finger drift never cancels the press; ACTION_MOVE (guest
+     type 21) is ignored and the UP (type 20) arrives only at lift
+     (GameSurface.onTouchEvent; MainFrame_PointPress/PointRelease 0x4d980/
+     0x4d9a8 -> MainFrame_setTouchPointTime 0x4e140 / setTouchReleaseTime
+     0x4e0c8). touch-action:none makes the whole pack-1 surface one
+     press-only area; the effective touch-action is the intersection along
+     the ancestor chain, so the letterbox, the frame and every minigame cell
+     keep their pointer stream until the finger lifts. Inspect mode and
+     packs 2-6 keep the browser default. */
+  touch-action: none;
+}
+
+html[data-pack="1"]:not([data-inspect="1"]) .frame-wrap {
+  width: min(var(--rop1-content-width), calc(var(--rop1-content-height) * 0.6));
+  flex-shrink: 0;
+}
+
+@supports (height: 100svh) {
+  html[data-pack="1"]:not([data-inspect="1"]) .stage {
+    --rop1-viewport-height: 100svh;
+  }
+}
+
+@supports (height: 100dvh) {
+  html[data-pack="1"]:not([data-inspect="1"]) .stage {
+    --rop1-viewport-height: 100dvh;
+  }
+}
+
+/* Pack 2: fit the full logical frame inside the safe-area content box.
+   Host geometry 0x1a9e64..0x1a9ea4 uses min(available W/240, H/400). */
+html[data-pack="2"]:not([data-inspect="1"]) .stage {
+  --rop2-viewport-height: 100vh;
+  --rop2-content-width: max(0px, calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+  --rop2-content-height: max(0px, calc(var(--rop2-viewport-height) - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)));
+  height: var(--rop2-viewport-height);
+  min-height: 0;
+}
+
+html[data-pack="2"]:not([data-inspect="1"]) .frame-wrap {
+  width: min(var(--rop2-content-width), calc(var(--rop2-content-height) * 0.6));
+  flex-shrink: 0;
+}
+
+@supports (height: 100svh) {
+  html[data-pack="2"]:not([data-inspect="1"]) .stage {
+    --rop2-viewport-height: 100svh;
+  }
+}
+
+@supports (height: 100dvh) {
+  html[data-pack="2"]:not([data-inspect="1"]) .stage {
+    --rop2-viewport-height: 100dvh;
+  }
+}
+
+/* Diagnostic mode only (?inspect=1): bounded top-aligned frame so the
+   read-only panels below (#panel-minimap, .panels, #inspector) stay
+   reachable in the 1280x800 QA viewport (a full-height frame would push
+   the minimap close control off-screen). Placed after the dvh rule so it
+   wins in supporting browsers; normal play keeps the native full-height
+   fit above exactly as-is. */
+html[data-inspect="1"] .frame-wrap {
+  width: min(92vw, calc((100vh - 24px) * 0.6), 360px);
+  max-width: 360px;
+  min-width: 0;
+  max-height: calc(100vh - 24px);
+  margin: 0;
+}
+
+/* Pack-4 landscape frame (pack-4-scoped: html[data-pack="4"] only, set
+   synchronously at boot in src/app.js; packs 1-3 never carry the attribute
+   so their verified 240:400 geometry is untouched).
+   Native GameSurface.onSurfaceChanged fit derived from the RoP4 APK's own
+   classes.dex (code_off 248280 — see .analysis/rop4/spec-fit/DERIVATION.md):
+   touchScale = min(w/400, h/240) with centered letterbox margins — uniform
+   scale, bars, no crop, no stretch, no rotation. CSS mirror of the shared
+   rule: width = min(100vw, 100svh*400/240) (dvh where supported), centered
+   on both axes via the .stage flexbox, aspect 400:240. The letterbox bars
+   are the page background showing through the centering margins. */
+html[data-pack="4"] .frame-wrap {
+  width: min(100vw, calc(100svh * (400 / 240)));
+  min-width: 0;
+  aspect-ratio: 400 / 240;
+}
+
+@supports (width: min(100vw, calc(100dvh * (400 / 240)))) {
+  html[data-pack="4"] .frame-wrap {
+    width: min(100vw, calc(100dvh * (400 / 240)));
+  }
+}
+
+/* Diagnostic mode (?inspect=1) pack-4 variant: bounded landscape frame above
+   the read-only panels, same shape as the shared diagnostic override.
+   Higher specificity than the shared inspect rule; source order after it.
+   The 480px cap (not the 640 the height bound alone would allow) keeps the
+   frame inside the 560px diagnostic stage: #rop4-shell is a body-level side
+   panel, and a wider frame overflows the stage and covers the shell's
+   buttons. The 390px phone profile resolves to 92vw (358.8px) either way. */
+html[data-pack="4"][data-inspect="1"] .frame-wrap {
+  width: min(92vw, calc((100vh - 24px) * (400 / 240)), 480px);
+  max-width: 480px;
+  min-width: 0;
+  max-height: calc(100vh - 24px);
+  margin: 0;
+}
+
+/* The pack-4 canvas backing store is 400x240 (registry logical, mounted by
+   the pack-4 boot); the element box must present the same 400:240 ratio so
+   the bitmap scale stays uniform (native touchScale is a single min()). */
+html[data-pack="4"] canvas#game {
+  aspect-ratio: 400 / 240;
+}
+
+/* Transparent native layers fill the wrap via inset:0 (their own
+   aspect-ratio is inert while both axes stay constrained), but they carry
+   the portrait ratio textually — scope the landscape contract explicitly so
+   a future inset change cannot restretch pack-4 hit areas. */
+html[data-pack="4"] #native-menu-layer,
+html[data-pack="4"] #secondary-menu-layer,
+html[data-pack="4"] #title-layer,
+html[data-pack="4"] #acquire-layer,
+html[data-pack="4"] #native-choice-layer,
+html[data-pack="4"] #native-ranking-layer,
+html[data-pack="4"] #native-exit-layer {
+  aspect-ratio: 400 / 240;
+}
+
+/* Pack-5 landscape frame (P5-I, H-boot-3; pack-5-scoped: only
+   html[data-pack="5"], set synchronously at boot in src/app.js). The Intro
+   art is 960x640 and one design unit is one surface pixel (Ux == Phy
+   @0x1b0ff8, F-ui.md S9-10), so the frame is a 3:2 box in the pack-4 shape:
+   width = min(100vw, 100svh*960/640), centered by the .stage flexbox. The
+   canvas backing store mounts 1:1 to the live rect (never a baked LCD), so
+   the element box keeps the same 3:2 ratio. Packs 1-4 never carry the
+   attribute, so their verified geometry is untouched. */
+html[data-pack="5"] .frame-wrap {
+  width: min(100vw, calc(100svh * (960 / 640)));
+  min-width: 0;
+  aspect-ratio: 960 / 640;
+}
+
+@supports (width: min(100vw, calc(100dvh * (960 / 640)))) {
+  html[data-pack="5"] .frame-wrap {
+    width: min(100vw, calc(100dvh * (960 / 640)));
+  }
+}
+
+html[data-pack="5"][data-inspect="1"] .frame-wrap {
+  width: min(92vw, calc((100vh - 24px) * (960 / 640)), 720px);
+  max-width: 720px;
+  min-width: 0;
+  max-height: calc(100vh - 24px);
+  margin: 0;
+}
+
+html[data-pack="5"] canvas#game {
+  aspect-ratio: 960 / 640;
+}
+
+/* Pack-5 faces (P5-I): the staged APK TTFs (scripts/rop5-stage.mjs pass 4b).
+   Scoped by family name — no other pack uses RoP5* families, and @font-face
+   loads lazily, so packs 1-4 never fetch these files. The URLs are
+   stylesheet-relative on purpose: a root-absolute /assets5/... 404s when the
+   same build is hosted under a sub-path such as /roomofprey/ (README, 배포). */
+@font-face {
+  font-family: "RoP5NanumGothic";
+  src: url("assets5/fonts/NanumGothic.ttf") format("truetype");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "RoP5Yba";
+  src: url("assets5/fonts/yba.ttf") format("truetype");
+  font-display: swap;
+}
+
+/* Original notebook interaction layer: positioned over the rendered
+   affordances (same 240:400 box as the canvas). Controls are visually
+   transparent — the canvas owns all visible art — with accessible names
+   on aria-labels and a transparent keyboard-focus ring only. The frame
+   itself never intercepts pointer hits; only real affordance rectangles
+   do, so uncovered taps still reach the single canvas pointer owner. */
+#native-menu-layer,
+#secondary-menu-layer,
+#title-layer,
+#acquire-layer,
+#native-choice-layer {
+  position: absolute;
+  inset: 0;
+  aspect-ratio: 240 / 400;
+  pointer-events: none;
+  z-index: 10;
+  touch-action: none;
+}
+
+#secondary-menu-layer[hidden],
+#title-layer[hidden],
+#acquire-layer[hidden],
+#native-menu-layer[hidden],
+#native-choice-layer[hidden] {
+  display: none;
+}
+
+#secondary-menu-layer button,
+#title-layer button,
+#acquire-layer button,
+#native-menu-layer button,
+#native-choice-layer button {
+  pointer-events: auto;
+  padding: 0;
+  font-size: 0;
+  line-height: 0;
+  color: transparent;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0;
+  cursor: pointer;
+  /* No OS feedback over the original art (R63): the GLSurfaceView paints
+     all feedback itself, so taps never flash a highlight or zoom. */
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#secondary-menu-layer button:hover,
+#title-layer button:hover,
+#acquire-layer button:hover,
+#native-menu-layer button:hover,
+#native-choice-layer button:hover {
+  background: transparent;
+  border-color: transparent;
+}
+
+#secondary-menu-layer button:focus-visible,
+#title-layer button:focus-visible,
+#acquire-layer button:focus-visible,
+#native-menu-layer button:focus-visible,
+#native-choice-layer button:focus-visible {
+  background: transparent;
+  border-color: transparent;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Focus-modality gate (flag set by the app input-modality listener): after
+   native game-key/pointer navigation the canvas selection/cursor already
+   indicates focus, so the browser ring on the transparent native layers is
+   suppressed. Genuine Tab/Shift+Tab (data-focus-modality="tab", or no flag
+   such as no-JS) keeps the visible ring above. Host controls (.controls /
+   .panel buttons) are intentionally untouched and keep their own treatment. */
+html[data-focus-modality="game"] #secondary-menu-layer button:focus-visible,
+html[data-focus-modality="game"] #title-layer button:focus-visible,
+html[data-focus-modality="game"] #acquire-layer button:focus-visible,
+html[data-focus-modality="game"] #native-menu-layer button:focus-visible,
+html[data-focus-modality="game"] #native-choice-layer button:focus-visible,
+html[data-focus-modality="pointer"] #secondary-menu-layer button:focus-visible,
+html[data-focus-modality="pointer"] #title-layer button:focus-visible,
+html[data-focus-modality="pointer"] #acquire-layer button:focus-visible,
+html[data-focus-modality="pointer"] #native-menu-layer button:focus-visible,
+html[data-focus-modality="pointer"] #native-choice-layer button:focus-visible {
+  outline: none;
+}
+
+/* Pack-1 transparent native layers (S06-V02): the native phone has no Tab
+   key and draws no browser focus ring, so in pack 1 no transparent native
+   layer may draw a focus outline over the game image in any focus modality
+   (tab, game, pointer, or no flag). Packs 2-6 keep the visible ring above.
+   S24-02: canvas#game joins the same suppression — the native picture is
+   one GLSurfaceView with no focus decoration (MainFrame_Initialize 0x4e444),
+   so the focused game frame itself draws no browser ring in pack 1 either
+   (Canvas2D fallback and WebGL context loss included). */
+html[data-pack="1"] #secondary-menu-layer button:focus-visible,
+html[data-pack="1"] #title-layer button:focus-visible,
+html[data-pack="1"] #acquire-layer button:focus-visible,
+html[data-pack="1"] #native-menu-layer button:focus-visible,
+html[data-pack="1"] #native-choice-layer button:focus-visible,
+html[data-pack="1"] canvas#game:focus-visible {
+  outline: none;
+}
+
+#secondary-menu-layer button[disabled],
+#secondary-menu-layer button[aria-disabled="true"],
+#title-layer button[disabled],
+#title-layer button[aria-disabled="true"],
+#acquire-layer button[disabled],
+#acquire-layer button[aria-disabled="true"],
+#native-menu-layer button[disabled],
+#native-menu-layer button[aria-disabled="true"],
+#native-choice-layer button[disabled],
+#native-choice-layer button[aria-disabled="true"] {
+  cursor: default;
+}
+
+#native-menu-layer .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Native ranking/exit overlays: same 240:400 primary-surface contract as the
+   other transparent layers. Buttons are visually transparent hit areas over
+   the original canvas art. The mount sets inline outline:none (pointer
+   no-ring); the !important focus-visible rules below restore an actual
+   effective trusted Tab/Shift+Tab ring despite that inline style, while the
+   focus-modality gate keeps pointer/game-key navigation ring-free. A plain
+   selector without cascade priority is not a repair. */
+#native-ranking-layer,
+#native-exit-layer {
+  position: absolute;
+  inset: 0;
+  aspect-ratio: 240 / 400;
+  pointer-events: none;
+  touch-action: none;
+}
+
+#native-ranking-layer[hidden],
+#native-exit-layer[hidden] {
+  display: none;
+}
+
+#native-ranking-layer button {
+  pointer-events: auto;
+  padding: 0;
+  font-size: 0;
+  line-height: 0;
+  color: transparent;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Exit return is an explicit browser-adapter control with no separate
+   original canvas label (unlike ranking hotspots over canvas art), so it
+   keeps a readable label and usable bounds inside the frame. Ranking
+   stays visually transparent over original art. */
+#native-exit-layer button {
+  pointer-events: auto;
+  padding: 8px 14px;
+  min-height: 32px;
+  min-width: 120px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--fg);
+  background: #161616;
+  border: 1px solid #888;
+  border-radius: 6px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* S23-V01: the pack-1 visible image is the WebGL presenter canvas (z-index
+   auto, appended to main.stage after .frame-wrap). The browser exit adapter
+   must paint above it; packs 2-6 keep their present paint order. */
+html[data-pack="1"] #native-exit-layer {
+  z-index: 10;
+}
+
+#native-ranking-layer button:hover {
+  background: transparent;
+  border-color: transparent;
+}
+
+#native-exit-layer button:hover {
+  border-color: var(--accent);
+}
+
+#native-ranking-layer button:focus-visible {
+  background: transparent !important;
+  border-color: transparent !important;
+  outline: 2px solid var(--accent) !important;
+  outline-offset: -2px !important;
+}
+
+#native-exit-layer button:focus-visible {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 1px !important;
+}
+
+html[data-focus-modality="game"] #native-ranking-layer button:focus-visible,
+html[data-focus-modality="game"] #native-exit-layer button:focus-visible,
+html[data-focus-modality="pointer"] #native-ranking-layer button:focus-visible,
+html[data-focus-modality="pointer"] #native-exit-layer button:focus-visible {
+  outline: none !important;
+}
+
+html[data-pack="1"] #native-ranking-layer button:focus-visible,
+html[data-pack="1"] #native-exit-layer button:focus-visible {
+  outline: none !important;
+}
+
+/* Exit adapter stage: explicit in-frame dialog above the title canvas. */
+#native-exit-layer div[data-native-exit-adapter] {
+  position: absolute;
+  inset: auto 8px 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: stretch;
+  background: rgba(0, 0, 0, 0.88);
+  border: 1px solid #555;
+  border-radius: 8px;
+  padding: 10px;
+  pointer-events: auto;
+}
+
+#native-exit-layer div[data-native-exit-adapter] p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--fg);
+}
+
+/* Visible in-frame fatal/recovery surface: inside .frame-wrap, above the
+   canvas, never clipped to 1px. Hidden only via [hidden]. Explicit reload
+   preserves profile/checkpoint storage (no checkpoint write here). */
+#frame-error {
+  position: absolute;
+  inset: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: stretch;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.92);
+  border: 1px solid #a33;
+  border-radius: 8px;
+  padding: 12px;
+  text-align: center;
+  /* Visible recovery owns its hit areas: it paints above the transparent
+     native layers (which mount later in DOM order) so taps intended for
+     recovery can never land on an underlying semantic button. */
+  z-index: 40;
+  pointer-events: auto;
+}
+
+/* While the recovery panel shows, the transparent layers beneath it never
+   intercept pointer hits (the host additionally marks them inert; this rule
+   holds even across a layer remount). S15-04: the live secondary leaf
+   (QuitMenu etc.) mounts its own wrapper with inline pointer-events:auto
+   and its cancel zone reaches into the 8-px rim outside the panel, so both
+   the layer and its descendants must be forced off. */
+.frame-wrap:has(#frame-error:not([hidden])) #native-menu-layer,
+.frame-wrap:has(#frame-error:not([hidden])) #native-menu-layer button {
+  pointer-events: none;
+}
+
+.frame-wrap:has(#frame-error:not([hidden])) #secondary-menu-layer,
+.frame-wrap:has(#frame-error:not([hidden])) #secondary-menu-layer * {
+  pointer-events: none !important;
+}
+
+#frame-error[hidden] {
+  display: none;
+}
+
+#frame-error p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #ffd9d9;
+  overflow-wrap: anywhere;
+}
+
+#frame-error button {
+  font: inherit;
+  padding: 8px 14px;
+  min-height: 32px;
+  background: #161616;
+  color: var(--fg);
+  border: 1px solid #888;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+#frame-error button[hidden] {
+  display: none;
+}
+
+#frame-error button:hover,
+#frame-error button:focus-visible {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* S15-04 / owner rule 2026-11-02: Pack 1 draws no browser focus ring, not
+   even for Tab. The recovery panel can receive programmatic focus when a
+   failure opens over a focused native layer, and Tab can reach it, so keep
+   the visible recovery buttons on their native border in Pack 1. Packs 2-6
+   keep the ring above. */
+html[data-pack="1"] #frame-error button:focus-visible {
+  border-color: #888;
+  outline: none;
+}
+
+/* S15-V02 follow-up: pack-1 frame-error panels mark the selected action with
+   inverted colours (the native two-option popups always draw the selected
+   option) because pack 1 draws no focus ring. */
+html[data-pack="1"] #frame-error button.is-selected {
+  background: var(--fg);
+  color: #161616;
+  border-color: var(--fg);
+}
+html[data-pack="1"] #frame-error button.is-selected:hover,
+html[data-pack="1"] #frame-error button.is-selected:focus-visible {
+  background: var(--fg);
+  color: #161616;
+  border-color: var(--fg);
+  outline: none;
+}
+
+canvas#game {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 240 / 400;
+  display: block;
+  background: #000;
+  /* Nearest-neighbour upscale of the 240x400 backing store. ORDER MATTERS:
+     the LAST value a browser understands wins, so the widely supported
+     `pixelated` must come last. With `crisp-edges` last the computed value
+     was `crisp-edges`, and a mobile browser that parses it but does not
+     nearest-neighbour it falls back to smoothing — which, at the
+     non-integer 4.875x device upscale, seams 1px glyph strokes into thin
+     light vertical lines. */
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: crisp-edges;
+  image-rendering: pixelated;
+  border: 1px solid #333;
+  /* Native press-only input (R19): no pan, no pull-to-refresh, no
+     rubber-band — a downward swipe must never reload the page. */
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* ID0 minigame owns the primary surface while mounted: the host moves
+   #panel-minigame into .frame-wrap and hides the frozen room canvas
+   (restore on exit/destroy). The display:block above would otherwise
+   override the hidden attribute. */
+canvas#game[hidden] {
+  display: none;
+}
+
+.frame-wrap #panel-minigame {
+  width: 100%;
+}
+
+.status {
+  min-height: 1.6em;
+  margin: 0;
+  font-size: 14px;
+  text-align: center;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+
+.controls button {
+  font: inherit;
+  padding: 8px 14px;
+  background: #161616;
+  color: var(--fg);
+  border: 1px solid #555;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.controls button:hover,
+.controls button:focus-visible {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.inspector {
+  width: 100%;
+  font-size: 13px;
+  border-top: 1px solid #333;
+  padding-top: 8px;
+}
+
+.inspector table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.inspector th,
+.inspector td {
+  border: 1px solid #333;
+  padding: 4px 6px;
+  text-align: left;
+}
+
+.inspector button.linklike {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.panels {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.panel {
+  width: 100%;
+  font-size: 13px;
+  border: 1px solid #333;
+  border-radius: 6px;
+  padding: 8px 10px;
+  background: #0d0d0d;
+}
+
+.panel:empty {
+  display: none;
+}
+
+.panel h2 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.panel ul,
+.panel ol {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.panel li {
+  margin: 4px 0;
+}
+
+.panel button {
+  font: inherit;
+  padding: 4px 10px;
+  background: #161616;
+  color: var(--fg);
+  border: 1px solid #555;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.panel button:hover,
+.panel button:focus-visible {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Minimap sits directly under the canvas so map + close stay with the game. */
+#panel-minimap {
+  width: 100%;
+  scroll-margin-top: 8px;
+}
+
+#panel-minimap[hidden] {
+  display: none;
+}
+
+.shortcuts {
+  width: 100%;
+  margin: 0;
+  font-size: 12px;
+  text-align: center;
+  color: var(--fg);
+  opacity: 0.85;
+}
+
+/* Transfer + fullscreen: keep every button reachable without redesign. */
+.panel button {
+  min-height: 28px;
+}
+
+:fullscreen .panels,
+:fullscreen .shortcuts {
+  width: min(100%, 560px);
+}
+
+/* Native frame only (normal play): the original 240x400 game frame and its
+   in-frame controls own ordinary play. The separate browser control/panel
+   stack stays out of the visible layout and the normal Tab order. The
+   ?inspect=1 diagnostic mode (html[data-inspect="1"]) retains read-only
+   observations for the existing verification kit. CSS hides first so the
+   external bank never flashes briefly during boot; the host mirrors the
+   same boundary in syncChrome/syncPanels (hidden + disabled). */
+
+html:not([data-inspect="1"]) canvas#game {
+  border: none;
+}
+
+html:not([data-inspect="1"]) .controls,
+html:not([data-inspect="1"]) .shortcuts {
+  display: none;
+}
+
+/* [p6-PP] H4: the pack-6 diagnostic shell is a body-level flex item; left
+   visible in production it shoves the stage left and crops 58 px of the
+   portrait canvas (QA1 M1/B1). Out of layout unless ?inspect=1 (the object
+   stays: verbs + paintShell keep working, only the box goes). */
+html:not([data-inspect="1"]) #rop6-shell {
+  display: none;
+}
+
+html:not([data-inspect="1"]) #status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* S24-08: visible boot indication over the black 240x400 frame, from
+ * the first paint until enterStartupSplash or the error panel removes
+ * it. Pack 1 only and self-retiring: hidden by default, shown only
+ * under html[data-pack="1"], so packs 2-6 never see it. Plain centred
+ * text only; the clipped #status above remains the live region. */
+#boot-loading {
+  display: none;
+}
+html[data-pack="1"] #boot-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 16px;
+  color: #ffffff;
+  font: 14px/20px sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* Normal play owns saves through the original quicksave/title-Continue
+   paths; the manual multi-slot manager and the external minimap heading /
+   close duplicate stay out of the normal surface. Active minigames live on
+   the primary in-frame surface (the host moves #panel-minigame into
+   .frame-wrap for every id), so the in-frame panel stays visible there. */
+html:not([data-inspect="1"]) #panel-saves,
+html:not([data-inspect="1"]) #panel-minimap {
+  display: none;
+}
+
+html:not([data-inspect="1"]) .frame-wrap #panel-minigame:not([hidden]) {
+  display: block;
+}
+
+/* [p4-H2] cursor-reticle-never-painted: the pack-4 room shows the game
+   reticle (Cursor::DrawCursor @0x5e7d8 staged via Cursor::LoadRes @0x60508)
+   and composited every frame by the host painter — the OS pointer is the
+   device cursor the handheld never had over the playfield. */
+canvas[data-game="4"] {
+  cursor: none;
+}
+
+/* Series front door (src/ui/game-select.js; mounted by src/entry.js for a
+   URL with no canonical game choice) and its coming-soon page. Only
+   .series-select rules and the html[data-series-select] flag: the in-game
+   shell and every html[data-pack] rule above are untouched. */
+html[data-series-select] main.stage {
+  display: none;
+}
+
+/* The chooser is an ordinary text page: the game shell's body-wide
+   user-select: none does not apply to it (unmount removes the flag). */
+html[data-series-select] body {
+  -webkit-user-select: auto;
+  user-select: auto;
+}
+
+.series-select {
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 20px 16px;
+  padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+
+.series-select .series-head {
+  text-align: center;
+}
+
+.series-select h1 {
+  margin: 0;
+  font-size: 1.6rem;
+  letter-spacing: 0.04em;
+}
+
+.series-select .series-lead {
+  margin: 6px 0 0;
+  color: #a8b0ba;
+  font-size: 0.95rem;
+}
+
+.series-select nav {
+  width: min(100%, 440px);
+}
+
+.series-select .series-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.series-select .series-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 72px;
+  padding: 10px 14px;
+  color: var(--fg);
+  background: #0d0f12;
+  border: 1px solid #2a2f36;
+  border-radius: 12px;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.series-select .series-card.is-last {
+  border-color: var(--accent);
+  background: #101822;
+}
+
+.series-select .series-card:hover {
+  border-color: var(--accent);
+}
+
+.series-select .series-card:active {
+  background: #16212e;
+}
+
+.series-select .series-card:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+  border-color: var(--accent);
+}
+
+.series-select .series-num {
+  flex: none;
+  width: 2.2ch;
+  text-align: center;
+  font-size: 2.6rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--accent);
+}
+
+.series-select .series-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.series-select .series-name {
+  font-size: 1.15rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.series-select .series-caption {
+  color: #c9d1da;
+  font-size: 0.95rem;
+}
+
+/* A caption that is the entry's product name (회색도시 / 회색도시 2): the
+   series numeral stays the prominent label, the product name is accented. */
+.series-select .series-caption-product {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.series-select .series-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.series-select .series-tag {
+  white-space: nowrap;
+  padding: 1px 8px;
+  border: 1px solid #3a414a;
+  border-radius: 999px;
+  color: #a8b0ba;
+  font-size: 0.75rem;
+}
+
+.series-select .series-tag-landscape {
+  color: #d8ecff;
+  border-color: #4a6a8a;
+}
+
+.series-select .series-tag-last {
+  color: #000;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* Keyboard hint: three phrases that each stay on one line (wrapping happens
+   between them). Hidden until a keyboard can exist: a fine pointer anywhere
+   on the device, or the first key pressed (src/ui/game-select.js sets
+   data-keyboard on the root), so a tablet with only a keyboard gets it too. */
+.series-select .series-hint {
+  display: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 14px;
+  margin: 0;
+  max-width: 440px;
+  text-align: center;
+  color: #7f8892;
+  font-size: 0.8rem;
+}
+
+.series-select .series-hint span {
+  white-space: nowrap;
+}
+
+@media (any-pointer: fine) {
+  .series-select .series-hint {
+    display: flex;
+  }
+}
+
+.series-select[data-keyboard] .series-hint {
+  display: flex;
+}
+
+/* Three columns on wide viewports and on landscape phones (iPhone SE 568x320
+   and the like, which would otherwise be one scrolling column). */
+@media (min-width: 640px), (orientation: landscape) and (min-width: 480px) {
+  .series-select nav {
+    width: min(100%, 880px);
+  }
+
+  .series-select .series-list {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+}
+
+/* Short portrait phones (360x640, 375x667, 360x740 ...): one column that
+   still fits the viewport, so the heading is on screen when the remembered
+   card is focused. Name + caption on the left, tags on the right. */
+@media (orientation: portrait) and (max-width: 639px) and (max-height: 780px) {
+  .series-select {
+    gap: 12px;
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+
+  .series-select h1 {
+    font-size: 1.4rem;
+  }
+
+  .series-select .series-lead {
+    margin-top: 2px;
+    font-size: 0.9rem;
+  }
+
+  .series-select .series-list {
+    gap: 8px;
+  }
+
+  .series-select .series-card {
+    min-height: 0;
+    padding: 8px 14px;
+  }
+
+  .series-select .series-num {
+    font-size: 2.2rem;
+  }
+
+  .series-select .series-body {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 8px;
+    row-gap: 2px;
+    align-items: center;
+  }
+
+  .series-select .series-tags {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+    margin-top: 0;
+  }
+}
+
+@media (max-height: 460px) {
+  .series-select {
+    gap: 10px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .series-select h1 {
+    font-size: 1.25rem;
+  }
+
+  .series-select .series-lead {
+    display: none;
+  }
+
+  .series-select .series-list {
+    gap: 8px;
+  }
+
+  .series-select .series-card {
+    min-height: 0;
+    padding: 8px 12px;
+    gap: 10px;
+  }
+
+  .series-select .series-num {
+    font-size: 2.1rem;
+  }
+}
+
+/* Very narrow landscape (480-559px wide, 320px tall): tighter cards so the
+   three-column grid still fits without wrapping names or tags. */
+@media (orientation: landscape) and (max-width: 559px) {
+  .series-select .series-card {
+    gap: 6px;
+    padding: 6px 8px;
+  }
+
+  .series-select .series-num {
+    width: 1.5ch;
+    font-size: 1.8rem;
+  }
+
+  .series-select .series-name {
+    font-size: 1rem;
+  }
+
+  .series-select .series-caption {
+    font-size: 0.85rem;
+  }
+}
+
+/* Coming-soon page (?game=7..99, no registered pack): the chooser's centred
+   layout and card styling, one clear way back. */
+.series-select.series-soon {
+  text-align: center;
+  gap: 22px;
+}
+
+.series-select .series-soon-name {
+  margin: 0 0 6px;
+  font-size: 2.6rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--accent);
+}
+
+.series-select.series-soon h1 {
+  font-size: 1.4rem;
+}
+
+.series-select.series-soon .series-lead {
+  max-width: 24em;
+  word-break: keep-all;
+  text-wrap: balance;
+}
+
+.series-select .series-soon-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 10px 24px;
+  color: var(--fg);
+  background: #0d0f12;
+  border: 1px solid #2a2f36;
+  border-radius: 12px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.series-select .series-soon-back:hover {
+  border-color: var(--accent);
+}
+
+.series-select .series-soon-back:active {
+  background: #16212e;
+}
+
+.series-select .series-soon-back:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+  border-color: var(--accent);
+}
+
+@media (max-height: 460px) {
+  .series-select .series-soon-name {
+    font-size: 2rem;
+  }
+
+  .series-select.series-soon {
+    gap: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .series-select .series-card,
+  .series-select .series-soon-back {
+    transition: border-color 0.12s ease, background-color 0.12s ease;
+  }
+}

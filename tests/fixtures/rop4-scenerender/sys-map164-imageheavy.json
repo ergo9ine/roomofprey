@@ -1,0 +1,441 @@
+{
+  "name": "sys-map164-imageheavy",
+  "scene": {
+    "id": null,
+    "mapFile": 164,
+    "bgm": 255,
+    "entry": 0,
+    "bg": 40
+  },
+  "map": 164,
+  "bg": {
+    "asset": "df524_0",
+    "w": 400,
+    "h": 240,
+    "bpp": 8
+  },
+  "note": "unreferenced system room: n2=9/c3=9 par, 10 colAni ALL Y>240, corpus-only evtIdx 0; bg host-supplied df524_0",
+  "drawList": {
+    "format": "roomofprey4-room-drawlist-v1",
+    "sceneId": null,
+    "mapFileId": 164,
+    "bgm": 255,
+    "entry": 0,
+    "bgId": 40,
+    "bgAsset": "df524_0",
+    "orderAuthority": "DrawObjects @0xbc4bc via GetEvtObjectCol @0xbc164 (k1/2->@0xbc20c, k3->@0xbc1f0, k4->@0xbc1d4, k5->@0xbc1b8) + DrawObject @0xbbb34 (BL @0xbc81c); bg via Map::LoadMapImage @0xaac30 (asset 0x1E4+s8)",
+    "interKindOrder": "UNKNOWN-inter-kind-paint-order (DrawObjects @0xbc4bc jump table @0xbc538 arm-to-kind mapping not closed; serialization colAni,ncolAni,par is deterministic, not engine order)",
+    "landscape": "landscape 240-high (bgs 324..421x240; NOT RoP3 portrait 240x400)",
+    "bg": {
+      "asset": "df524_0",
+      "w": 400,
+      "h": 240,
+      "bpp": 8
+    },
+    "oorSurfaced": "Y-ABOVE-240 rows are flagged, never clamped (10/1032 corpus rows, all in unreferenced df164_0)",
+    "calls": [
+      {
+        "seq": 0,
+        "kind": "background",
+        "asset": "df524_0",
+        "x": 0,
+        "y": 0,
+        "w": 400,
+        "h": 240,
+        "bpp": 8,
+        "key": 63519,
+        "clip": "UNKNOWN-no-clipping-rule (no clip consumer found on the DrawObjects @0xbc4bc path; host must not invent one)",
+        "z": "background-first (room photograph root via Map::LoadMapImage @0xaac30; objects paint over)"
+      },
+      {
+        "seq": 1,
+        "kind": "sprite",
+        "family": "colAni",
+        "index": 0,
+        "imgIdx": 15,
+        "defAsset": "df953_0",
+        "imgAsset": "df629_0",
+        "x": 57,
+        "y": 336,
+        "w": "UNKNOWN-live-sprite-cell (placement + SP_GetCol* @0xc9940 cell via @0xbc424/0xbc46c; action/dir via ObjectAutoSet @0xa7ba0)",
+        "h": "UNKNOWN-live-sprite-cell (placement + SP_GetCol* @0xc9940 cell via @0xbc424/0xbc46c; action/dir via ObjectAutoSet @0xa7ba0)",
+        "evtIdx": 6,
+        "key": 63519,
+        "clip": "UNKNOWN-no-clipping-rule (no clip consumer found on the DrawObjects @0xbc4bc path; host must not invent one)",
+        "z": "UNKNOWN-inter-kind-paint-order (DrawObjects @0xbc4bc jump table @0xbc538 arm-to-kind mapping not closed; serialization colAni,ncolAni,par is deterministic, not engine order)",
+        "flags": [
+          "Y-ABOVE-240 (surfaced, not clamped; 10/1032 corpus rows, all in unreferenced df164_0)"
+        ]
+      },
+      {
+        "seq": 2,
+        "kind": "sprite",
+        "family": "colAni",
+        "index": 1,
+        "imgIdx": 15,
+        "defAsset": "df953_0",
+        "imgAsset": "df629_0",
+        "x": 105,
+        "y": 335,
+        "w": "UNKNOWN-live-sprite-cell (placement + SP_GetCol* @0xc9940 cell via @0xbc424/0xbc46c; action/dir via ObjectAutoSet @0xa7ba0)",
+        "h": "UNKNOWN-live-sprite-cell (placement + SP_GetCol* @0xc9940 cell via @0xbc424/0xbc46c; action/dir via ObjectAutoSet @0xa7ba0)",
+        "evtIdx": 7,
+        "key": 63519,
+        "clip": "UNKNOWN-no-clipping-rule (no clip consumer found on the DrawObjects @0xbc4bc path; host must not invent one)",
+        "z": "UNKNOWN-inter-kind-paint-order (DrawObjects @0xbc4bc jump table @0xbc538 arm-to-kind mapping not closed; serialization colAni,ncolAni,par is deterministic, not engine order)",
+        "flags": [
+          "Y-ABOVE-240 (surfaced, not clamped; 10/1032 corpus rows, all in unreferenced df164_0)"
+        ]
+      },
+      {
+        "seq": 3,
+        "kind": "sprite",
+        "family": "colAni",
+        "index": 2,
+        "imgIdx": 15,
+        "defAsset": "df953_0",
+        "imgAsset": "df629_0",
+        "x": 167,
+        "y": 333,
+        "w": "UNKNOWN-live-sprite-cell (placement + SP_GetCol* @0xc9940 cell via @0xbc424/0xbc46c; action/dir via ObjectAutoSet @0xa7ba0)",
+        "h": "UNKNOWN-live-sprite-cell (placement + SP_GetCol* @0xc9940 cell via @0xbc424/0xbc46c; action/dir via ObjectAutoSet @0xa7ba0)",
+        "evtIdx": 8,
+        "key": 63519,
+        "clip": "UNKNOWN-no-clipping-rule (no clip consumer found on the DrawObjects @0xbc4bc path; host must not invent one)",
+        "z": "UNKNOWN-inter-kind-paint-order (DrawObjects @0xbc4bc jump table @0xbc538 arm-to-kind mapping not closed; serialization colAni,ncolAni,par is deterministic, not engine order)",
+        "flags": [
+          "Y-ABOVE-240 (surfaced, not clamped; 10/1032 corpus rows, all in unreferenced df164_0)"
+        ]
+      },
+      {
+        "seq": 4,
+        "kind": "sprite",
+        "family": "colAni",
+        "index": 3,
+        "imgIdx": 15,
+        "defAsset": "df953_0",
+        "imgAsset": "df629_0",
+        "x": 214,
+        "y": 335,
+        "w": "UNKNOWN-live-sprite-cell (placement + SP_GetCol* @0xc9940 cell via @0xbc424/0xbc46c; action/dir via ObjectAutoSet @0xa7ba0)",
+        "h": "UNKNOWN-live-sprite-cell (placement + SP_GetCol* @0xc9940 cell via @0xbc424/0xbc46c; action/dir via ObjectAutoSet @0xa7ba0)",
+        "evtIdx": 9,
+        "key": 63519,
+        "clip": "UNKNOWN-no-clipping-rule (no clip consumer found on the DrawObjects @0xbc4bc path; host must not invent one)",
+        "z": "UNKNOWN-inter-kind-paint-order (DrawObjects @0xbc4bc jump table @0xbc538 arm-to-kind mapping not closed; serialization colAni,ncolAni,par is deterministic, not engine order)",
+        "flags": [
+          "Y-ABOVE-240 (surfaced, not clamped; 10/1032 corpus rows, all in unreferenced df164_0)"
+        ]
+      },
+      {
+        "seq": 5,
+        "kind": "sprite",
+        "family": "colAni",
+        "index": 4,
+        "imgIdx": 15,
+        "defAsset": "df953_0",
+        "imgAsset": "df629_0",
+        "x": 264,
+        "y": 336,
+        "w": "UNKNOWN-live-sprite-cell (placement + SP_GetCol* @0xc9940 cell via @0xbc424/0xbc46c; action/dir via ObjectAutoSet @0xa7ba0)",
+        "h": "UNKNOWN-live-sprite-cell (placement + SP_GetCol* @0xc9940 cell via @0xbc424/0xbc46c; action/dir via ObjectAutoSet @0xa7ba0)",
+        "evtIdx": 10,
+        "key": 63519,
+        "clip": "UNKNOWN-no-clipping-rule (no clip consumer found on the DrawObjects @0xbc4bc path; host must not invent one)",
+        "z": "UNKNOWN-inter-kind-paint-order (DrawObjects @0xbc4bc jump table @0xbc538 arm-to-kind mapping not closed; serialization colAni,ncolAni,par is deterministic, not engine order)",
+        "flags": [
+          "Y-ABOVE-240 (surfaced, not clamped; 10/1032 corpus rows, all in unreferenced df164_0)"
+        ]
+      },
+      {
+        "seq": 6,
+        "kind": "sprite",
+        "family": "colAni",
+        "index": 5,
+        "imgIdx": 15,
+        "defAsset": "df953_0",
+        "imgAsset": "df629_0",
+        "x": 54,
+        "y": 396,
+        "w": "UNKNOWN-live-sprite-cell (placement + SP_GetCol* @0xc9940 cell via @0xbc424/0xbc46c; action/dir via ObjectAutoSet @0xa7ba0)",
+        "h": "UNKNOWN-live-sprite-cell (placement + SP_GetCol* @0xc9940 cell via @0xbc424/0xbc46c; action/dir via ObjectAutoSet @0xa7ba0)",
+        "evtIdx": 11,
+        "key": 63519,
+        "clip": "UNKNOWN-no-clipping-rule (no clip consumer found on the DrawObjects @0xbc4bc path; host must not invent one)",
+        "z": "UNKNOWN-inter-kind-paint-order (DrawObjects @0xbc4bc jump table @0xbc538 arm-to-kind mapping not closed; serialization colAni,ncolAni,par is deterministic, not engine order)",
+        "flags": [
+          "Y-ABOVE-240 (surfaced, not clamped; 10/1032 corpus rows, all in unreferenced df164_0)"
+        ]
+      },
+      {
+        "seq": 7,
+        "kind": "sprite",
+        "family": "colAni",
+        "index": 6,
+        "imgIdx": 15,
+        "defAsset": "df953_0",
+        "imgAsset": "df629_0",
+        "x": 106,
+        "y": 398,
+        "w": "UNKNOWN-live-sprite-cell (placement + SP_GetCol* @0xc9940 cell via @0xbc424/0xbc46c; action/dir via ObjectAutoSet @0xa7ba0)",
+        "h": "UNKNOWN-live-sprite-cell (placement + SP_GetCol* @0xc9940 cell via @0xbc424/0xbc46c; action/dir via ObjectAutoSet @0xa7ba0)",
+        "evtIdx": 12,
+        "key": 63519,
+        "clip": "UNKNOWN-no-clipping-rule (no clip consumer found on the DrawObjects @0xbc4bc path; host must not invent one)",
+        "z": "UNKNOWN-inter-kind-paint-order (DrawObjects @0xbc4bc jump table @0xbc538 arm-to-kind mapping not closed; serialization colAni,ncolAni,par is deterministic, not engine order)",
+        "flags": [
+          "Y-ABOVE-240 (surfaced, not clamped; 10/1032 corpus rows, all in unreferenced df164_0)"
+        ]
+      },
+      {
+        "seq": 8,
+        "kind": "sprite",
+        "family": "colAni",
+        "index": 7,
+        "imgIdx": 15,
+        "defAsset": "df953_0",
+        "imgAsset": "df629_0",
+        "x": 164,
+        "y": 399,
+        "w": "UNKNOWN-live-sprite-cell (placement + SP_GetCol* @0xc9940 cell via @0xbc424/0xbc46c; action/dir via ObjectAutoSet @0xa7ba0)",
+        "h": "UNKNOWN-live-sprite-cell (placement + SP_GetCol* @0xc9940 cell via @0xbc424/0xbc46c; action/dir via ObjectAutoSet @0xa7ba0)",
+        "evtIdx": 13,
+        "key": 63519,
+        "clip": "UNKNOWN-no-clipping-rule (no clip consumer found on the DrawObjects @0xbc4bc path; host must not invent one)",
+        "z": "UNKNOWN-inter-kind-paint-order (DrawObjects @0xbc4bc jump table @0xbc538 arm-to-kind mapping not closed; serialization colAni,ncolAni,par is deterministic, not engine order)",
+        "flags": [
+          "Y-ABOVE-240 (surfaced, not clamped; 10/1032 corpus rows, all in unreferenced df164_0)"
+        ]
+      },
+      {
+        "seq": 9,
+        "kind": "sprite",
+        "family": "colAni",
+        "index": 8,
+        "imgIdx": 15,
+        "defAsset": "df953_0",
+        "imgAsset": "df629_0",
+        "x": 218,
+        "y": 400,
+        "w": "UNKNOWN-live-sprite-cell (placement + SP_GetCol* @0xc9940 cell via @0xbc424/0xbc46c; action/dir via ObjectAutoSet @0xa7ba0)",
+        "h": "UNKNOWN-live-sprite-cell (placement + SP_GetCol* @0xc9940 cell via @0xbc424/0xbc46c; action/dir via ObjectAutoSet @0xa7ba0)",
+        "evtIdx": 14,
+        "key": 63519,
+        "clip": "UNKNOWN-no-clipping-rule (no clip consumer found on the DrawObjects @0xbc4bc path; host must not invent one)",
+        "z": "UNKNOWN-inter-kind-paint-order (DrawObjects @0xbc4bc jump table @0xbc538 arm-to-kind mapping not closed; serialization colAni,ncolAni,par is deterministic, not engine order)",
+        "flags": [
+          "Y-ABOVE-240 (surfaced, not clamped; 10/1032 corpus rows, all in unreferenced df164_0)"
+        ]
+      },
+      {
+        "seq": 10,
+        "kind": "sprite",
+        "family": "colAni",
+        "index": 9,
+        "imgIdx": 0,
+        "defAsset": "df938_0",
+        "imgAsset": "df614_0",
+        "x": 262,
+        "y": 431,
+        "w": "UNKNOWN-live-sprite-cell (placement + SP_GetCol* @0xc9940 cell via @0xbc424/0xbc46c; action/dir via ObjectAutoSet @0xa7ba0)",
+        "h": "UNKNOWN-live-sprite-cell (placement + SP_GetCol* @0xc9940 cell via @0xbc424/0xbc46c; action/dir via ObjectAutoSet @0xa7ba0)",
+        "evtIdx": 0,
+        "key": 63519,
+        "clip": "UNKNOWN-no-clipping-rule (no clip consumer found on the DrawObjects @0xbc4bc path; host must not invent one)",
+        "z": "UNKNOWN-inter-kind-paint-order (DrawObjects @0xbc4bc jump table @0xbc538 arm-to-kind mapping not closed; serialization colAni,ncolAni,par is deterministic, not engine order)",
+        "flags": [
+          "Y-ABOVE-240 (surfaced, not clamped; 10/1032 corpus rows, all in unreferenced df164_0)"
+        ]
+      },
+      {
+        "seq": 11,
+        "kind": "sprite",
+        "family": "par",
+        "index": 0,
+        "imgIdx": 0,
+        "sprAsset": "df1470_0",
+        "imgAsset": "df1460_0",
+        "rawAsset": "df1481_0",
+        "x": 145,
+        "y": 148,
+        "w": 3,
+        "h": 3,
+        "evtIdx": null,
+        "key": 63519,
+        "clip": "UNKNOWN-no-clipping-rule (no clip consumer found on the DrawObjects @0xbc4bc path; host must not invent one)",
+        "z": "UNKNOWN-inter-kind-paint-order (DrawObjects @0xbc4bc jump table @0xbc538 arm-to-kind mapping not closed; serialization colAni,ncolAni,par is deterministic, not engine order)",
+        "flags": [
+          "DRAW-ONLY (kind 5 -> @0xbc1b8; W/H const 3 @0xbc264)"
+        ]
+      },
+      {
+        "seq": 12,
+        "kind": "sprite",
+        "family": "par",
+        "index": 1,
+        "imgIdx": 1,
+        "sprAsset": "df1471_0",
+        "imgAsset": "df1461_0",
+        "rawAsset": "df1482_0",
+        "x": 158,
+        "y": 132,
+        "w": 3,
+        "h": 3,
+        "evtIdx": null,
+        "key": 63519,
+        "clip": "UNKNOWN-no-clipping-rule (no clip consumer found on the DrawObjects @0xbc4bc path; host must not invent one)",
+        "z": "UNKNOWN-inter-kind-paint-order (DrawObjects @0xbc4bc jump table @0xbc538 arm-to-kind mapping not closed; serialization colAni,ncolAni,par is deterministic, not engine order)",
+        "flags": [
+          "DRAW-ONLY (kind 5 -> @0xbc1b8; W/H const 3 @0xbc264)"
+        ]
+      },
+      {
+        "seq": 13,
+        "kind": "sprite",
+        "family": "par",
+        "index": 2,
+        "imgIdx": 2,
+        "sprAsset": "df1472_0",
+        "imgAsset": "df1462_0",
+        "rawAsset": "df1483_0",
+        "x": 146,
+        "y": 149,
+        "w": 3,
+        "h": 3,
+        "evtIdx": null,
+        "key": 63519,
+        "clip": "UNKNOWN-no-clipping-rule (no clip consumer found on the DrawObjects @0xbc4bc path; host must not invent one)",
+        "z": "UNKNOWN-inter-kind-paint-order (DrawObjects @0xbc4bc jump table @0xbc538 arm-to-kind mapping not closed; serialization colAni,ncolAni,par is deterministic, not engine order)",
+        "flags": [
+          "DRAW-ONLY (kind 5 -> @0xbc1b8; W/H const 3 @0xbc264)"
+        ]
+      },
+      {
+        "seq": 14,
+        "kind": "sprite",
+        "family": "par",
+        "index": 3,
+        "imgIdx": 3,
+        "sprAsset": "df1473_0",
+        "imgAsset": "df1463_0",
+        "rawAsset": "df1484_0",
+        "x": 161,
+        "y": 130,
+        "w": 3,
+        "h": 3,
+        "evtIdx": null,
+        "key": 63519,
+        "clip": "UNKNOWN-no-clipping-rule (no clip consumer found on the DrawObjects @0xbc4bc path; host must not invent one)",
+        "z": "UNKNOWN-inter-kind-paint-order (DrawObjects @0xbc4bc jump table @0xbc538 arm-to-kind mapping not closed; serialization colAni,ncolAni,par is deterministic, not engine order)",
+        "flags": [
+          "DRAW-ONLY (kind 5 -> @0xbc1b8; W/H const 3 @0xbc264)"
+        ]
+      },
+      {
+        "seq": 15,
+        "kind": "sprite",
+        "family": "par",
+        "index": 4,
+        "imgIdx": 4,
+        "sprAsset": "df1474_0",
+        "imgAsset": "df1464_0",
+        "rawAsset": "df1485_0",
+        "x": 162,
+        "y": 132,
+        "w": 3,
+        "h": 3,
+        "evtIdx": null,
+        "key": 63519,
+        "clip": "UNKNOWN-no-clipping-rule (no clip consumer found on the DrawObjects @0xbc4bc path; host must not invent one)",
+        "z": "UNKNOWN-inter-kind-paint-order (DrawObjects @0xbc4bc jump table @0xbc538 arm-to-kind mapping not closed; serialization colAni,ncolAni,par is deterministic, not engine order)",
+        "flags": [
+          "DRAW-ONLY (kind 5 -> @0xbc1b8; W/H const 3 @0xbc264)"
+        ]
+      },
+      {
+        "seq": 16,
+        "kind": "sprite",
+        "family": "par",
+        "index": 5,
+        "imgIdx": 5,
+        "sprAsset": "df1475_0",
+        "imgAsset": "df1465_0",
+        "rawAsset": "df1486_0",
+        "x": 164,
+        "y": 135,
+        "w": 3,
+        "h": 3,
+        "evtIdx": null,
+        "key": 63519,
+        "clip": "UNKNOWN-no-clipping-rule (no clip consumer found on the DrawObjects @0xbc4bc path; host must not invent one)",
+        "z": "UNKNOWN-inter-kind-paint-order (DrawObjects @0xbc4bc jump table @0xbc538 arm-to-kind mapping not closed; serialization colAni,ncolAni,par is deterministic, not engine order)",
+        "flags": [
+          "DRAW-ONLY (kind 5 -> @0xbc1b8; W/H const 3 @0xbc264)"
+        ]
+      },
+      {
+        "seq": 17,
+        "kind": "sprite",
+        "family": "par",
+        "index": 6,
+        "imgIdx": 6,
+        "sprAsset": "df1476_0",
+        "imgAsset": "df1466_0",
+        "rawAsset": "df1487_0",
+        "x": 158,
+        "y": 119,
+        "w": 3,
+        "h": 3,
+        "evtIdx": null,
+        "key": 63519,
+        "clip": "UNKNOWN-no-clipping-rule (no clip consumer found on the DrawObjects @0xbc4bc path; host must not invent one)",
+        "z": "UNKNOWN-inter-kind-paint-order (DrawObjects @0xbc4bc jump table @0xbc538 arm-to-kind mapping not closed; serialization colAni,ncolAni,par is deterministic, not engine order)",
+        "flags": [
+          "DRAW-ONLY (kind 5 -> @0xbc1b8; W/H const 3 @0xbc264)"
+        ]
+      },
+      {
+        "seq": 18,
+        "kind": "sprite",
+        "family": "par",
+        "index": 7,
+        "imgIdx": 7,
+        "sprAsset": "df1477_0",
+        "imgAsset": "df1467_0",
+        "rawAsset": "df1488_0",
+        "x": 158,
+        "y": 112,
+        "w": 3,
+        "h": 3,
+        "evtIdx": null,
+        "key": 63519,
+        "clip": "UNKNOWN-no-clipping-rule (no clip consumer found on the DrawObjects @0xbc4bc path; host must not invent one)",
+        "z": "UNKNOWN-inter-kind-paint-order (DrawObjects @0xbc4bc jump table @0xbc538 arm-to-kind mapping not closed; serialization colAni,ncolAni,par is deterministic, not engine order)",
+        "flags": [
+          "DRAW-ONLY (kind 5 -> @0xbc1b8; W/H const 3 @0xbc264)"
+        ]
+      },
+      {
+        "seq": 19,
+        "kind": "sprite",
+        "family": "par",
+        "index": 8,
+        "imgIdx": 8,
+        "sprAsset": "df1478_0",
+        "imgAsset": "df1468_0",
+        "rawAsset": "df1489_0",
+        "x": 153,
+        "y": 146,
+        "w": 3,
+        "h": 3,
+        "evtIdx": null,
+        "key": 63519,
+        "clip": "UNKNOWN-no-clipping-rule (no clip consumer found on the DrawObjects @0xbc4bc path; host must not invent one)",
+        "z": "UNKNOWN-inter-kind-paint-order (DrawObjects @0xbc4bc jump table @0xbc538 arm-to-kind mapping not closed; serialization colAni,ncolAni,par is deterministic, not engine order)",
+        "flags": [
+          "DRAW-ONLY (kind 5 -> @0xbc1b8; W/H const 3 @0xbc264)"
+        ]
+      }
+    ]
+  }
+}

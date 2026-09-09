@@ -1,0 +1,2360 @@
+{
+ "scenarioHash": "da0f4b5a6c891c9c46138d3e2cd9f7f5b50e2a18a25da50acc097d75b27cd261",
+ "note": "STATIC RoP3 ending invariants derived from scenario bytes + d/DI_05 sections only (no VM, no replay). Regenerate with npm run rop3:regen.",
+ "endings": {
+  "0": {
+   "sites": [
+    {
+     "scene": 15,
+     "funcChunk": 32,
+     "byteOffset": 152,
+     "op": 18,
+     "arg": 0,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 0,
+    "mask": 1
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 15,
+     "condChunk": 18,
+     "gateCodes": [
+      8
+     ],
+     "preds": [
+      {
+       "code": 8,
+       "operands": [
+        18,
+        2
+       ]
+      }
+     ],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "1": {
+   "sites": [
+    {
+     "scene": 16,
+     "funcChunk": 17,
+     "byteOffset": 112,
+     "op": 18,
+     "arg": 1,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 0,
+    "mask": 2
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 16,
+     "condChunk": 7,
+     "gateCodes": [
+      2,
+      4
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        120,
+        0,
+        255,
+        255,
+        255,
+        255
+       ]
+      },
+      {
+       "code": 4,
+       "operands": [
+        0,
+        1,
+        0
+       ]
+      }
+     ],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "2": {
+   "sites": [
+    {
+     "scene": 31,
+     "funcChunk": 41,
+     "byteOffset": 301,
+     "op": 18,
+     "arg": 2,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 0,
+    "mask": 4
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 31,
+     "condChunk": 25,
+     "gateCodes": [
+      8
+     ],
+     "preds": [
+      {
+       "code": 8,
+       "operands": [
+        21,
+        1
+       ]
+      }
+     ],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "3": {
+   "sites": [
+    {
+     "scene": 32,
+     "funcChunk": 44,
+     "byteOffset": 123,
+     "op": 18,
+     "arg": 3,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 0,
+    "mask": 8
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 32,
+     "condChunk": 15,
+     "gateCodes": [
+      8
+     ],
+     "preds": [
+      {
+       "code": 8,
+       "operands": [
+        22,
+        0
+       ]
+      }
+     ],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "4": {
+   "sites": [
+    {
+     "scene": 22,
+     "funcChunk": 2,
+     "byteOffset": 51,
+     "op": 18,
+     "arg": 4,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 23,
+     "funcChunk": 2,
+     "byteOffset": 51,
+     "op": 18,
+     "arg": 4,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 23,
+     "funcChunk": 6,
+     "byteOffset": 51,
+     "op": 18,
+     "arg": 4,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 0,
+    "mask": 16
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 22,
+     "condChunk": 0,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        63,
+        0,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 23,
+     "condChunk": 0,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        63,
+        0,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 23,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        21,
+        1,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "5": {
+   "sites": [
+    {
+     "scene": 22,
+     "funcChunk": 8,
+     "byteOffset": 96,
+     "op": 18,
+     "arg": 5,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 0,
+    "mask": 32
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 22,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        17,
+        1,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": true
+  },
+  "6": {
+   "sites": [
+    {
+     "scene": 23,
+     "funcChunk": 30,
+     "byteOffset": 96,
+     "op": 18,
+     "arg": 6,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 0,
+    "mask": 64
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 23,
+     "condChunk": 11,
+     "gateCodes": [
+      8
+     ],
+     "preds": [
+      {
+       "code": 8,
+       "operands": [
+        50,
+        0
+       ]
+      }
+     ],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "7": {
+   "sites": [
+    {
+     "scene": 21,
+     "funcChunk": 5,
+     "byteOffset": 55,
+     "op": 18,
+     "arg": 7,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 0,
+    "mask": 128
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 21,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        7,
+        1,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": true
+  },
+  "8": {
+   "sites": [
+    {
+     "scene": 39,
+     "funcChunk": 1,
+     "byteOffset": 68,
+     "op": 18,
+     "arg": 8,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 1,
+    "mask": 1
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 39,
+     "condChunk": 0,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        61,
+        0,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "9": {
+   "sites": [
+    {
+     "scene": 94,
+     "funcChunk": 1,
+     "byteOffset": 404,
+     "op": 18,
+     "arg": 9,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 1,
+    "mask": 2
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 94,
+     "condChunk": 1,
+     "gateCodes": [
+      2,
+      4
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        104,
+        0,
+        255,
+        255,
+        255,
+        255
+       ]
+      },
+      {
+       "code": 4,
+       "operands": [
+        4,
+        1,
+        0
+       ]
+      }
+     ],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "10": {
+   "sites": [
+    {
+     "scene": 94,
+     "funcChunk": 4,
+     "byteOffset": 182,
+     "op": 18,
+     "arg": 10,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 1,
+    "mask": 4
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 94,
+     "condChunk": 2,
+     "gateCodes": [
+      4
+     ],
+     "preds": [
+      {
+       "code": 4,
+       "operands": [
+        0,
+        1,
+        0
+       ]
+      }
+     ],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "11": {
+   "sites": [
+    {
+     "scene": 68,
+     "funcChunk": 12,
+     "byteOffset": 75,
+     "op": 18,
+     "arg": 11,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 1,
+    "mask": 8
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 68,
+     "condChunk": 6,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        162,
+        1,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 68,
+     "condChunk": 7,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        162,
+        1,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 68,
+     "condChunk": 8,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        162,
+        1,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "12": {
+   "sites": [
+    {
+     "scene": 86,
+     "funcChunk": 8,
+     "byteOffset": 89,
+     "op": 18,
+     "arg": 12,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 1,
+    "mask": 16
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 86,
+     "condChunk": 14,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "13": {
+   "sites": [
+    {
+     "scene": 112,
+     "funcChunk": 0,
+     "byteOffset": 172,
+     "op": 18,
+     "arg": 13,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 1,
+    "mask": 32
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 112,
+     "condChunk": 0,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "14": {
+   "sites": [
+    {
+     "scene": 76,
+     "funcChunk": 19,
+     "byteOffset": 85,
+     "op": 18,
+     "arg": 14,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 76,
+     "funcChunk": 20,
+     "byteOffset": 91,
+     "op": 18,
+     "arg": 14,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 1,
+    "mask": 64
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 76,
+     "condChunk": 9,
+     "gateCodes": [
+      12,
+      2
+     ],
+     "preds": [
+      {
+       "code": 12,
+       "operands": [
+        119
+       ]
+      },
+      {
+       "code": 2,
+       "operands": [
+        232,
+        1,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 76,
+     "condChunk": 9,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        230,
+        1,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "15": {
+   "sites": [
+    {
+     "scene": 117,
+     "funcChunk": 3,
+     "byteOffset": 91,
+     "op": 18,
+     "arg": 15,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 1,
+    "mask": 128
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 117,
+     "condChunk": 0,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        246,
+        0,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "16": {
+   "sites": [
+    {
+     "scene": 145,
+     "funcChunk": 0,
+     "byteOffset": 502,
+     "op": 18,
+     "arg": 16,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 2,
+    "mask": 1
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 145,
+     "condChunk": 0,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "17": {
+   "sites": [
+    {
+     "scene": 72,
+     "funcChunk": 9,
+     "byteOffset": 467,
+     "op": 18,
+     "arg": 17,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 73,
+     "funcChunk": 5,
+     "byteOffset": 467,
+     "op": 18,
+     "arg": 17,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 74,
+     "funcChunk": 9,
+     "byteOffset": 467,
+     "op": 18,
+     "arg": 17,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 80,
+     "funcChunk": 7,
+     "byteOffset": 467,
+     "op": 18,
+     "arg": 17,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 81,
+     "funcChunk": 11,
+     "byteOffset": 467,
+     "op": 18,
+     "arg": 17,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 82,
+     "funcChunk": 8,
+     "byteOffset": 467,
+     "op": 18,
+     "arg": 17,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 100,
+     "funcChunk": 5,
+     "byteOffset": 467,
+     "op": 18,
+     "arg": 17,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 101,
+     "funcChunk": 5,
+     "byteOffset": 467,
+     "op": 18,
+     "arg": 17,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 102,
+     "funcChunk": 6,
+     "byteOffset": 467,
+     "op": 18,
+     "arg": 17,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 103,
+     "funcChunk": 6,
+     "byteOffset": 467,
+     "op": 18,
+     "arg": 17,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 104,
+     "funcChunk": 5,
+     "byteOffset": 467,
+     "op": 18,
+     "arg": 17,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 105,
+     "funcChunk": 4,
+     "byteOffset": 467,
+     "op": 18,
+     "arg": 17,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 106,
+     "funcChunk": 5,
+     "byteOffset": 467,
+     "op": 18,
+     "arg": 17,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 107,
+     "funcChunk": 4,
+     "byteOffset": 467,
+     "op": 18,
+     "arg": 17,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 108,
+     "funcChunk": 5,
+     "byteOffset": 467,
+     "op": 18,
+     "arg": 17,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 109,
+     "funcChunk": 5,
+     "byteOffset": 467,
+     "op": 18,
+     "arg": 17,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 2,
+    "mask": 2
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 72,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        40,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 73,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        40,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 74,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        40,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 80,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        40,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 81,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        40,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 82,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        40,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 100,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        40,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 101,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        40,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 102,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        40,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 103,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        40,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 104,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        40,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 105,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        40,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 106,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        40,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 107,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        40,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 108,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        40,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 109,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        40,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": true
+  },
+  "18": {
+   "sites": [
+    {
+     "scene": 74,
+     "funcChunk": 27,
+     "byteOffset": 469,
+     "op": 18,
+     "arg": 18,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 2,
+    "mask": 4
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 74,
+     "condChunk": 21,
+     "gateCodes": [
+      8
+     ],
+     "preds": [
+      {
+       "code": 8,
+       "operands": [
+        53,
+        2
+       ]
+      }
+     ],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "19": {
+   "sites": [
+    {
+     "scene": 82,
+     "funcChunk": 31,
+     "byteOffset": 172,
+     "op": 18,
+     "arg": 19,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 2,
+    "mask": 8
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 82,
+     "condChunk": 6,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    },
+    {
+     "scene": 82,
+     "condChunk": 7,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    },
+    {
+     "scene": 82,
+     "condChunk": 8,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    },
+    {
+     "scene": 82,
+     "condChunk": 9,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    },
+    {
+     "scene": 82,
+     "condChunk": 10,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    },
+    {
+     "scene": 82,
+     "condChunk": 11,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    },
+    {
+     "scene": 82,
+     "condChunk": 12,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    },
+    {
+     "scene": 82,
+     "condChunk": 13,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "20": {
+   "sites": [
+    {
+     "scene": 102,
+     "funcChunk": 18,
+     "byteOffset": 85,
+     "op": 18,
+     "arg": 20,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 102,
+     "funcChunk": 19,
+     "byteOffset": 91,
+     "op": 18,
+     "arg": 20,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 2,
+    "mask": 16
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 102,
+     "condChunk": 9,
+     "gateCodes": [
+      12,
+      2
+     ],
+     "preds": [
+      {
+       "code": 12,
+       "operands": [
+        119
+       ]
+      },
+      {
+       "code": 2,
+       "operands": [
+        7,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 102,
+     "condChunk": 9,
+     "gateCodes": [
+      12,
+      2
+     ],
+     "preds": [
+      {
+       "code": 12,
+       "operands": [
+        119
+       ]
+      },
+      {
+       "code": 2,
+       "operands": [
+        232,
+        1,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 102,
+     "condChunk": 9,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        6,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 102,
+     "condChunk": 9,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        230,
+        1,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "21": {
+   "sites": [
+    {
+     "scene": 61,
+     "funcChunk": 22,
+     "byteOffset": 91,
+     "op": 18,
+     "arg": 21,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 2,
+    "mask": 32
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 61,
+     "condChunk": 0,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        65,
+        0,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "22": {
+   "sites": [
+    {
+     "scene": 84,
+     "funcChunk": 18,
+     "byteOffset": 71,
+     "op": 18,
+     "arg": 22,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 85,
+     "funcChunk": 12,
+     "byteOffset": 71,
+     "op": 18,
+     "arg": 22,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 88,
+     "funcChunk": 12,
+     "byteOffset": 71,
+     "op": 18,
+     "arg": 22,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 2,
+    "mask": 64
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 84,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        95,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 85,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        108,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 85,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        110,
+        2,
+        97,
+        2,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 85,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        96,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    },
+    {
+     "scene": 88,
+     "condChunk": 3,
+     "gateCodes": [
+      2
+     ],
+     "preds": [
+      {
+       "code": 2,
+       "operands": [
+        103,
+        2,
+        202,
+        0,
+        255,
+        255
+       ]
+      }
+     ],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": true
+  },
+  "23": {
+   "sites": [
+    {
+     "scene": 141,
+     "funcChunk": 3,
+     "byteOffset": 75,
+     "op": 18,
+     "arg": 23,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 2,
+    "mask": 128
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 141,
+     "condChunk": 1,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "24": {
+   "sites": [
+    {
+     "scene": 143,
+     "funcChunk": 2,
+     "byteOffset": 58,
+     "op": 95,
+     "arg": 24,
+     "terminalKind": "unlock",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 3,
+    "mask": 1
+   },
+   "section": 1,
+   "cascade": {
+    "mission": 5,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 143,
+     "condChunk": 1,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "25": {
+   "sites": [
+    {
+     "scene": 151,
+     "funcChunk": 3,
+     "byteOffset": 57,
+     "op": 18,
+     "arg": 25,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 152,
+     "funcChunk": 3,
+     "byteOffset": 57,
+     "op": 18,
+     "arg": 25,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 153,
+     "funcChunk": 5,
+     "byteOffset": 57,
+     "op": 18,
+     "arg": 25,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 155,
+     "funcChunk": 3,
+     "byteOffset": 57,
+     "op": 18,
+     "arg": 25,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 156,
+     "funcChunk": 2,
+     "byteOffset": 57,
+     "op": 18,
+     "arg": 25,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 157,
+     "funcChunk": 2,
+     "byteOffset": 57,
+     "op": 18,
+     "arg": 25,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 158,
+     "funcChunk": 2,
+     "byteOffset": 57,
+     "op": 18,
+     "arg": 25,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 161,
+     "funcChunk": 3,
+     "byteOffset": 57,
+     "op": 18,
+     "arg": 25,
+     "terminalKind": "gameover",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 3,
+    "mask": 2
+   },
+   "section": 0,
+   "cascade": {
+    "mission": 4,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 151,
+     "condChunk": 3,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    },
+    {
+     "scene": 152,
+     "condChunk": 3,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    },
+    {
+     "scene": 153,
+     "condChunk": 3,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    },
+    {
+     "scene": 155,
+     "condChunk": 3,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    },
+    {
+     "scene": 156,
+     "condChunk": 3,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    },
+    {
+     "scene": 157,
+     "condChunk": 3,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    },
+    {
+     "scene": 158,
+     "condChunk": 3,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    },
+    {
+     "scene": 161,
+     "condChunk": 3,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": true
+  },
+  "26": {
+   "sites": [
+    {
+     "scene": 142,
+     "funcChunk": 2,
+     "byteOffset": 139,
+     "op": 95,
+     "arg": 26,
+     "terminalKind": "unlock",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    },
+    {
+     "scene": 143,
+     "funcChunk": 3,
+     "byteOffset": 139,
+     "op": 95,
+     "arg": 26,
+     "terminalKind": "unlock",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 3,
+    "mask": 4
+   },
+   "section": 2,
+   "cascade": {
+    "mission": 14,
+    "clearCnt": true
+   },
+   "triggerChunks": [
+    {
+     "scene": 142,
+     "condChunk": 1,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    },
+    {
+     "scene": 143,
+     "condChunk": 2,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "27": {
+   "sites": [
+    {
+     "scene": 169,
+     "funcChunk": 1,
+     "byteOffset": 30,
+     "op": 95,
+     "arg": 27,
+     "terminalKind": "unlock",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 3,
+    "mask": 8
+   },
+   "section": 4,
+   "cascade": {
+    "mission": null,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 169,
+     "condChunk": 1,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "28": {
+   "sites": [
+    {
+     "scene": 131,
+     "funcChunk": 20,
+     "byteOffset": 56,
+     "op": 95,
+     "arg": 28,
+     "terminalKind": "unlock",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 3,
+    "mask": 16
+   },
+   "section": 3,
+   "cascade": {
+    "mission": null,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 131,
+     "condChunk": 22,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  },
+  "29": {
+   "sites": [
+    {
+     "scene": 219,
+     "funcChunk": 1,
+     "byteOffset": 65,
+     "op": 95,
+     "arg": 29,
+     "terminalKind": "unlock",
+     "opcodeMaxOk": true,
+     "withinChunk": true
+    }
+   ],
+   "bankBit": {
+    "byte": 3,
+    "mask": 32
+   },
+   "section": 3,
+   "cascade": {
+    "mission": null,
+    "clearCnt": false
+   },
+   "triggerChunks": [
+    {
+     "scene": 219,
+     "condChunk": 1,
+     "gateCodes": [],
+     "preds": [],
+     "withinCondBank": true
+    }
+   ],
+   "bounds": {
+    "ok": true,
+    "notes": []
+   },
+   "timerDriven": false
+  }
+ }
+}

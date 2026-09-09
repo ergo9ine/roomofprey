@@ -1,0 +1,1834 @@
+{
+  "schema": "rop1-native-mini0-input-v1",
+  "qualification": "PREPARED_FIRST_AND_SECOND_CYCLE_LITERAL_EQUALITY_PLUS_STATIC_RULE_STATE_ORACLE_NOT_NATIVE_TIMING_OR_PIXEL_PROOF",
+  "source": {
+    "prepared_job": {
+      "path": "scratch/rop1-audit-results/mini-id6-bounded-current-execution-prepared-2026-09-29-v3/job.json",
+      "bytes": 638711,
+      "sha256": "40546eb7f080e7240ee78ae9ef8695dccca8785759e7bfef3447b6e88300b5f7"
+    },
+    "first_wall_pointer": "/base_job/prefix/wall/keys",
+    "second_cycle_pointer": "/base_job/suffix/117/ops",
+    "first_wall_frames": "WallStoryDriver.play_keys: exactly one step_ms=55 Process/Render per key",
+    "first_second_canonical_ops_sha256": "d607f8ef4672fd1bcee8ecee5dc4235e4f288e911233a09e9e303c11c7d7c73f",
+    "first_second_arrays_equal": true,
+    "step_ms": 55,
+    "original_rule_contract": [
+      "MiniGame_KeyProc 0x54598..0x5469c: ID0 active CLR no-op and clamped region direction keys",
+      "MiniGame_KeyProc 0x54994..0x549bc: counter capped at BREAK_CNT[2]+1 =15",
+      "MiniGame_Process 0x53c48..0x53c7c: six broken regions open success popup"
+    ],
+    "completed_native_raw_sha256": "3ce1d47a1febbf7f8ff7379d44e63305224efdc10f10ef69f82808b36287079e",
+    "raw_rechecked_for_this_fixture": false
+  },
+  "ops": [
+    {
+      "index": 0,
+      "key": 53,
+      "frames": 1,
+      "kind": "instruction-ack",
+      "selected": 0,
+      "counters": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 1,
+      "key": 50,
+      "frames": 1,
+      "kind": "clamped-move",
+      "selected": 0,
+      "counters": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 2,
+      "key": 52,
+      "frames": 1,
+      "kind": "clamped-move",
+      "selected": 0,
+      "counters": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 3,
+      "key": -16,
+      "frames": 1,
+      "kind": "active-back-no-op",
+      "selected": 0,
+      "counters": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 4,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 0,
+      "counters": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 5,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 0,
+      "counters": [
+        2,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 6,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 0,
+      "counters": [
+        3,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 7,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 0,
+      "counters": [
+        4,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 8,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 0,
+      "counters": [
+        5,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 9,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 0,
+      "counters": [
+        6,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 10,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 0,
+      "counters": [
+        7,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 11,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 0,
+      "counters": [
+        8,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 12,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 0,
+      "counters": [
+        9,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 13,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 0,
+      "counters": [
+        10,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 14,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 0,
+      "counters": [
+        11,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 15,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 0,
+      "counters": [
+        12,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 16,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 0,
+      "counters": [
+        13,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 17,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 0,
+      "counters": [
+        14,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 18,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 0,
+      "counters": [
+        15,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 19,
+      "key": 53,
+      "frames": 1,
+      "kind": "capped-hit",
+      "selected": 0,
+      "counters": [
+        15,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 20,
+      "key": 54,
+      "frames": 1,
+      "kind": "move",
+      "selected": 1,
+      "counters": [
+        15,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 21,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 1,
+      "counters": [
+        15,
+        1,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 22,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 1,
+      "counters": [
+        15,
+        2,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 23,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 1,
+      "counters": [
+        15,
+        3,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 24,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 1,
+      "counters": [
+        15,
+        4,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 25,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 1,
+      "counters": [
+        15,
+        5,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 26,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 1,
+      "counters": [
+        15,
+        6,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 27,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 1,
+      "counters": [
+        15,
+        7,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 28,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 1,
+      "counters": [
+        15,
+        8,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 29,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 1,
+      "counters": [
+        15,
+        9,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 30,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 1,
+      "counters": [
+        15,
+        10,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 31,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 1,
+      "counters": [
+        15,
+        11,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 32,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 1,
+      "counters": [
+        15,
+        12,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 33,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 1,
+      "counters": [
+        15,
+        13,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 34,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 1,
+      "counters": [
+        15,
+        14,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 35,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 1,
+      "counters": [
+        15,
+        15,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 36,
+      "key": 56,
+      "frames": 1,
+      "kind": "move",
+      "selected": 3,
+      "counters": [
+        15,
+        15,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 37,
+      "key": 52,
+      "frames": 1,
+      "kind": "move",
+      "selected": 2,
+      "counters": [
+        15,
+        15,
+        0,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 38,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 2,
+      "counters": [
+        15,
+        15,
+        1,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 39,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 2,
+      "counters": [
+        15,
+        15,
+        2,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 40,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 2,
+      "counters": [
+        15,
+        15,
+        3,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 41,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 2,
+      "counters": [
+        15,
+        15,
+        4,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 42,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 2,
+      "counters": [
+        15,
+        15,
+        5,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 43,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 2,
+      "counters": [
+        15,
+        15,
+        6,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 44,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 2,
+      "counters": [
+        15,
+        15,
+        7,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 45,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 2,
+      "counters": [
+        15,
+        15,
+        8,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 46,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 2,
+      "counters": [
+        15,
+        15,
+        9,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 47,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 2,
+      "counters": [
+        15,
+        15,
+        10,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 48,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 2,
+      "counters": [
+        15,
+        15,
+        11,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 49,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 2,
+      "counters": [
+        15,
+        15,
+        12,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 50,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 2,
+      "counters": [
+        15,
+        15,
+        13,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 51,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 2,
+      "counters": [
+        15,
+        15,
+        14,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 52,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 2,
+      "counters": [
+        15,
+        15,
+        15,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 53,
+      "key": 54,
+      "frames": 1,
+      "kind": "move",
+      "selected": 3,
+      "counters": [
+        15,
+        15,
+        15,
+        0,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 54,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 3,
+      "counters": [
+        15,
+        15,
+        15,
+        1,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 55,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 3,
+      "counters": [
+        15,
+        15,
+        15,
+        2,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 56,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 3,
+      "counters": [
+        15,
+        15,
+        15,
+        3,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 57,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 3,
+      "counters": [
+        15,
+        15,
+        15,
+        4,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 58,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 3,
+      "counters": [
+        15,
+        15,
+        15,
+        5,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 59,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 3,
+      "counters": [
+        15,
+        15,
+        15,
+        6,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 60,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 3,
+      "counters": [
+        15,
+        15,
+        15,
+        7,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 61,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 3,
+      "counters": [
+        15,
+        15,
+        15,
+        8,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 62,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 3,
+      "counters": [
+        15,
+        15,
+        15,
+        9,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 63,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 3,
+      "counters": [
+        15,
+        15,
+        15,
+        10,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 64,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 3,
+      "counters": [
+        15,
+        15,
+        15,
+        11,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 65,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 3,
+      "counters": [
+        15,
+        15,
+        15,
+        12,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 66,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 3,
+      "counters": [
+        15,
+        15,
+        15,
+        13,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 67,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 3,
+      "counters": [
+        15,
+        15,
+        15,
+        14,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 68,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 3,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 69,
+      "key": 56,
+      "frames": 1,
+      "kind": "move",
+      "selected": 5,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 70,
+      "key": 52,
+      "frames": 1,
+      "kind": "move",
+      "selected": 4,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        0,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 71,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 4,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        1,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 72,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 4,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        2,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 73,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 4,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        3,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 74,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 4,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        4,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 75,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 4,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        5,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 76,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 4,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        6,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 77,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 4,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        7,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 78,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 4,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        8,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 79,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 4,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        9,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 80,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 4,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        10,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 81,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 4,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        11,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 82,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 4,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        12,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 83,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 4,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        13,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 84,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 4,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        14,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 85,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 4,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 86,
+      "key": 54,
+      "frames": 1,
+      "kind": "move",
+      "selected": 5,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        0
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 87,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 5,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        1
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 88,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 5,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        2
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 89,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 5,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        3
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 90,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 5,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        4
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 91,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 5,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        5
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 92,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 5,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        6
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 93,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 5,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        7
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 94,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 5,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        8
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 95,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 5,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        9
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 96,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 5,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        10
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 97,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 5,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        11
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 98,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 5,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        12
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 99,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 5,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        13
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 100,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 5,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        14
+      ],
+      "popup": -1,
+      "result_outcome": null
+    },
+    {
+      "index": 101,
+      "key": 53,
+      "frames": 1,
+      "kind": "hit",
+      "selected": 5,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        15
+      ],
+      "popup": 2,
+      "result_outcome": null
+    },
+    {
+      "index": 102,
+      "key": 53,
+      "frames": 1,
+      "kind": "success-ack",
+      "selected": 5,
+      "counters": [
+        15,
+        15,
+        15,
+        15,
+        15,
+        15
+      ],
+      "popup": 2,
+      "result_outcome": "success"
+    }
+  ],
+  "unchanged_mini1_ops": [
+    {
+      "key": 53,
+      "frames": 1
+    },
+    {
+      "key": 53,
+      "frames": 30
+    },
+    {
+      "key": 54,
+      "frames": 1
+    },
+    {
+      "key": 53,
+      "frames": 30
+    },
+    {
+      "key": 56,
+      "frames": 1
+    },
+    {
+      "key": 52,
+      "frames": 1
+    },
+    {
+      "key": 53,
+      "frames": 30
+    },
+    {
+      "key": 56,
+      "frames": 1
+    },
+    {
+      "key": 54,
+      "frames": 1
+    },
+    {
+      "key": 53,
+      "frames": 30
+    },
+    {
+      "key": 53,
+      "frames": 1
+    }
+  ],
+  "limits": {
+    "input_pairs": 103,
+    "held_frames": 103,
+    "retries": 0,
+    "padding_pulses": 0
+  },
+  "limitations": [
+    "Oracle values are derived from reviewed native rule semantics, not individually relabelled saved native framebuffer snapshots.",
+    "Prepared first wall and second-cycle literal arrays were read and compared exactly; physical key/device equivalence is not asserted.",
+    "Mini0 keyboard/controller test is a bounded source fixture; the full replay remains separate."
+  ]
+}

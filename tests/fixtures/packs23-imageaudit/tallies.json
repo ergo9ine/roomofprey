@@ -1,0 +1,82 @@
+{
+ "pack2": {
+  "servedFiles": 1305,
+  "occurrences": 1412,
+  "rgb565Unique": 1303,
+  "pngOriginUnique": 2,
+  "keyedUnique": 1188,
+  "keyedOccurrences": 1295,
+  "blackPaletteUnique": 48,
+  "blackPixelUnique": 46,
+  "totalPixels": 6065678,
+  "servedBytes": 1304572,
+  "bgMin": [
+   42,
+   5021
+  ],
+  "bgMedian": [
+   19,
+   11021
+  ],
+  "bgMax": [
+   17,
+   17698
+  ],
+  "bgMap0": [
+   0,
+   11439
+  ],
+  "summary": {
+   "recordCount": 1111,
+   "namedRecordCount": 1110,
+   "coveredBytes": 11191506,
+   "imageOccurrences": 1412,
+   "uniqueImages": 1305,
+   "imagesBySourceFormat": {
+    "rgb565-indexed": 1410,
+    "png": 2
+   },
+   "audioCount": 44
+  }
+ },
+ "pack3": {
+  "servedFiles": 1653,
+  "occurrences": 1787,
+  "rgb565Unique": 1645,
+  "pngOriginUnique": 8,
+  "keyedUnique": 1530,
+  "keyedOccurrences": 1659,
+  "blackPaletteUnique": 53,
+  "blackPixelUnique": 52,
+  "totalPixels": 8465076,
+  "servedBytes": 2068144,
+  "bgMin": [
+   0,
+   14817
+  ],
+  "bgMedian": [
+   25,
+   14817
+  ],
+  "bgMax": [
+   121,
+   14817
+  ],
+  "bgMap0": [
+   0,
+   14817
+  ],
+  "summary": {
+   "recordCount": 1411,
+   "namedRecordCount": 1410,
+   "coveredBytes": 14783042,
+   "imageOccurrences": 1787,
+   "uniqueImages": 1653,
+   "imagesBySourceFormat": {
+    "rgb565-indexed": 1775,
+    "png": 12
+   },
+   "audioCount": 49
+  }
+ }
+}

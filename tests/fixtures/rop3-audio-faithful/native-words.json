@@ -1,0 +1,101 @@
+{
+  "opcodes": {
+    "op28_release": {
+      "dispatch_slot": "0x4acf8",
+      "dispatch_word": "0xea00010b",
+      "target": "0x4b12c",
+      "body_words": [
+        "0xe7943005",
+        "0xe3a02001",
+        "0xe3a05000",
+        "0xe5c32502",
+        "0xeb00fcb3",
+        "0xeaffff43"
+      ]
+    },
+    "op91_bgm": {
+      "dispatch_slot": "0x4adf4",
+      "dispatch_word": "0xea000177",
+      "target": "0x4b3d8",
+      "body_words": [
+        "0xe20000ff",
+        "0xebffe9cd",
+        "0xe3a05001",
+        "0xeafffe9a"
+      ],
+      "setParam1": "0x45b18",
+      "branch_op91": "0x45c10",
+      "branch_words": [
+        "0xe1d600de",
+        "0xe8bd41f0",
+        "0xeafffd52"
+      ]
+    },
+    "op92_sfx": {
+      "dispatch_slot": "0x4adf8",
+      "dispatch_word": "0xea000176",
+      "target": "0x4b3d8",
+      "body_words": [
+        "0xe20000ff",
+        "0xebffe9cd",
+        "0xe3a05001",
+        "0xeafffe9a"
+      ],
+      "setParam1": "0x45b18",
+      "branch_op92": "0x45c34",
+      "branch_words": [
+        "0xe1d600de",
+        "0xe3a01000",
+        "0xe8bd41f0",
+        "0xea01121c"
+      ]
+    }
+  },
+  "setPlayBg": {
+    "addr": "0x45168",
+    "cmp_scene_default_64": "0xe3500064",
+    "copy_scene_bgm": "0xe59f3028",
+    "strb_requested_bgm": "0xe5c30000",
+    "bl_check_reload": "0xeb0113b4",
+    "b_play_bg": "0xea0114ee",
+    "b_release_bg": "0xea01148b"
+  },
+  "scene_default": {
+    "map_eventSceneInfo": "0x722c0",
+    "read_header_byte4": "0xe5d01004",
+    "store_scene_bgm": "0xe5c41000",
+    "store_bgm_idx": "0xe5cc1000",
+    "onMsgMapEvent": "0x4c41c",
+    "bl_setPlayBg": "0xebffe345"
+  },
+  "options_feedback": {
+    "OptMainMenu_afterSetValue": "0x53c64",
+    "cmp_row0": "0xe3500000",
+    "b_row0_play_menu": "0xa00000c",
+    "cmp_row1_2": "0xe3520001",
+    "cmp_row9_vibrate": "0xe3500009",
+    "b_vibrate_500": "0xea00db08",
+    "ldrb_new_val": "0xe7d33000",
+    "cmp_new_val_1": "0xe3530001",
+    "b_play_menu": "0xea00d9ff"
+  },
+  "options_silence_restore": {
+    "OptSndMenu_OnMsgOpen": "0x53aac",
+    "bl_freeBGMSound": "0xeb00da58",
+    "bl_stopSound": "0xeb00da5d",
+    "OptSndMenu_KeyPressed": "0x59a9c",
+    "exit_restore_bl_getPlayBgIdx": "0xeb00c135",
+    "exit_restore_bl_loadBgSoundClip": "0xeb00c2ed",
+    "exit_restore_bl_playBg": "0xeb00c252"
+  },
+  "volume_and_gates": {
+    "OptMainMenu_setValue": "0x53cb4",
+    "row0_set_volume": "0xea00d968",
+    "row1_set_play_bgm": "0xea00d8dc",
+    "row2_set_play_eff": "0xea00d8e1",
+    "scale_level_x20": "0xe0010190",
+    "live_apply_x20": "0xe0010190",
+    "gate_bgm_read": "0xe5d33000",
+    "gate_eff_read": "0xe5d33000"
+  }
+}

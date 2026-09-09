@@ -1,0 +1,48 @@
+{
+  "format": "roomofprey4-eff-enable-v1",
+  "gate": {
+    "cmp_r3": "@0xc9f44 cmp r3, #0",
+    "ldrb_r7": "@0xc9f60 ldrb r7, [sp, #0xa8]",
+    "beq": "@0xc9f64 beq @0xca1b0",
+    "tested_reg": "r3",
+    "tested_meaning": "[slot+0x44] sprite resource table pointer",
+    "r7_meaning": "bFlipX horizontal mirror flag"
+  },
+  "flip_usages": [
+    "@0xca044 cmp r7, #0",
+    "@0xca048 rsbne r8, r8, #0",
+    "@0xca0c8 cmp r7, #0"
+  ],
+  "callers_c9f2c": [
+    { "site": "@0x81aa8", "caller": "DrawEyePlay", "r3_source": "[evm+0x13c]", "flip_source": "lr (== 0 from @0x81a08/@0x81a10)" },
+    { "site": "@0xbbcd4", "caller": "UI helper", "r3_source": "[sp+0x34]", "flip_source": "0 (mov ip, #0)" },
+    { "site": "@0xbbe2c", "caller": "UI helper", "r3_source": "[sl+0x44]", "flip_source": "0 (mov ip, #0)" },
+    { "site": "@0xca458", "caller": "SP_DrawSprite_Res @0xca404", "r3_source": "[r2+0x44]", "flip_source": "0 (mov ip, #0)" },
+    { "site": "@0xca4b0", "caller": "wrapper @0xca464 (flip)", "r3_source": "[r1+0x44]", "flip_source": "1 (mov lr, #1)" },
+    { "site": "@0xca508", "caller": "wrapper @0xca4bc (normal)", "r3_source": "[r1+0x44]", "flip_source": "0 (mov lr, #0)" }
+  ],
+  "room_state": {
+    "normal_battleBusy4": 255,
+    "writers_320": [
+      { "addr": "@0x80ca0", "fn": "ReleaseBattle", "val": 255 },
+      { "addr": "@0x873b0", "fn": "InitValue", "val": 255 },
+      { "addr": "@0x834b8", "fn": "BattleStart", "val": 0 },
+      { "addr": "@0x896a8", "fn": "DrawBattle", "val": 1 },
+      { "addr": "@0x89758", "fn": "DrawBattle", "val": 255 },
+      { "addr": "@0x897ac", "fn": "DrawBattle", "val": 5 },
+      { "addr": "@0x897bc", "fn": "DrawBattle", "val": 2 },
+      { "addr": "@0x898fc", "fn": "BattleEnd", "val": 4 },
+      { "addr": "@0x89e50", "fn": "BattleTwo", "val": 3 },
+      { "addr": "@0x8c144", "fn": "EventMgr C1", "val": 0 },
+      { "addr": "@0x8c620", "fn": "EventMgr C2", "val": 0 }
+    ],
+    "post_render_gate": "@0x8a69c-0x8a6ac s8[0x320] not in {0,1,4,5}",
+    "evtspr_room_gate": "@0x81258-0x81268 s16[0x3b0] != -1"
+  },
+  "next_blocking": {
+    "action_byte": "@0xca00c and r0, r0, #0x1f",
+    "child_fetch": "@0xca018 bl @0x9ad80",
+    "extents_w": "@0xca02c bl @0xd2818",
+    "extents_h": "@0xca03c bl @0xd2818"
+  }
+}

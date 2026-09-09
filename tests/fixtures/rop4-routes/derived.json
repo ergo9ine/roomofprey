@@ -1,0 +1,1969 @@
+{
+ "note": "VM-INDEPENDENT static route corpus (native scenario bytes + committed parsers only, NEVER a VM replay). Regenerate: node tests/fixtures/rop4-routes/derive.mjs",
+ "modules": [
+  "opcode.js",
+  "scenario.js",
+  "cond.js",
+  "events4.js",
+  "mapfile4.js"
+ ],
+ "derived": 36,
+ "total": 40,
+ "endings": {
+  "0": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 0,
+    "site": {
+     "bank": "scene",
+     "scene": 6,
+     "asset": 178,
+     "funcChunk": 52,
+     "byteOffset": 113,
+     "rawHex": "6f00"
+    },
+    "gate": {
+     "condChunk": 31,
+     "refOffset": 0
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 6 cond 31 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 6,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 31,
+      "via": "tap",
+      "bank": "scene:6",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 52,
+      "op": 111,
+      "ending": 0,
+      "byteOffset": 113,
+      "rawHex": "6f00",
+      "note": "op111[0] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F52@113"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "1": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 1,
+    "site": {
+     "bank": "scene",
+     "scene": 7,
+     "asset": 179,
+     "funcChunk": 10,
+     "byteOffset": 94,
+     "rawHex": "6f01"
+    },
+    "gate": {
+     "condChunk": 6,
+     "refOffset": 63
+    },
+    "guardClass": "satisfiable",
+    "satisfiedBy": [
+     "item use (arm + use item 24)"
+    ],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 7 cond 6 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 7,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 6,
+      "via": "tap",
+      "bank": "scene:7",
+      "gate": [
+       {
+        "code": 14,
+        "name": "useItemEq",
+        "operands": [
+         24
+        ]
+       }
+      ],
+      "gateNote": "gate satisfied by: item use (arm + use item 24)"
+     },
+     {
+      "run": 10,
+      "op": 111,
+      "ending": 1,
+      "byteOffset": 94,
+      "rawHex": "6f01",
+      "note": "op111[1] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F10@94"
+     }
+    ],
+    "alternatives": 7,
+    "approach": null
+   }
+  },
+  "2": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 2,
+    "site": {
+     "bank": "scene",
+     "scene": 7,
+     "asset": 179,
+     "funcChunk": 55,
+     "byteOffset": 215,
+     "rawHex": "6f02"
+    },
+    "gate": {
+     "condChunk": 31,
+     "refOffset": 7
+    },
+    "guardClass": "satisfiable",
+    "satisfiedBy": [
+     "select answer (switch 55 row 0)"
+    ],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 7 cond 31 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 7,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 31,
+      "via": "tap",
+      "bank": "scene:7",
+      "gate": [
+       {
+        "code": 10,
+        "name": "selectSwitchEq",
+        "operands": [
+         55,
+         0
+        ]
+       }
+      ],
+      "gateNote": "gate satisfied by: select answer (switch 55 row 0)"
+     },
+     {
+      "run": 55,
+      "op": 111,
+      "ending": 2,
+      "byteOffset": 215,
+      "rawHex": "6f02",
+      "note": "op111[2] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F55@215"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "3": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 3,
+    "site": {
+     "bank": "scene",
+     "scene": 7,
+     "asset": 179,
+     "funcChunk": 3,
+     "byteOffset": 45,
+     "rawHex": "6f03"
+    },
+    "gate": {
+     "condChunk": 3,
+     "refOffset": 0
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 7 cond 3 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 7,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 3,
+      "via": "tap",
+      "bank": "scene:7",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 3,
+      "op": 111,
+      "ending": 3,
+      "byteOffset": 45,
+      "rawHex": "6f03",
+      "note": "op111[3] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F3@45"
+     }
+    ],
+    "alternatives": 1,
+    "approach": null
+   }
+  },
+  "4": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 4,
+    "site": {
+     "bank": "scene",
+     "scene": 7,
+     "asset": 179,
+     "funcChunk": 49,
+     "byteOffset": 94,
+     "rawHex": "6f04"
+    },
+    "gate": {
+     "condChunk": 26,
+     "refOffset": 0
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 7 cond 26 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 7,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 26,
+      "via": "tap",
+      "bank": "scene:7",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 49,
+      "op": 111,
+      "ending": 4,
+      "byteOffset": 94,
+      "rawHex": "6f04",
+      "note": "op111[4] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F49@94"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "5": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 5,
+    "site": {
+     "bank": "scene",
+     "scene": 8,
+     "asset": 180,
+     "funcChunk": 2,
+     "byteOffset": 40,
+     "rawHex": "6f05"
+    },
+    "gate": {
+     "condChunk": 2,
+     "refOffset": 0
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 8 cond 2 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 8,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 2,
+      "via": "tap",
+      "bank": "scene:8",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 2,
+      "op": 111,
+      "ending": 5,
+      "byteOffset": 40,
+      "rawHex": "6f05",
+      "note": "op111[5] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F2@40"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "6": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 6,
+    "site": {
+     "bank": "scene",
+     "scene": 23,
+     "asset": 195,
+     "funcChunk": 1,
+     "byteOffset": 21,
+     "rawHex": "6f06"
+    },
+    "gate": {
+     "condChunk": 1,
+     "refOffset": 6
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 23 cond 1 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 23,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint",
+      "reachPath": "QTE verdict cascade s8 -> s19 -> s23 (trigger-0xFF verdict paths tail into @0x88eb8)"
+     },
+     {
+      "dispatch": 1,
+      "via": "tap",
+      "bank": "scene:23",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 1,
+      "op": 111,
+      "ending": 6,
+      "byteOffset": 21,
+      "rawHex": "6f06",
+      "note": "op111[6] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F1@21"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "7": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 7,
+    "site": {
+     "bank": "scene",
+     "scene": 103,
+     "asset": 275,
+     "funcChunk": 2,
+     "byteOffset": 93,
+     "rawHex": "6f07"
+    },
+    "gate": {
+     "condChunk": 3,
+     "refOffset": 0
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 103 cond 3 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 103,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 3,
+      "via": "tap",
+      "bank": "scene:103",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 2,
+      "op": 111,
+      "ending": 7,
+      "byteOffset": 93,
+      "rawHex": "6f07",
+      "note": "op111[7] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F2@93"
+     }
+    ],
+    "alternatives": 1,
+    "approach": null
+   }
+  },
+  "8": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 8,
+    "site": {
+     "bank": "scene",
+     "scene": 33,
+     "asset": 205,
+     "funcChunk": 44,
+     "byteOffset": 98,
+     "rawHex": "6f08"
+    },
+    "gate": {
+     "condChunk": 28,
+     "refOffset": 0
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 33 cond 28 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 33,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 28,
+      "via": "tap",
+      "bank": "scene:33",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 44,
+      "op": 111,
+      "ending": 8,
+      "byteOffset": 98,
+      "rawHex": "6f08",
+      "note": "op111[8] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F44@98"
+     }
+    ],
+    "alternatives": 1,
+    "approach": null
+   }
+  },
+  "9": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 9,
+    "site": {
+     "bank": "scene",
+     "scene": 34,
+     "asset": 206,
+     "funcChunk": 5,
+     "byteOffset": 91,
+     "rawHex": "6f09"
+    },
+    "gate": {
+     "condChunk": 3,
+     "refOffset": 13
+    },
+    "guardClass": "satisfiable",
+    "satisfiedBy": [
+     "event-switch progression (switches 14:2)"
+    ],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 34 cond 3 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 34,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 3,
+      "via": "tap",
+      "bank": "scene:34",
+      "gate": [
+       {
+        "code": 3,
+        "name": "defaultSwTriple",
+        "operands": [
+         14,
+         2,
+         255,
+         255,
+         255,
+         255
+        ]
+       }
+      ],
+      "gateNote": "gate satisfied by: event-switch progression (switches 14:2)"
+     },
+     {
+      "run": 5,
+      "op": 111,
+      "ending": 9,
+      "byteOffset": 91,
+      "rawHex": "6f09",
+      "note": "op111[9] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F5@91"
+     }
+    ],
+    "alternatives": 1,
+    "approach": null
+   }
+  },
+  "10": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 10,
+    "site": {
+     "bank": "scene",
+     "scene": 67,
+     "asset": 239,
+     "funcChunk": 38,
+     "byteOffset": 76,
+     "rawHex": "6f0a"
+    },
+    "gate": {
+     "condChunk": 27,
+     "refOffset": 0
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 67 cond 27 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 67,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 27,
+      "via": "tap",
+      "bank": "scene:67",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 38,
+      "op": 111,
+      "ending": 10,
+      "byteOffset": 76,
+      "rawHex": "6f0a",
+      "note": "op111[10] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F38@76"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "11": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 11,
+    "site": {
+     "bank": "scene",
+     "scene": 70,
+     "asset": 242,
+     "funcChunk": 14,
+     "byteOffset": 71,
+     "rawHex": "6f0b"
+    },
+    "gate": {
+     "condChunk": 6,
+     "refOffset": 48
+    },
+    "guardClass": "satisfiable",
+    "satisfiedBy": [
+     "item use (arm + use item 49)",
+     "event-switch progression (switches 139:2, 144:2)"
+    ],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 70 cond 6 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 70,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 6,
+      "via": "tap",
+      "bank": "scene:70",
+      "gate": [
+       {
+        "code": 14,
+        "name": "useItemEq",
+        "operands": [
+         49
+        ]
+       },
+       {
+        "code": 3,
+        "name": "defaultSwTriple",
+        "operands": [
+         139,
+         2,
+         144,
+         2,
+         255,
+         255
+        ]
+       }
+      ],
+      "gateNote": "gate satisfied by: item use (arm + use item 49); event-switch progression (switches 139:2, 144:2)"
+     },
+     {
+      "run": 14,
+      "op": 111,
+      "ending": 11,
+      "byteOffset": 71,
+      "rawHex": "6f0b",
+      "note": "op111[11] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F14@71"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "12": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 12,
+    "site": {
+     "bank": "scene",
+     "scene": 51,
+     "asset": 223,
+     "funcChunk": 6,
+     "byteOffset": 103,
+     "rawHex": "6f0c"
+    },
+    "gate": {
+     "condChunk": 6,
+     "refOffset": 0
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 51 cond 6 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 51,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 6,
+      "via": "tap",
+      "bank": "scene:51",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 6,
+      "op": 111,
+      "ending": 12,
+      "byteOffset": 103,
+      "rawHex": "6f0c",
+      "note": "op111[12] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F6@103"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "13": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 13,
+    "site": {
+     "bank": "scene",
+     "scene": 60,
+     "asset": 232,
+     "funcChunk": 12,
+     "byteOffset": 106,
+     "rawHex": "6f0d"
+    },
+    "gate": {
+     "condChunk": 12,
+     "refOffset": 11
+    },
+    "guardClass": "satisfiable",
+    "satisfiedBy": [
+     "select answer (switch 8 row 1)"
+    ],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 60 cond 12 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 60,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint",
+      "reachPath": "QTE verdict cascade s43 -> s44 -> s45 -> s60/61"
+     },
+     {
+      "dispatch": 12,
+      "via": "tap",
+      "bank": "scene:60",
+      "gate": [
+       {
+        "code": 10,
+        "name": "selectSwitchEq",
+        "operands": [
+         8,
+         1
+        ]
+       }
+      ],
+      "gateNote": "gate satisfied by: select answer (switch 8 row 1)"
+     },
+     {
+      "run": 12,
+      "op": 111,
+      "ending": 13,
+      "byteOffset": 106,
+      "rawHex": "6f0d",
+      "note": "op111[13] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F12@106"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "14": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 14,
+    "site": {
+     "bank": "scene",
+     "scene": 71,
+     "asset": 243,
+     "funcChunk": 20,
+     "byteOffset": 83,
+     "rawHex": "6f0e"
+    },
+    "gate": {
+     "condChunk": 6,
+     "refOffset": 37
+    },
+    "guardClass": "satisfiable",
+    "satisfiedBy": [
+     "item use (arm + use item 68)",
+     "event-switch progression (switches 175:2)"
+    ],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 71 cond 6 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 71,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 6,
+      "via": "tap",
+      "bank": "scene:71",
+      "gate": [
+       {
+        "code": 14,
+        "name": "useItemEq",
+        "operands": [
+         68
+        ]
+       },
+       {
+        "code": 3,
+        "name": "defaultSwTriple",
+        "operands": [
+         175,
+         2,
+         255,
+         255,
+         255,
+         255
+        ]
+       }
+      ],
+      "gateNote": "gate satisfied by: item use (arm + use item 68); event-switch progression (switches 175:2)"
+     },
+     {
+      "run": 20,
+      "op": 111,
+      "ending": 14,
+      "byteOffset": 83,
+      "rawHex": "6f0e",
+      "note": "op111[14] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F20@83"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "15": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 15,
+    "site": {
+     "bank": "scene",
+     "scene": 75,
+     "asset": 247,
+     "funcChunk": 44,
+     "byteOffset": 126,
+     "rawHex": "6f0f"
+    },
+    "gate": {
+     "condChunk": 26,
+     "refOffset": 0
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 75 cond 26 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 75,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 26,
+      "via": "tap",
+      "bank": "scene:75",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 44,
+      "op": 111,
+      "ending": 15,
+      "byteOffset": 126,
+      "rawHex": "6f0f",
+      "note": "op111[15] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F44@126"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "16": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 16,
+    "site": {
+     "bank": "scene",
+     "scene": 77,
+     "asset": 249,
+     "funcChunk": 2,
+     "byteOffset": 168,
+     "rawHex": "6f10"
+    },
+    "gate": {
+     "condChunk": 0,
+     "refOffset": 15
+    },
+    "guardClass": "satisfiable",
+    "satisfiedBy": [
+     "event-switch progression (switches 132:0)"
+    ],
+    "arrival": {
+     "verb": "entry",
+     "evidence": "scene 77 cond 0 runs on scene entry (entry-chunk family per the entry-edges closure: hub163 + 39 rows)"
+    },
+    "steps": [
+     {
+      "enter": 77,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 0,
+      "via": "entry",
+      "bank": "scene:77",
+      "gate": [
+       {
+        "code": 18,
+        "name": "setEdgeMap",
+        "operands": [
+         1,
+         1
+        ]
+       },
+       {
+        "code": 3,
+        "name": "defaultSwTriple",
+        "operands": [
+         132,
+         0,
+         255,
+         255,
+         255,
+         255
+        ]
+       }
+      ],
+      "gateNote": "gate satisfied by: event-switch progression (switches 132:0)"
+     },
+     {
+      "run": 2,
+      "op": 111,
+      "ending": 16,
+      "byteOffset": 168,
+      "rawHex": "6f10",
+      "note": "op111[16] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F2@168"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "17": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 17,
+    "site": {
+     "bank": "scene",
+     "scene": 79,
+     "asset": 251,
+     "funcChunk": 5,
+     "byteOffset": 153,
+     "rawHex": "6f11"
+    },
+    "gate": {
+     "condChunk": 24,
+     "refOffset": 11
+    },
+    "guardClass": "satisfiable",
+    "satisfiedBy": [
+     "select answer (switch 11 row 0)"
+    ],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 79 cond 24 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 79,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint",
+      "entryHop": {
+       "func": 0,
+       "target": 78,
+       "opOffset": 229,
+       "sets": [
+        734,
+        142
+       ],
+       "note": "fresh-bank entry queues F0, which sets event switches 734, 142 then chunk-final op80(78,0)@F0@229: a drained bare enter always lands in 78, so the route returns script-side instead"
+      }
+     },
+     {
+      "returnTo": 79,
+      "from": 78,
+      "returnDispatch": 8,
+      "returnRun": 10,
+      "returnArm": 4,
+      "via": "tap",
+      "bank": "scene:78",
+      "gate": [
+       {
+        "code": 3,
+        "name": "defaultSwTriple",
+        "operands": [
+         221,
+         2,
+         255,
+         255,
+         255,
+         255
+        ]
+       }
+      ],
+      "gateNote": "return satisfied by: event-switch progression (switches 733)",
+      "preconditions": [
+       "cursor mode 1 arm closed on the post-hop bank (live-pinned: the return dispatch queues F10)",
+       "event switch 149 clear on the post-hop bank (fresh-zero, no writer on the first-visit path)",
+       "event switch 146 clear on the post-hop bank (fresh-zero, no writer on the first-visit path)",
+       "event switch 735 clear on the post-hop bank (fresh-zero, no writer on the first-visit path)"
+      ],
+      "evidence": "scripted return 78 -> 79 inventoried in graph.json (cond 8 -> F10, kinds door/colAni); arm picked byte-side: lowest arm whose func ends chunk-final op80(79) with no first-visit-writer shadow and no site re-entry divert"
+     },
+     {
+      "reenter": 79,
+      "via": "entry",
+      "condChunk": 0,
+      "runFunc": 1,
+      "selectAnswer": {
+       "switch": 11,
+       "row": 0
+      },
+      "chain35": 24,
+      "note": "second entry takes the gated cond-0 arm -> F1; its op107 group-11 select answered row 0 latches the gate arm, chunk-final op35[24] chains into the gate dispatch below (no separate tap needed)"
+     },
+     {
+      "dispatch": 24,
+      "via": "tap",
+      "bank": "scene:79",
+      "gate": [
+       {
+        "code": 10,
+        "name": "selectSwitchEq",
+        "operands": [
+         11,
+         0
+        ]
+       }
+      ],
+      "gateNote": "gate satisfied by: select answer (switch 11 row 0)"
+     },
+     {
+      "run": 5,
+      "op": 111,
+      "ending": 17,
+      "byteOffset": 153,
+      "rawHex": "6f11",
+      "note": "op111[17] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F5@153"
+     }
+    ],
+    "alternatives": 0,
+    "approach": {
+     "hop": {
+      "func": 0,
+      "target": 78,
+      "opOffset": 229,
+      "sets": [
+       734,
+       142
+      ]
+     },
+     "ret": {
+      "from": 78,
+      "to": 79,
+      "cond": 8,
+      "run": 10,
+      "armIndex": 4,
+      "satisfierIds": [
+       733
+      ],
+      "preconditions": [
+       "cursor mode 1 arm closed on the post-hop bank (live-pinned: the return dispatch queues F10)",
+       "event switch 149 clear on the post-hop bank (fresh-zero, no writer on the first-visit path)",
+       "event switch 146 clear on the post-hop bank (fresh-zero, no writer on the first-visit path)",
+       "event switch 735 clear on the post-hop bank (fresh-zero, no writer on the first-visit path)"
+      ],
+      "backEdgeKinds": [
+       "door",
+       "colAni"
+      ]
+     },
+     "reentry": {
+      "func": 1,
+      "selectGroup": 11,
+      "chain35": 24
+     }
+    }
+   }
+  },
+  "18": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 18,
+    "site": {
+     "bank": "scene",
+     "scene": 58,
+     "asset": 230,
+     "funcChunk": 1,
+     "byteOffset": 7,
+     "rawHex": "6f12"
+    },
+    "gate": {
+     "condChunk": 1,
+     "refOffset": 6
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 58 cond 1 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 58,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 1,
+      "via": "tap",
+      "bank": "scene:58",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 1,
+      "op": 111,
+      "ending": 18,
+      "byteOffset": 7,
+      "rawHex": "6f12",
+      "note": "op111[18] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F1@7"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "19": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 19,
+    "site": {
+     "bank": "scene",
+     "scene": 83,
+     "asset": 255,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "rawHex": "6f13"
+    },
+    "gate": {
+     "condChunk": 3,
+     "refOffset": 0
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 83 cond 3 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 83,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 3,
+      "via": "tap",
+      "bank": "scene:83",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 2,
+      "op": 111,
+      "ending": 19,
+      "byteOffset": 44,
+      "rawHex": "6f13",
+      "note": "op111[19] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F2@44"
+     }
+    ],
+    "alternatives": 19,
+    "approach": null
+   }
+  },
+  "20": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 20,
+    "site": {
+     "bank": "scene",
+     "scene": 86,
+     "asset": 258,
+     "funcChunk": 2,
+     "byteOffset": 112,
+     "rawHex": "6f14"
+    },
+    "gate": {
+     "condChunk": 20,
+     "refOffset": 0
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 86 cond 20 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 86,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 20,
+      "via": "tap",
+      "bank": "scene:86",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 2,
+      "op": 111,
+      "ending": 20,
+      "byteOffset": 112,
+      "rawHex": "6f14",
+      "note": "op111[20] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F2@112"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "21": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 21,
+    "site": {
+     "bank": "scene",
+     "scene": 86,
+     "asset": 258,
+     "funcChunk": 1,
+     "byteOffset": 281,
+     "rawHex": "6f15"
+    },
+    "gate": {
+     "condChunk": 5,
+     "refOffset": 0
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 86 cond 5 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 86,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 5,
+      "via": "tap",
+      "bank": "scene:86",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 1,
+      "op": 111,
+      "ending": 21,
+      "byteOffset": 281,
+      "rawHex": "6f15",
+      "note": "op111[21] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F1@281"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "22": {
+   "status": "NOT-DERIVED",
+   "fail": "ending 22: all 1 site(s) stand in unreachable scene(s) {161} — dark in the original per reach2 (88/157/161); no route derivable without fabricating an arrival",
+   "scenes": [
+    161
+   ]
+  },
+  "23": {
+   "status": "NOT-DERIVED",
+   "fail": "ending 23: all 1 site(s) stand in unreachable scene(s) {88} — dark in the original per reach2 (88/157/161); no route derivable without fabricating an arrival",
+   "scenes": [
+    88
+   ]
+  },
+  "24": {
+   "status": "NOT-DERIVED",
+   "fail": "ending 24: all 1 site(s) stand in unreachable scene(s) {88} — dark in the original per reach2 (88/157/161); no route derivable without fabricating an arrival",
+   "scenes": [
+    88
+   ]
+  },
+  "25": {
+   "status": "NOT-DERIVED",
+   "fail": "ending 25: all 1 site(s) stand in unreachable scene(s) {88} — dark in the original per reach2 (88/157/161); no route derivable without fabricating an arrival",
+   "scenes": [
+    88
+   ]
+  },
+  "26": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 26,
+    "site": {
+     "bank": "scene",
+     "scene": 91,
+     "asset": 263,
+     "funcChunk": 66,
+     "byteOffset": 83,
+     "rawHex": "6f1a"
+    },
+    "gate": {
+     "condChunk": 30,
+     "refOffset": 22
+    },
+    "guardClass": "satisfiable",
+    "satisfiedBy": [
+     "event-switch progression (switches 21:3, 22:3, 23:3)"
+    ],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 91 cond 30 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 91,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 30,
+      "via": "tap",
+      "bank": "scene:91",
+      "gate": [
+       {
+        "code": 3,
+        "name": "defaultSwTriple",
+        "operands": [
+         21,
+         3,
+         22,
+         3,
+         23,
+         3
+        ]
+       }
+      ],
+      "gateNote": "gate satisfied by: event-switch progression (switches 21:3, 22:3, 23:3)"
+     },
+     {
+      "run": 66,
+      "op": 111,
+      "ending": 26,
+      "byteOffset": 83,
+      "rawHex": "6f1a",
+      "note": "op111[26] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F66@83"
+     }
+    ],
+    "alternatives": 3,
+    "approach": null
+   }
+  },
+  "27": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 27,
+    "site": {
+     "bank": "scene",
+     "scene": 112,
+     "asset": 284,
+     "funcChunk": 28,
+     "byteOffset": 168,
+     "rawHex": "6f1b"
+    },
+    "gate": {
+     "condChunk": 27,
+     "refOffset": 0
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 112 cond 27 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 112,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 27,
+      "via": "tap",
+      "bank": "scene:112",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 28,
+      "op": 111,
+      "ending": 27,
+      "byteOffset": 168,
+      "rawHex": "6f1b",
+      "note": "op111[27] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F28@168"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "28": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 28,
+    "site": {
+     "bank": "scene",
+     "scene": 113,
+     "asset": 285,
+     "funcChunk": 5,
+     "byteOffset": 134,
+     "rawHex": "6f1c"
+    },
+    "gate": {
+     "condChunk": 3,
+     "refOffset": 21
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 113 cond 3 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 113,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 3,
+      "via": "tap",
+      "bank": "scene:113",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 5,
+      "op": 111,
+      "ending": 28,
+      "byteOffset": 134,
+      "rawHex": "6f1c",
+      "note": "op111[28] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F5@134"
+     }
+    ],
+    "alternatives": 15,
+    "approach": null
+   }
+  },
+  "29": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 29,
+    "site": {
+     "bank": "scene",
+     "scene": 132,
+     "asset": 304,
+     "funcChunk": 22,
+     "byteOffset": 75,
+     "rawHex": "6f1d"
+    },
+    "gate": {
+     "condChunk": 11,
+     "refOffset": 22
+    },
+    "guardClass": "satisfiable",
+    "satisfiedBy": [
+     "item use (arm + use item 97)",
+     "event-switch progression (switches 219:3)"
+    ],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 132 cond 11 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 132,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 11,
+      "via": "tap",
+      "bank": "scene:132",
+      "gate": [
+       {
+        "code": 14,
+        "name": "useItemEq",
+        "operands": [
+         97
+        ]
+       },
+       {
+        "code": 3,
+        "name": "defaultSwTriple",
+        "operands": [
+         219,
+         3,
+         255,
+         255,
+         255,
+         255
+        ]
+       }
+      ],
+      "gateNote": "gate satisfied by: item use (arm + use item 97); event-switch progression (switches 219:3)"
+     },
+     {
+      "run": 22,
+      "op": 111,
+      "ending": 29,
+      "byteOffset": 75,
+      "rawHex": "6f1d",
+      "note": "op111[29] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F22@75"
+     }
+    ],
+    "alternatives": 5,
+    "approach": null
+   }
+  },
+  "30": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 30,
+    "site": {
+     "bank": "scene",
+     "scene": 150,
+     "asset": 322,
+     "funcChunk": 31,
+     "byteOffset": 128,
+     "rawHex": "6f1e"
+    },
+    "gate": {
+     "condChunk": 29,
+     "refOffset": 0
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 150 cond 29 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 150,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+     },
+     {
+      "dispatch": 29,
+      "via": "tap",
+      "bank": "scene:150",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 31,
+      "op": 111,
+      "ending": 30,
+      "byteOffset": 128,
+      "rawHex": "6f1e",
+      "note": "op111[30] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F31@128"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "31": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 31,
+    "site": {
+     "bank": "scene",
+     "scene": 154,
+     "asset": 326,
+     "funcChunk": 2,
+     "byteOffset": 107,
+     "rawHex": "6f1f"
+    },
+    "gate": {
+     "condChunk": 3,
+     "refOffset": 0
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "tap",
+     "evidence": "scene 154 cond 3 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+    },
+    "steps": [
+     {
+      "enter": 154,
+      "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint",
+      "reachPath": "QTE verdict cascade s150 -> ... -> s154"
+     },
+     {
+      "dispatch": 3,
+      "via": "tap",
+      "bank": "scene:154",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 2,
+      "op": 111,
+      "ending": 31,
+      "byteOffset": 107,
+      "rawHex": "6f1f",
+      "note": "op111[31] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F2@107"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "32": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 32,
+    "site": {
+     "bank": "system",
+     "scene": null,
+     "asset": 350,
+     "funcChunk": 25,
+     "byteOffset": 178,
+     "rawHex": "6f20"
+    },
+    "gate": {
+     "condChunk": 24,
+     "refOffset": 7
+    },
+    "guardClass": "satisfiable",
+    "satisfiedBy": [
+     "select answer (switch 31 row 1)"
+    ],
+    "arrival": {
+     "verb": "system-chain",
+     "evidence": "system bank 350 cond 24 via system-bank chaining (op35 tail / op41 routes / op34 family per the routeselect + entry-edges closures); unlock path @0x93020 -> @0x92f7c"
+    },
+    "steps": [
+     {
+      "dispatch": 24,
+      "via": "system-chain",
+      "bank": "system:350",
+      "gate": [
+       {
+        "code": 10,
+        "name": "selectSwitchEq",
+        "operands": [
+         31,
+         1
+        ]
+       }
+      ],
+      "gateNote": "gate satisfied by: select answer (switch 31 row 1)"
+     },
+     {
+      "run": 25,
+      "op": 111,
+      "ending": 32,
+      "byteOffset": 178,
+      "rawHex": "6f20",
+      "note": "op111[32] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F25@178"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "33": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 33,
+    "site": {
+     "bank": "system",
+     "scene": null,
+     "asset": 372,
+     "funcChunk": 7,
+     "byteOffset": 36,
+     "rawHex": "6f21"
+    },
+    "gate": {
+     "condChunk": 3,
+     "refOffset": 0
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "system-chain",
+     "evidence": "system bank 372 cond 3 via system-bank chaining (op35 tail / op41 routes / op34 family per the routeselect + entry-edges closures); unlock path @0x93020 -> @0x92f7c"
+    },
+    "steps": [
+     {
+      "dispatch": 3,
+      "via": "system-chain",
+      "bank": "system:372",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 7,
+      "op": 111,
+      "ending": 33,
+      "byteOffset": 36,
+      "rawHex": "6f21",
+      "note": "op111[33] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F7@36"
+     }
+    ],
+    "alternatives": 2,
+    "approach": null
+   }
+  },
+  "34": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 34,
+    "site": {
+     "bank": "system",
+     "scene": null,
+     "asset": 373,
+     "funcChunk": 54,
+     "byteOffset": 89,
+     "rawHex": "6f22"
+    },
+    "gate": {
+     "condChunk": 20,
+     "refOffset": 0
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "system-chain",
+     "evidence": "system bank 373 cond 20 via system-bank chaining (op35 tail / op41 routes / op34 family per the routeselect + entry-edges closures); unlock path @0x93020 -> @0x92f7c"
+    },
+    "steps": [
+     {
+      "dispatch": 20,
+      "via": "system-chain",
+      "bank": "system:373",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 54,
+      "op": 111,
+      "ending": 34,
+      "byteOffset": 89,
+      "rawHex": "6f22",
+      "note": "op111[34] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F54@89"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "35": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 35,
+    "site": {
+     "bank": "system",
+     "scene": null,
+     "asset": 455,
+     "funcChunk": 0,
+     "byteOffset": 213,
+     "rawHex": "6f23"
+    },
+    "gate": {
+     "condChunk": 0,
+     "refOffset": 0
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "system-entry",
+     "evidence": "system bank 455 cond 0 dispatch (bank-entry family)"
+    },
+    "steps": [
+     {
+      "dispatch": 0,
+      "via": "system-entry",
+      "bank": "system:455",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 0,
+      "op": 111,
+      "ending": 35,
+      "byteOffset": 213,
+      "rawHex": "6f23",
+      "note": "op111[35] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F0@213"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "36": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 36,
+    "site": {
+     "bank": "system",
+     "scene": null,
+     "asset": 456,
+     "funcChunk": 1,
+     "byteOffset": 22,
+     "rawHex": "6f24"
+    },
+    "gate": {
+     "condChunk": 1,
+     "refOffset": 6
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "system-chain",
+     "evidence": "system bank 456 cond 1 via system-bank chaining (op35 tail / op41 routes / op34 family per the routeselect + entry-edges closures); unlock path @0x93020 -> @0x92f7c"
+    },
+    "steps": [
+     {
+      "dispatch": 1,
+      "via": "system-chain",
+      "bank": "system:456",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 1,
+      "op": 111,
+      "ending": 36,
+      "byteOffset": 22,
+      "rawHex": "6f24",
+      "note": "op111[36] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F1@22"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "37": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 37,
+    "site": {
+     "bank": "system",
+     "scene": null,
+     "asset": 459,
+     "funcChunk": 1,
+     "byteOffset": 10,
+     "rawHex": "6f25"
+    },
+    "gate": {
+     "condChunk": 1,
+     "refOffset": 6
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "system-chain",
+     "evidence": "system bank 459 cond 1 via system-bank chaining (op35 tail / op41 routes / op34 family per the routeselect + entry-edges closures); unlock path @0x93020 -> @0x92f7c"
+    },
+    "steps": [
+     {
+      "dispatch": 1,
+      "via": "system-chain",
+      "bank": "system:459",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 1,
+      "op": 111,
+      "ending": 37,
+      "byteOffset": 10,
+      "rawHex": "6f25",
+      "note": "op111[37] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F1@10"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "38": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 38,
+    "site": {
+     "bank": "system",
+     "scene": null,
+     "asset": 461,
+     "funcChunk": 2,
+     "byteOffset": 10,
+     "rawHex": "6f26"
+    },
+    "gate": {
+     "condChunk": 1,
+     "refOffset": 6
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "system-chain",
+     "evidence": "system bank 461 cond 1 via system-bank chaining (op35 tail / op41 routes / op34 family per the routeselect + entry-edges closures); unlock path @0x93020 -> @0x92f7c"
+    },
+    "steps": [
+     {
+      "dispatch": 1,
+      "via": "system-chain",
+      "bank": "system:461",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 2,
+      "op": 111,
+      "ending": 38,
+      "byteOffset": 10,
+      "rawHex": "6f26",
+      "note": "op111[38] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F2@10"
+     }
+    ],
+    "alternatives": 0,
+    "approach": null
+   }
+  },
+  "39": {
+   "status": "DERIVED",
+   "route": {
+    "ending": 39,
+    "site": {
+     "bank": "system",
+     "scene": null,
+     "asset": 383,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "rawHex": "6f27"
+    },
+    "gate": {
+     "condChunk": 5,
+     "refOffset": 6
+    },
+    "guardClass": "unconditional",
+    "satisfiedBy": [],
+    "arrival": {
+     "verb": "system-chain",
+     "evidence": "system bank 383 cond 5 via system-bank chaining (op35 tail / op41 routes / op34 family per the routeselect + entry-edges closures); unlock path @0x93020 -> @0x92f7c"
+    },
+    "steps": [
+     {
+      "dispatch": 5,
+      "via": "system-chain",
+      "bank": "system:383",
+      "gate": [],
+      "gateNote": "gate holds vacuously (empty dominating preds)"
+     },
+     {
+      "run": 5,
+      "op": 111,
+      "ending": 39,
+      "byteOffset": 10,
+      "rawHex": "6f27",
+      "note": "op111[39] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F5@10"
+     }
+    ],
+    "alternatives": 44,
+    "approach": null
+   }
+  }
+ }
+}

@@ -1,0 +1,95 @@
+{
+ "note": "hub scene 163: F25->176 behind C25 cond3(167,168,169,170); writers; evt25 placement-less",
+ "f25Op80": [
+  {
+   "chunk": 25,
+   "target": 176,
+   "targetAsset": 348
+  }
+ ],
+ "c25Hex": "ff020f01fba700aa00a900fba800ffffffff191a",
+ "eventWriters": {
+  "167": [
+   {
+    "bank": 163,
+    "chunk": 3,
+    "ops": [
+     167,
+     0,
+     1
+    ]
+   }
+  ],
+  "168": [
+   {
+    "bank": 163,
+    "chunk": 10,
+    "ops": [
+     168,
+     0,
+     1
+    ]
+   }
+  ],
+  "169": [
+   {
+    "bank": 163,
+    "chunk": 8,
+    "ops": [
+     169,
+     0,
+     1
+    ]
+   }
+  ],
+  "170": [
+   {
+    "bank": 163,
+    "chunk": 6,
+    "ops": [
+     170,
+     0,
+     1
+    ]
+   }
+  ]
+ },
+ "mapPlacements": {
+  "doorEvt": [
+   23
+  ],
+  "zoneEvts": [
+   6,
+   6,
+   8,
+   7,
+   11,
+   12,
+   13,
+   14,
+   14,
+   14,
+   18,
+   20,
+   21,
+   22,
+   10,
+   10,
+   15,
+   16,
+   8,
+   17,
+   19,
+   19,
+   9
+  ],
+  "colAniEvts": [
+   6,
+   10,
+   9,
+   8,
+   7
+  ]
+ },
+ "evt25Placement": false
+}

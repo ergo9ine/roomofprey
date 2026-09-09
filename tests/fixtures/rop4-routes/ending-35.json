@@ -1,0 +1,41 @@
+{
+ "ending": 35,
+ "status": "VERIFIED-STATIC",
+ "site": {
+  "bank": "system",
+  "scene": null,
+  "asset": 455,
+  "funcChunk": 0,
+  "byteOffset": 213,
+  "rawHex": "6f23"
+ },
+ "gate": {
+  "condChunk": 0,
+  "refOffset": 0
+ },
+ "guardClass": "unconditional",
+ "satisfiedBy": [],
+ "arrival": {
+  "verb": "system-entry",
+  "evidence": "system bank 455 cond 0 dispatch (bank-entry family)"
+ },
+ "steps": [
+  {
+   "dispatch": 0,
+   "via": "system-entry",
+   "bank": "system:455",
+   "gate": [],
+   "gateNote": "gate holds vacuously (empty dominating preds)"
+  },
+  {
+   "run": 0,
+   "op": 111,
+   "ending": 35,
+   "byteOffset": 213,
+   "rawHex": "6f23",
+   "note": "op111[35] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F0@213"
+  }
+ ],
+ "alternatives": 0,
+ "provenance": "static derivation from scenario bytes only (derive.mjs); no VM, no session"
+}

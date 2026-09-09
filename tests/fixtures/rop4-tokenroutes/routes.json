@@ -1,0 +1,272 @@
+{
+  "format": "roomofprey4-tokenroutes-v1",
+  "note": "Every base+token image-loader route found by backward-slicing all 78 id-carrying loader call sites (LoadGbm @0x9ead8, merger @0x9ea64, SP_LoadSpriteRes @0xcb094, UM_LoadRes @0xd2a80, SP_LoadSpriteImg @0xcaa10; the 26 @0x9ea8c sites carry no id — struct-only callee — and are excluded). Ranges are FULL static ranges; observed sets come from tokens-observed.json (exact-EOF corpus decode). aHits list bucket-A members inside the static range. Verdicts: PROVEN-EMPTY (static range disjoint from A), OBSERVED-EMPTY (static admits A, corpus never supplies the token), REACHABLE-UNPROVEN (static admits A, loader fires, no DRAW pinned — never a gap), REMAINDER (could not bound or no static caller). No bucket move is applied by this file.",
+  "routes": [
+    {
+      "id": "R1-evt",
+      "loader": "LoadEvtSpr @0x81100 -> SP_LoadSpriteRes @0xcb094 @0x81178",
+      "base": { "img": 1491, "def": 1527 },
+      "token": "script signed byte via GetFuncByteToken @0x874a4 (N=4 op20 @0x87a48, N=8 op21 @0x87a84; ldrsb [ev+#0xd6] @0x87a58/@0x87a90, +0xda @0x87aac)",
+      "fullRange": { "img": [1363, 1618], "def": [1399, 1654] },
+      "observed": "op20 t0 in {0,3,6,7,12-22,24-29}, op21 t0 in {6,10,11,23,31-35}",
+      "aHits": [],
+      "verdict": "PROVEN-EMPTY"
+    },
+    {
+      "id": "R2-eye",
+      "loader": "LoadEyePlay @0x80fbc -> SP_LoadSpriteRes @0xcb094 @0x81010 (sole caller @0x8b22c)",
+      "base": { "img": 1563, "def": 1573 },
+      "token": "script byte, guard cmp r0,#8 @0x80fc0 (corpus {0,1,8}); def n=2 tables map slot1 to 1563+operand",
+      "fullRange": { "img": [1563, 1571], "plus": [1572] },
+      "observed": "op25 t0 in {0,1,8}",
+      "aHits": [],
+      "verdict": "PROVEN-EMPTY"
+    },
+    {
+      "id": "R3-cutin",
+      "loader": "LoadCutInImage @0x81de4 -> LoadGbm @0x9ead8 @0x81dfc (ops 63/64 arms @0x89fb0/@0x8a294, ldrb [ev+#0xd6])",
+      "base": { "img": 599 },
+      "token": "script unsigned byte t0 (op63 width 3, op64 width 2)",
+      "fullRange": { "img": [599, 854] },
+      "observed": "op63 t0 max 14 -> 599..613; op64 t0 in {0-12,14} -> 599..611,613",
+      "aHitsStatic": ["df696_0", "df810_0", "df847_0"],
+      "aHitsObserved": [],
+      "draw": "none: handle at [ev+#0x74c] has a single reader, the free helper @0x81c7c (ldr @0x81c84 -> struct-op @0x9ea8c @0x81c88)",
+      "verdict": "OBSERVED-EMPTY (static admits 3 A records; loader fires at 43+29 reachable sites; no draw — REACHABLE-UNPROVEN if a token ever arrives, NOT a gap)"
+    },
+    {
+      "id": "R4-close",
+      "loader": "LoadCloseImage @0x81e08 -> LoadGbm @0x9ead8 @0x81e20 (ops 69/70 arms @0x8a3a0/@0x8a3b0, ldrb [ev+#0xd6])",
+      "base": { "img": 531 },
+      "token": "script unsigned byte t0 (op69 width 3; op70 has zero sites)",
+      "fullRange": { "img": [531, 786] },
+      "observed": "op69 t0 max 67 -> 531..598 (all B portraits)",
+      "aHitsStatic": ["df696_0"],
+      "aHitsObserved": [],
+      "draw": "none (same +0x74c free-only lifecycle as R3)",
+      "verdict": "OBSERVED-EMPTY (static admits df696_0 at t0=165, never observed; no draw — REACHABLE-UNPROVEN if it arrives, NOT a gap)"
+    },
+    {
+      "id": "R5-portrait-signed",
+      "loader": "fn @0x540bc -> LoadGbm @0x9ead8 @0x540d4 (caller @0x54234, ldrsb [r5+#0xde])",
+      "base": { "img": 531 },
+      "token": "struct signed byte",
+      "fullRange": { "img": [403, 658] },
+      "aHits": [],
+      "verdict": "PROVEN-EMPTY"
+    },
+    {
+      "id": "R6-char-table",
+      "loader": "SP_LoadCharImage @0xcaa2c -> SP_LoadSpriteImg @0xcaa10 (table ldr r1,[r0,r2,lsl#3] @0xcaa14; callers SP_LoadCharSprite @0xcb014 and @0xcaacc)",
+      "base": { "table": "char-face table (contents 531..613)" },
+      "token": "char index (menu/route/script; op69 t0 <= 67 observed)",
+      "fullRange": { "img": "table contents = portraits df531..df613 (B)" },
+      "aHits": [],
+      "verdict": "PROVEN-EMPTY on derived domain 0..82; index >82 unobserved (remainder)"
+    },
+    {
+      "id": "R7-roomA",
+      "loader": "room batch @0xbcf78 layer 1 -> SP_LoadSpriteRes @0xcb094 @0xbd06c",
+      "base": { "img": 614, "def": 938 },
+      "token": "map-data signed halfword via UM_ByteToInt16 @0xd2818 (finite per map file)",
+      "fullRange": { "img": "union of 614+key over all scene/bank map files (data)" },
+      "aHits": [],
+      "verdict": "PROVEN-EMPTY (grouping-rule union re-derived; bucket C test covers)"
+    },
+    {
+      "id": "R8-roomB",
+      "loader": "room batch @0xbcf78 layer 2 -> SP_LoadSpriteRes @0xcb094 @0xbd164",
+      "base": { "img": 1262, "def": 1361 },
+      "token": "map-data signed halfword via @0xd2818",
+      "fullRange": { "img": "union of 1262+key over all map files (data)" },
+      "aHits": [],
+      "verdict": "PROVEN-EMPTY"
+    },
+    {
+      "id": "R9-roomC",
+      "loader": "room batch @0xbcf78 layer 3 -> SP_LoadSpriteRes @0xcb094 @0xbd2bc",
+      "base": { "img": 1460, "def": 1470 },
+      "token": "map-data signed halfword via @0xd2818",
+      "fullRange": { "img": "union of 1460+key over all map files (data)" },
+      "aHits": [],
+      "verdict": "PROVEN-EMPTY"
+    },
+    {
+      "id": "R10-roomC-raw",
+      "loader": "room batch @0xbcf78 layer 3 -> UM_LoadRes @0xd2a80 @0xbd268",
+      "base": { "raw": 1481 },
+      "token": "same map-data halfword (par keys, small observed)",
+      "fullRange": { "raw": "1481+H over map data (H small observed; static s16 unbounded)" },
+      "aHits": [],
+      "verdict": "OBSERVED-EMPTY for A (needs H>=223; no evidence). NOTE: H=13/15/16/17 would cite U records 1494/1496/1497/1498 — U's story, out of scope here"
+    },
+    {
+      "id": "R11-scenebg-UM",
+      "loader": "Map::LoadMapImage @0xaac30 = UM_LoadRes(0x1e4 + s8 bg) (called @0xab558)",
+      "base": { "asset": 484 },
+      "token": "struct signed bg byte ldrsb [r8+#0xb]",
+      "fullRange": { "asset": [356, 611] },
+      "aHits": [],
+      "verdict": "PROVEN-EMPTY"
+    },
+    {
+      "id": "R12-routebg",
+      "loader": "LoadRouteChr region fn @0x82c24 -> LoadGbm @0x9ead8 @0x82cf0 (ldrsb [r7+#9] @0x82ce8)",
+      "base": { "img": 484 },
+      "token": "struct signed byte",
+      "fullRange": { "img": [356, 611] },
+      "aHits": [],
+      "verdict": "PROVEN-EMPTY"
+    },
+    {
+      "id": "R13-mapbg-dead",
+      "loader": "fns @0xaaa98/@0xaab98 -> LoadGbm @0x9ead8 @0xaaab0/@0xaabb0 (add r0,r1,#0x1e4)",
+      "base": { "img": 484 },
+      "token": "caller register (NO static B/BL caller for either fn)",
+      "fullRange": "unknown",
+      "aHits": [],
+      "verdict": "REMAINDER (no static caller; vtable-or-dead)"
+    },
+    {
+      "id": "R14-costume-shell",
+      "loader": "costume loader fn @0x50200 -> LoadGbm @0x9ead8 @0x50254 (callers @0x5042c/@0x5096c/@0x509c8/@0x50d70, CharMenu paths; token = char-table byte [ip+r1+#0x1848] @0x5022c, sign-extended @0x50244-48)",
+      "base": { "img": 2138 },
+      "token": "char/costume-table signed byte (dynamic; @0xab740-derived index)",
+      "fullRange": { "img": [2010, 2265] },
+      "aHitsStatic": ["df2122_0", "df2138_0", "df2139_0", "df2140_0", "df2141_0", "df2142_0", "df2143_0", "df2144_0", "df2145_0", "df2146_0", "df2147_0", "df2148_0", "df2149_0", "df2150_0", "df2151_0", "df2152_0", "df2153_0", "df2154_0", "df2155_0", "df2156_0", "df2157_0", "df2158_0", "df2159_0", "df2161_0", "df2162_0", "df2163_0", "df2164_0", "df2199_0"],
+      "draw": "none: handle at [struct+#0x3e8] has only destructor readers (@0x5afbc/@0x5dcbc free+null) and byte-getter use (@0x5d690 -> @0xab6fc/@0xab740, halfword compare/set — not a blit)",
+      "verdict": "REACHABLE-UNPROVEN for the 27 A shells + df2199_0 (loader reachable via CharMenu paths, token dynamic, no draw) — reported as diff, NO bucket move"
+    },
+    {
+      "id": "R15-shell-dead",
+      "loader": "fn @0x58b6c -> LoadGbm @0x9ead8 @0x58bc0 (same 2138+table-byte shape)",
+      "base": { "img": 2138 },
+      "token": "struct byte (NO static B/BL caller)",
+      "fullRange": "unknown",
+      "aHits": [],
+      "verdict": "REMAINDER (no static caller; vtable-or-dead)"
+    },
+    {
+      "id": "R16-c40-shell",
+      "loader": "fn @0xc4088 -> LoadGbm @0x9ead8 @0xc40d8 (2138+b) and @0xc40f8 (2147+b); b = sign-extended @0xc389c byte ([struct+#0x88])",
+      "base": { "img": [2138, 2147] },
+      "token": "struct signed byte (dynamic)",
+      "fullRange": { "img": [2010, 2274] },
+      "aHitsStatic": "same 27 A shells as R14",
+      "caller": "fn @0xc4470 has NO static B/BL caller",
+      "verdict": "REMAINDER (static range admits the 27 A shells but the loader is statically unreachable; vtable-or-dead — NO bucket move)"
+    },
+    {
+      "id": "R17-a1-shell",
+      "loader": "fn @0xa1c5c -> LoadGbm @0x9ead8 @0xa1ca0 (token = global char-table byte +0x1848 @0xaa1c94; callers @0xa2a4c (fn has 12 callers) and @0xa35cc)",
+      "base": { "img": 2156 },
+      "token": "char-table byte (dynamic, UNSIGNED ldrb @0xa1c94)",
+      "fullRange": { "img": [2156, 2411] },
+      "aHitsStatic": ["df2156_0", "df2157_0", "df2158_0", "df2159_0", "df2161_0", "df2162_0", "df2163_0", "df2164_0", "df2199_0"],
+      "aHitsStaticNote": "unsigned byte: only A shells >= 2156 (2122 and 2138..2155 are BELOW the unsigned range; 2160/2165/2166 served)",
+      "draw": "none: handle at [struct+#0x9c] is freed by @0xa1948 (ldr @0xa1950 -> struct-op @0x9ea8c @0xa195c)",
+      "verdict": "REACHABLE-UNPROVEN for the 8 A shells + df2199_0 (loader reachable, token dynamic, no draw) — reported as diff, NO bucket move"
+    },
+    {
+      "id": "R18-minimap",
+      "loader": "LoadMiniMapImg @0xb41d8 -> LoadGbm @0x9ead8 @0xb41e0 (callers @0xb48f0 with r1 = ldrsb[r4+#0x84]-1 @0xb48dc-8 guarded >0, and @0xb4900 fixed 7 -> 2195)",
+      "base": { "img": 2188 },
+      "token": "struct byte b (table-loaded at init @0xb47fc; staged strip shows b in 1..7 -> 2188..2194)",
+      "fullRange": { "img": [2187, 2314] },
+      "aHitsStatic": ["df2199_0"],
+      "aHitsObserved": [],
+      "verdict": "OBSERVED-EMPTY with a static tail: REACHABLE-UNPROVEN for df2199_0 only (needs b=12, unobserved; no draw pinned) — stays A, NOT a gap"
+    },
+    {
+      "id": "R19-uitext",
+      "loader": "UI text fn @0xcb14c -> merger @0x9ea64 @0xcb260 (r1 = 1886 + table halfword @0xcb254-25c; callers @0x494b8/@0x49658/@0x4a0ac/@0x4a244 pass def = wire+1945 and container base 1886)",
+      "base": { "container": 1886 },
+      "token": "def-slot halfword (data: union of all slots in all def records df1945_0+)",
+      "fullRange": { "img": "1886 + cited slots (data)" },
+      "aHitsStatic": ["df1891_0", "df1900_0", "df1903_0", "df1904_0", "df1905_0", "df1906_0", "df1907_0", "df1909_0", "df1911_0", "df1920_0", "df1922_0", "df1923_0", "df1929_0", "df1934_0", "df1937_0", "df1940_0", "df1942_0"],
+      "aHitsStaticNote": "slots 5/14/17-21/23/25/34/36/37/43/48/51/54/56 cited by defs whose wires ALL have zero framed blob comps (re-derived with citing wires); slots 8/57 (df1894_0/df1943_0) cited by NO def — unreachable",
+      "draw": "none framed for any citing wire (framed comps are the draw paths)",
+      "verdict": "OBSERVED-EMPTY with a static tail: REACHABLE-UNPROVEN for the 17 loader-cited A-chrome (loader, not draw) — reported as diff, NO bucket move. df1894_0/df1943_0 PROVEN-EMPTY under the def-slot model; non-def halfword sources (char->slot maps) not enumerated (remainder)"
+    },
+    {
+      "id": "R20-UM-wrapper",
+      "loader": "UM wrapper fn @0x4f8bc -> UM_LoadRes @0xd2a80 @0x4f8e4 (56 B/BL callers, all r1 in 0..12 incl. the 0..12 loop @0x4fa10-3c; jump-table bound cmp r4,#0xc @0x4f8f8)",
+      "base": { "asset": 1582 },
+      "token": "index 0..12",
+      "fullRange": { "asset": [1582, 1594] },
+      "aHits": [],
+      "verdict": "PROVEN-EMPTY (all 13 served)"
+    },
+    {
+      "id": "R21-UM-opcase",
+      "loader": "fn @0x80d9c case 0 -> UM_LoadRes @0xd2a80 @0x80e1c (jump table cmp r3,#8 @0x80db8; tail-caller @0x88424 passes script s8 [ev+#0xd7])",
+      "base": { "asset": 1480 },
+      "token": "script signed byte",
+      "fullRange": { "asset": [1352, 1607] },
+      "aHits": [],
+      "verdict": "PROVEN-EMPTY (A ncolAni band ends at 1351; next A at 1704)"
+    },
+    {
+      "id": "R22-UM-scene",
+      "loader": "Scene::LoadScene @0xab4bc -> UM_LoadRes @0xd2a80 @0xab50c (asset = 172+v, v = op80 target, VM-guarded 0..310, corpus 1..310)",
+      "base": { "asset": 172 },
+      "token": "op80 target script s16",
+      "fullRange": { "asset": [172, 482] },
+      "aHits": [],
+      "verdict": "PROVEN-EMPTY"
+    },
+    {
+      "id": "R23-UM-struct",
+      "loader": "Scene::LoadScene @0xab4bc -> UM_LoadRes @0xd2a80 @0xab52c (r0 = [global+#0x94], same frame as R22)",
+      "base": "n/a (struct field)",
+      "token": "scene-state field (likely the R22 asset id)",
+      "fullRange": "unbounded statically; 172..482 by frame association (unproven)",
+      "aHits": [],
+      "verdict": "REMAINDER (no static bound; same-frame association only)"
+    },
+    {
+      "id": "R24-gauge",
+      "loader": "4x LoadGbm triplets @0x52d34-4c/@0xa699c-b4/@0xd40f8-110/@0xd4204-21c (mov r5,#0x880 + 9/0xa/0xb)",
+      "base": { "img": 2176 },
+      "token": "fixed 9..11",
+      "fullRange": { "img": [2185, 2187] },
+      "aHits": [],
+      "verdict": "PROVEN-EMPTY (immediate; draws pinned, live-gap pair already U)"
+    },
+    {
+      "id": "R25-font",
+      "loader": "EFont::LoadFont @0x7dbc4 -> UM_LoadRes @0xd2a80 @0x7dbfc/@0x7dc08 (0x690+3/4)",
+      "base": { "asset": 1680 },
+      "token": "fixed 3/4",
+      "fullRange": { "asset": [1683, 1684] },
+      "aHits": [],
+      "verdict": "PROVEN-EMPTY (immediate)"
+    },
+    {
+      "id": "R26-cursor",
+      "loader": "Cursor::LoadRes @0x60508 -> SP_LoadSpriteRes @0xcb094 @0x60534/48/5c (r4=0x750 base)",
+      "base": { "img": 1872, "def": 1872 },
+      "token": "fixed",
+      "fullRange": { "img": [1876, 1878], "def": [1879, 1881] },
+      "aHits": [],
+      "verdict": "PROVEN-EMPTY (immediate)"
+    },
+    {
+      "id": "R27-fixed",
+      "loader": "all remaining loader sites resolve to immediates in-function",
+      "sites": ["0x4b4a0 (2126/2137)", "0x58174/0x581b0 (2129/2130 contact)", "0x80270 (2196 icon)", "0x80f9c (1499/1535)", "0x8108c/0x877d0/0x87934 (1500/1536)", "0x810ec (1493/1529 focus)", "0x82668/0x85f28/0x87918 (2120 route)", "0x92a18 (2119/2133)", "0x95e54 (2124 popup)", "0x95e7c (2121/2134)", "0x98c98 (UM 1882)", "0x9ab24 (2184)", "0x9ab3c (2132)", "0x9f828 (2131 help)", "0xa7db8/0xa7e68/0xa7fa0 (1492/1495 scroll, 1528/1531 defs)", "0xae13c-0xae9a0/0xc56ec (2172..2174 imgs, 2176..2183 defs)", "0xc6140 (2125/2136)", "0xc7f74 (2167)", "0xcd048 (2197/2198)", "0xcd22c (2128 title)", "0xccaf4 (2127 timeline)", "0xd2a94 (UM 1595)"],
+      "aHits": [],
+      "verdict": "PROVEN-EMPTY (immediate; every cited id served or def)"
+    }
+  ],
+  "bucketC": "C stays ZERO: no scene/bank/map union cites any of the 408 unreferenced records (re-derived; the R7/R8/R9/R10 token domains are map data, i.e. the grouping rule itself — a wrong OPERAND CLASS is not claimed anywhere, and no new grouping rule was found).",
+  "bucketB": "122 untouched by this job except corroboration: op69 observed t0 <= 67 keeps close-faces inside B portraits 531..598; cutin observed 599..613 inside B; R6 table domain 0..82 consistent with 83 portraits.",
+  "remainder": [
+    "R13/R15: no static B/BL caller (vtable-or-dead) — token domain unknown",
+    "R16: static range admits 27 A shells but fn @0xc4470 has no static caller — unreachable-or-vtable",
+    "R19: halfword sources beyond def-slot tables (char->slot maps in UI structs) not enumerated — 9 A-chrome >= 1918 depend on the slot model",
+    "R23: UM struct-field bound by frame association only",
+    "R10: par halfword H static bound is s16 (U records 1494/1496-1498 at H=13/15-17 — U's story, out of scope)",
+    "R3/R4/R14/R17/R18: unobserved-token tails (t0=97/211/248/165, table bytes, b=12) would be REACHABLE-UNPROVEN, never gaps, without a draw"
+  ]
+}

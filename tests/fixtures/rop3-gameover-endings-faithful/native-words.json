@@ -1,0 +1,263 @@
+{
+  "binary": ".analysis/rop3/native/guest3.arm32 (VA == file offset; byte-identical to .analysis/rop4/native/libroomofprey3.arm32)",
+  "classes": {
+    "CONSTANT-RAM": [
+      "em+0x503 (gameover state byte: 0=FADE_IN, 1=SPRITES, 2=FADE_OUT, 3=SAVE_WAIT, 4=FREE, 0xFF=inactive)",
+      "em+0x504 (counter in states 0/2; sprite action in state 1)",
+      "em+0x505 (op18 ending id, write-only @0x4b354)",
+      "_cSprGameOver[0x40] (sprite cell counter, reset to 0 in changeState)",
+      "_switchEnd @0x9fa78 (4 bytes, GOT offset 0x45c)",
+      "em+0x5c9 (credits active flag: 1=running, 0=done)",
+      "em+0x5ca (credits normalStep = 3)",
+      "em+0x5cb (credits fastStep = 15)",
+      "em+0x5cc (credits currentStep = 3)",
+      "em+0x5ce (credits scrollY u16 = 400)",
+      "em+0x5d0 (credits threshold u16)",
+      "em+0x5d2 (credits progress u16 = 0)",
+      "_iCompPercent @kg_h+0x04"
+    ],
+    "IMMEDIATE": [
+      "state limits [2, 2, 3, 0, 0] (@0x443a8, @0x444f8, @0x44454)",
+      "pre-modal frames: 81 (3 + 74 + 4)",
+      "alpha multipliers: -20 (mvn #0x13 @0x44374), 40 (mov #0x28 @0x443d0)",
+      "ending id guard: 0x1d (29 @0x4f45c)",
+      "ending count: 0x1e (30 @0x4ce90, @0x8c734)",
+      "compPercent denominator: 0x168 (360 @0x8ddac)",
+      "compPercent multiplier: 0x64 (100 @0x8de3c)",
+      "credits normalStep: 3 (@0x463dc), fastStep: 15 (@0x463bc)",
+      "credits lineStride: 15, bandHeight: 26 (floor(400/15) @0x4618c)",
+      "QuikSave modal messages: 0x10/0x11 (run), 0x12/0x13 (collection), 0x14 (blocked)",
+      "QuikSave modal widths: 80 (@0x53110, @0x531a4) and 240 (@0x53298)",
+      "record sizes: kg_h 202B (@0x4e724), dg_u 1099B (@0x4e3a8), it_e 32B (@0x4e368)",
+      "collection item range: 166..169 = 0xa6..0xa9 (@0x69680)"
+    ],
+    "DEVICE-DERIVED": [
+      "HEIGHT_HAN byte global @0xbce8c (value 11, read into threshold formula)",
+      "_lcdG[0x4e] screen height (400, read into scrollY0 and bandHeight)",
+      "s/SPR_GOV frame counts from record 948 (cells 8/33/33, maxFrames 7/32/32)",
+      "t/T_S text payload from record 1402 (838 bytes, 831 CP949 payload bytes)"
+    ]
+  },
+  "dispatches": [
+    {
+      "name": "EventMgr_onFunctions @0x4ac58",
+      "addls": "0x4ac80",
+      "base": "0x4ac88",
+      "pcPlus8": "0x4ac80 + 8 = 0x4ac88",
+      "cmp": "cmp r0,#0x6a @0x4ac7c",
+      "default": "0x4ac84 -> @0x4ae44 (yield epilogue)",
+      "cases": {
+        "18": "0x4b30c (gameover)",
+        "30": "0x4b100 (staff roll / credits)",
+        "95": "0x4aebc (ending unlock + quicksave)"
+      }
+    },
+    {
+      "name": "GameData_loadDataType @0x4e920",
+      "addls": "0x4e938",
+      "base": "0x4e940",
+      "pcPlus8": "0x4e938 + 8 = 0x4e940",
+      "cmp": "cmp r4,#3 @0x4e934",
+      "default": "0x4e93c -> @0x4e9b4",
+      "cases": {
+        "0": "0x4e940 -> @0x4e980 (New Game: inits, loads it_e, filters, auto-saves trio)",
+        "1": "0x4e944 -> @0x4e96c (Continue: full restore of kg_h, dg_u, it_e)",
+        "2": "0x4e948 -> @0x4e950 (Restart: carries kg_h, wipes dg_u, filters it_e coll items 166..169, auto-saves)",
+        "3": "0x4e94c -> @0x4e980 (New Game)"
+      }
+    },
+    {
+      "name": "GameData_saveType @0x4f144",
+      "addls": "0x4f14c",
+      "base": "0x4f154",
+      "pcPlus8": "0x4f14c + 8 = 0x4f154",
+      "cmp": "cmp r0,#4 @0x4f148",
+      "default": "0x4f150 -> @0x4f1a0",
+      "cases": {
+        "0": "0x4f154 -> @0x4f180 (Full: incSaveCnt, saveKGameData, saveDGameData, saveItemData)",
+        "3": "0x4f160 -> @0x4f174 (kg_h only: collection save)"
+      }
+    }
+  ],
+  "gameover": {
+    "drawGameOver": {
+      "addr": "0x442a8",
+      "stateBranch": "cmp r8,#1 @0x442f8 -> 0x44460; cmp r8,#2 @0x44300 -> 0x443b4; cmp r8,#0 @0x44308 -> 0x44368; cmp r1,#2 @0x44314 -> 0x44358",
+      "state0Limit": "mov r6,#2 @0x443a8 (3 frames)",
+      "state1Limit": "movgt r6,#2 @0x444f8 (3 actions, 8+33+33 = 74 frames)",
+      "state2Limit": "mov r6,#3 @0x44454 (4 frames)",
+      "state3Call": "QuickSave_OnMsgOpen(1) @0x4452c (mov r0,#1 @0x44528; bl @0x530cc)",
+      "preModalFrames": 81
+    },
+    "freeGameOver": {
+      "addr": "0x43548",
+      "words": [
+        "mvn r2,#0 @0x43564",
+        "strb r2,[r3,#0x503] @0x43568 (em+0x503 := 0xFF)",
+        "bl @0x8b3ac SP_freeSprite @0x4356c",
+        "bl @0x5c088 GM_FreeImage @0x43578",
+        "b @0x967f8 @0x43580"
+      ],
+      "noLoaderCall": true
+    },
+    "initTimeGameOver": {
+      "addr": "0x4194c",
+      "word": "0xe12fff1e (bx lr, no-op)"
+    },
+    "op18": {
+      "addr": "0x4b30c",
+      "words": [
+        "ldrsb r3,[r0] @0x4b32c (signed operand)",
+        "signed % 100 @0x4b338-0x4b348",
+        "and r3,r3,#0xff @0x4b34c (u8 id)",
+        "strb r3,[r6,#0x505] @0x4b354 (write-only)",
+        "bl @0x4f458 GameData_setSwitchEndOn @0x4b358",
+        "bl @0x43914 EventMgr_loadGameOver @0x4b35c"
+      ]
+    },
+    "art": {
+      "strip": {
+        "name": "i/IMG_GO_GRA",
+        "width": 18,
+        "height": 137,
+        "dimWord": "ldrh sb,[fp,#2] @0x44178",
+        "tiles": 14,
+        "alpha": 127,
+        "alphaWord": "mov r3,#0x7f @0x441e0",
+        "y": 52
+      },
+      "sprite": {
+        "name": "s/SPR_GOV",
+        "container": "i/MGR_GOV",
+        "loadWord": "bl @0x8ba78 SP_loadSpResS @0x4395c",
+        "drawFlags": 18,
+        "drawFlagsWord": "mov r12,#0x12; str r12,[sp,#0xc] @0x44498-0x4449c"
+      }
+    }
+  },
+  "endings": {
+    "setSwitchEndOn": {
+      "addr": "0x4f458",
+      "guardWord": "cmp r0,#0x1d @0x4f45c",
+      "bitCall": "bl @0x4c6a4 GameData_setBitSwitch @0x4f484",
+      "sectionCall": "bl @0x6a730 ItemData_getEndSection @0x4f48c",
+      "cascade": {
+        "sec0": "mov r0,#4; mov r1,#1; bl @0x4eda4 setMissionSwitch(4,1) @0x4f4c8",
+        "sec1": "mov r0,#5; mov r1,#1; bl @0x4eda4 setMissionSwitch(5,1) @0x4f4d8",
+        "sec2": "mov r0,#0xe; mov r1,#1; bl @0x4eda4 setMissionSwitch(0xe,1) @0x4f4b0; mov r0,#1; b @0x4d4a4 setClearCnt(1) @0x4f4c4"
+      }
+    },
+    "setBitSwitch": {
+      "addr": "0x4c6a4",
+      "words": [
+        "asr r3,r3,#3 @0x4c6b0 (byte = id >> 3)",
+        "and r1,r1,#7 @0x4c6fc (bit = id & 7)",
+        "orr r2,r4,r2,lsl ... @0x4c704 (1 << bit OR into byte)"
+      ]
+    },
+    "getSwitchEnd": {
+      "addr": "0x4ce30",
+      "bankWord": "ldr r0,[r3,r2] @0x4ce40 (r2=0x45c _switchEnd @0x9fa78)",
+      "call": "b @0x4c674 GameData_getBitSwitch @0x4ce44"
+    },
+    "getBitSwitch": {
+      "addr": "0x4c674",
+      "words": [
+        "ldrb r0,[r0, r2, asr #3] @0x4c688 (byte = id >> 3)",
+        "and r1,r1,#7 @0x4c690 (bit = id & 7)",
+        "asr r0,r0,r3 @0x4c698",
+        "and r0,r0,#1 @0x4c69c (returns bit value 0 or 1)"
+      ]
+    },
+    "getOpenEndCnt": {
+      "addr": "0x4ce50",
+      "loopWord": "cmp r2,#0x1e @0x4ce90 (loops exactly 0..29)"
+    },
+    "checkCompPercent": {
+      "addr": "0x8dd94",
+      "denomWord": "mov r3,#0x168 @0x8ddac (denominator = 360)",
+      "scaleWord": "mov r0,#0x64 @0x8de3c (multiplier = 100)",
+      "calls": [
+        "bl @0x4cbd4 (open items)",
+        "bl @0x4cdc4 (open chars)",
+        "bl @0x4ce50 (open endings @0x8ddec)",
+        "bl @0x4d000 (open keywords)"
+      ],
+      "divCall": "bl @0x9bae8 @0x8de58",
+      "storeWord": "strb r0,[r9] @0x8de60 (stores compPercent at kg_h+0x04)"
+    }
+  },
+  "credits": {
+    "op30": {
+      "addr": "0x4b100",
+      "words": [
+        "bl @0x4187c EventMgr_stopSkip @0x4b100",
+        "bl @0x4637c EventMgr_loadStaff @0x4b104",
+        "b @0x4ae44 yieldFrame @0x4b108"
+      ]
+    },
+    "loadStaff": {
+      "addr": "0x4637c",
+      "words": [
+        "mov r3,#1; strb r3,[r4,#0x5c9] @0x46394-0x4639c (active := 1)",
+        "mov r0,#7; bl @0x8f41c Text_getText(7, 0) @0x463a0-0x463b0",
+        "mov r1,#0x0f; strb r1,[r4,#0x5cb] @0x463b8-0x463bc (fastStep := 15)",
+        "mov r2,#3; strb r2,[r4,#0x5cc] @0x463d0-0x463d4 (currentStep := 3)",
+        "strb r2,[r4,#0x5ca] @0x463dc (normalStep := 3)",
+        "ldrh r1,[r6,#0x4e]; strh r1,[r4,#0x5ce] @0x463cc-0x463d8 (scrollY := 400)",
+        "bl @0x63250 @0x463f4 (threshold formula with heightHan @0xbce8c)"
+      ]
+    },
+    "keyStaff": {
+      "addr": "0x41858",
+      "words": [
+        "ldrb r3,[r2,#0x5cb] @0x41868 (fastStep = 15)",
+        "strb r3,[r2,#0x5cc] @0x4186c (currentStep := 15)"
+      ]
+    },
+    "drawStaff": {
+      "addr": "0x46150",
+      "words": [
+        "bandHeight: floor(400/15) = 26 @0x46170-0x4618c",
+        "sub scrollY, scrollY, currentStep @0x461d4-0x461ec",
+        "fast check: cmp currentStep, fastStep @0x461e8 -> @0x46340",
+        "fast arm: currentStep := 3 @0x46350; progress += 5 @0x46360",
+        "normal arm: progress += 1 @0x46204",
+        "threshold check: cmp progress, threshold @0x46324 -> bge @0x46334 -> b @0x46120"
+      ]
+    },
+    "freeStaff": {
+      "addr": "0x46120",
+      "words": [
+        "mov r0,#7; bl @0x8f49c @0x46124-0x4612c (free text slot 7)",
+        "mov r2,#0; strb r2,[r3,#0x5c9] @0x46138-0x46140 (active := 0)"
+      ]
+    },
+    "tickMovieSlot30": {
+      "addr": "0x4a028",
+      "words": [
+        "ldrb r3,[r3,#0x5c9] @0x4a028",
+        "cmp r3,#0 @0x4a02c (spins busy while active != 0)"
+      ]
+    }
+  },
+  "saveContinue": {
+    "loadDataType": {
+      "addr": "0x4e920",
+      "words": [
+        "mode 1 probe: cmp r4,#1 @0x4e92c -> beq @0x4e9b8 -> bl @0x4d53c isLoadGDExist",
+        "mode 1 arm @0x4e96c: loadKGameData @0x4e96c, loadDGameData(1) @0x4e974, loadItemData @0x4e97c",
+        "mode 2 arm @0x4e950: loadKGameData @0x4e950, initDGameData @0x4e954, loadItemData @0x4e958, initItemData @0x4e95c",
+        "filter coll items: bl @0x69680 Item_removeAllExceptCollItem"
+      ]
+    },
+    "isLoadGDExist": {
+      "addr": "0x4d53c",
+      "words": [
+        "bl @0x2ec58 MX_sdGetSize on kg_h @0x4d550",
+        "bl @0x2ec58 MX_sdGetSize on dg_u @0x4d560",
+        "bl @0x2ec58 MX_sdGetSize on it_e @0x4d580"
+      ]
+    }
+  }
+}

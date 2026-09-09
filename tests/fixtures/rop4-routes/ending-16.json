@@ -1,0 +1,68 @@
+{
+ "ending": 16,
+ "status": "VERIFIED-STATIC",
+ "site": {
+  "bank": "scene",
+  "scene": 77,
+  "asset": 249,
+  "funcChunk": 2,
+  "byteOffset": 168,
+  "rawHex": "6f10"
+ },
+ "gate": {
+  "condChunk": 0,
+  "refOffset": 15
+ },
+ "guardClass": "satisfiable",
+ "satisfiedBy": [
+  "event-switch progression (switches 132:0)"
+ ],
+ "arrival": {
+  "verb": "entry",
+  "evidence": "scene 77 cond 0 runs on scene entry (entry-chunk family per the entry-edges closure: hub163 + 39 rows)"
+ },
+ "steps": [
+  {
+   "enter": 77,
+   "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint"
+  },
+  {
+   "dispatch": 0,
+   "via": "entry",
+   "bank": "scene:77",
+   "gate": [
+    {
+     "code": 18,
+     "name": "setEdgeMap",
+     "operands": [
+      1,
+      1
+     ]
+    },
+    {
+     "code": 3,
+     "name": "defaultSwTriple",
+     "operands": [
+      132,
+      0,
+      255,
+      255,
+      255,
+      255
+     ]
+    }
+   ],
+   "gateNote": "gate satisfied by: event-switch progression (switches 132:0)"
+  },
+  {
+   "run": 2,
+   "op": 111,
+   "ending": 16,
+   "byteOffset": 168,
+   "rawHex": "6f10",
+   "note": "op111[16] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F2@168"
+  }
+ ],
+ "alternatives": 0,
+ "provenance": "static derivation from scenario bytes only (derive.mjs); no VM, no session"
+}

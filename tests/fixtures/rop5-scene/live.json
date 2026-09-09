@@ -1,0 +1,1012 @@
+{
+  "kind": "rop5.sceneLive",
+  "chapter": {
+    "block": 1006,
+    "chunk": 2,
+    "events": [
+      {
+        "k": "talkchar",
+        "op": 136,
+        "args": [
+          11
+        ],
+        "name": "SetTalkCharLeave"
+      },
+      {
+        "k": "delay-ms",
+        "op": 126,
+        "ms": 1
+      },
+      {
+        "k": "sound",
+        "op": 96,
+        "name": "EvtChangeVol",
+        "audio": {
+          "k": "vol",
+          "bus": 0,
+          "ch": 0,
+          "vol": 0,
+          "frames": 10
+        }
+      },
+      {
+        "k": "fadestate",
+        "op": 165,
+        "ch": 0,
+        "args": [
+          0,
+          0,
+          0,
+          10
+        ]
+      },
+      {
+        "k": "delay-frames",
+        "op": 125,
+        "frames": 10
+      },
+      {
+        "k": "sound",
+        "op": 95,
+        "name": "EvtPlaySound",
+        "audio": {
+          "k": "play",
+          "bus": 0,
+          "ch": 0,
+          "id": 12,
+          "vol": 100,
+          "loop": 1,
+          "frames": -1
+        }
+      },
+      {
+        "k": "switch-extra",
+        "op": 118,
+        "args": [
+          11,
+          0
+        ],
+        "name": "SetSwitchExtra"
+      },
+      {
+        "k": "print-align",
+        "op": 64,
+        "align": 7
+      },
+      {
+        "k": "print-bg",
+        "op": 63,
+        "bgType": 2
+      },
+      {
+        "k": "print",
+        "op": 65,
+        "speaker": -1,
+        "voice": -1,
+        "text": "어머니의 얼굴을 떠올렸다."
+      },
+      {
+        "k": "sound",
+        "op": 65,
+        "name": "PrintTextStart",
+        "audio": null
+      },
+      {
+        "k": "print-window",
+        "op": 69,
+        "show": 1
+      },
+      {
+        "k": "delay-ms",
+        "op": 126,
+        "ms": 1
+      },
+      {
+        "k": "print",
+        "op": 65,
+        "speaker": -1,
+        "voice": -1,
+        "text": "모든 걸 이야기하고 다시 시작하자."
+      },
+      {
+        "k": "sound",
+        "op": 65,
+        "name": "PrintTextStart",
+        "audio": null
+      },
+      {
+        "k": "print-window",
+        "op": 69,
+        "show": 1
+      },
+      {
+        "k": "delay-ms",
+        "op": 126,
+        "ms": 1
+      },
+      {
+        "k": "print",
+        "op": 65,
+        "speaker": -1,
+        "voice": -1,
+        "text": "이 자와 손을 잡으면\n분명 그 업화에 휩쓸려 버리고 말리라."
+      },
+      {
+        "k": "sound",
+        "op": 65,
+        "name": "PrintTextStart",
+        "audio": null
+      },
+      {
+        "k": "print-window",
+        "op": 69,
+        "show": 1
+      },
+      {
+        "k": "print-bg",
+        "op": 63,
+        "bgType": 0
+      },
+      {
+        "k": "print-align",
+        "op": 64,
+        "align": 0
+      },
+      {
+        "k": "field",
+        "op": 85,
+        "args": [
+          200,
+          0,
+          30,
+          0
+        ],
+        "name": "SetMoveFieldEvent"
+      },
+      {
+        "k": "fadestate",
+        "op": 166,
+        "ch": 0,
+        "args": [
+          0,
+          0,
+          0,
+          10
+        ]
+      },
+      {
+        "k": "talkchar",
+        "op": 135,
+        "args": [
+          11,
+          0,
+          1,
+          2,
+          0
+        ],
+        "name": "SetTalkChar"
+      },
+      {
+        "k": "print",
+        "op": 65,
+        "speaker": 11,
+        "voice": 243,
+        "text": "보다 큰 그림을 볼 줄 아는 사람인 줄 알았다네."
+      },
+      {
+        "k": "sound",
+        "op": 65,
+        "name": "PrintTextStart",
+        "audio": {
+          "k": "play",
+          "bus": 2,
+          "ch": 0,
+          "id": 243,
+          "loop": 1
+        }
+      },
+      {
+        "k": "talkchar",
+        "op": 135,
+        "args": [
+          4,
+          4,
+          2,
+          2,
+          0
+        ],
+        "name": "SetTalkChar"
+      },
+      {
+        "k": "print",
+        "op": 65,
+        "speaker": 4,
+        "voice": 244,
+        "text": "실망시켜 드렸군요.\n다른 사람을 찾아보시는 게 좋을 것 같습니다."
+      },
+      {
+        "k": "sound",
+        "op": 65,
+        "name": "PrintTextStart",
+        "audio": {
+          "k": "play",
+          "bus": 2,
+          "ch": 0,
+          "id": 244,
+          "loop": 1
+        }
+      },
+      {
+        "k": "talkchar",
+        "op": 136,
+        "args": [
+          11
+        ],
+        "name": "SetTalkCharLeave"
+      },
+      {
+        "k": "talkchar",
+        "op": 136,
+        "args": [
+          4
+        ],
+        "name": "SetTalkCharLeave"
+      },
+      {
+        "k": "print-window",
+        "op": 69,
+        "show": 1
+      },
+      {
+        "k": "fadestate",
+        "op": 165,
+        "ch": 0,
+        "args": [
+          0,
+          0,
+          0,
+          10
+        ]
+      },
+      {
+        "k": "sound",
+        "op": 97,
+        "name": "EvtPlaySound",
+        "audio": {
+          "k": "play",
+          "bus": 1,
+          "ch": 1,
+          "id": 111,
+          "vol": 80,
+          "loop": 1,
+          "frames": 1,
+          "isLoop": 1,
+          "repeatFrames": 0
+        }
+      },
+      {
+        "k": "delay-frames",
+        "op": 125,
+        "frames": 6
+      },
+      {
+        "k": "print",
+        "op": 65,
+        "speaker": 11,
+        "voice": 245,
+        "text": "하태성 경위."
+      },
+      {
+        "k": "sound",
+        "op": 65,
+        "name": "PrintTextStart",
+        "audio": {
+          "k": "play",
+          "bus": 2,
+          "ch": 0,
+          "id": 245,
+          "loop": 1
+        }
+      },
+      {
+        "k": "print",
+        "op": 65,
+        "speaker": -1,
+        "voice": -1,
+        "text": "\u00077등을 돌려 나가는 나를 박근태가 불러 세웠다.\u000b"
+      },
+      {
+        "k": "sound",
+        "op": 65,
+        "name": "PrintTextStart",
+        "audio": null
+      },
+      {
+        "k": "print",
+        "op": 65,
+        "speaker": 11,
+        "voice": 246,
+        "text": "자네는 나의 부름에 한번 응했어.\n그렇기에 여기 온 거지."
+      },
+      {
+        "k": "sound",
+        "op": 65,
+        "name": "PrintTextStart",
+        "audio": {
+          "k": "play",
+          "bus": 2,
+          "ch": 0,
+          "id": 246,
+          "loop": 1
+        }
+      },
+      {
+        "k": "print",
+        "op": 65,
+        "speaker": 11,
+        "voice": 247,
+        "text": "난 내 믿음을 져버린 자를 좋아하지 않는다네."
+      },
+      {
+        "k": "sound",
+        "op": 65,
+        "name": "PrintTextStart",
+        "audio": {
+          "k": "play",
+          "bus": 2,
+          "ch": 0,
+          "id": 247,
+          "loop": 1
+        }
+      },
+      {
+        "k": "print-window",
+        "op": 69,
+        "show": 1
+      },
+      {
+        "k": "delay-ms",
+        "op": 126,
+        "ms": 1
+      },
+      {
+        "k": "sound",
+        "op": 97,
+        "name": "EvtPlaySound",
+        "audio": {
+          "k": "play",
+          "bus": 1,
+          "ch": 1,
+          "id": 87,
+          "vol": 80,
+          "loop": 1,
+          "frames": 1,
+          "isLoop": 1,
+          "repeatFrames": 0
+        }
+      },
+      {
+        "k": "delay-ms",
+        "op": 126,
+        "ms": 1
+      },
+      {
+        "k": "sound",
+        "op": 97,
+        "name": "EvtPlaySound",
+        "audio": {
+          "k": "play",
+          "bus": 1,
+          "ch": 1,
+          "id": 59,
+          "vol": 80,
+          "loop": 1,
+          "frames": 1,
+          "isLoop": 1,
+          "repeatFrames": 0
+        }
+      },
+      {
+        "k": "delay-ms",
+        "op": 126,
+        "ms": 1
+      },
+      {
+        "k": "print-align",
+        "op": 64,
+        "align": 7
+      },
+      {
+        "k": "print-bg",
+        "op": 63,
+        "bgType": 2
+      },
+      {
+        "k": "print",
+        "op": 65,
+        "speaker": -1,
+        "voice": -1,
+        "text": "긴 복도를 걸으며\n나는 다시 한번 마음을 다잡았다."
+      },
+      {
+        "k": "sound",
+        "op": 65,
+        "name": "PrintTextStart",
+        "audio": null
+      },
+      {
+        "k": "print",
+        "op": 65,
+        "speaker": -1,
+        "voice": -1,
+        "text": "불길에 몸을 던지지는 않겠다고."
+      },
+      {
+        "k": "sound",
+        "op": 65,
+        "name": "PrintTextStart",
+        "audio": null
+      },
+      {
+        "k": "print-window",
+        "op": 69,
+        "show": 1
+      },
+      {
+        "k": "delay-ms",
+        "op": 126,
+        "ms": 1
+      },
+      {
+        "k": "print",
+        "op": 65,
+        "speaker": -1,
+        "voice": -1,
+        "text": "그게 진정으로 행복해지는 길일 거라고."
+      },
+      {
+        "k": "sound",
+        "op": 65,
+        "name": "PrintTextStart",
+        "audio": null
+      },
+      {
+        "k": "print-window",
+        "op": 69,
+        "show": 1
+      },
+      {
+        "k": "sound",
+        "op": 96,
+        "name": "EvtChangeVol",
+        "audio": {
+          "k": "vol",
+          "bus": 0,
+          "ch": 0,
+          "vol": 0,
+          "frames": 10
+        }
+      },
+      {
+        "k": "fadestate",
+        "op": 165,
+        "ch": 0,
+        "args": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "k": "fadestate",
+        "op": 169,
+        "ch": 1,
+        "args": [
+          0,
+          0,
+          0,
+          1
+        ]
+      },
+      {
+        "k": "bgeffect",
+        "op": 175,
+        "args": [
+          3,
+          1
+        ],
+        "name": "PlayBGEffect_CoverOut"
+      },
+      {
+        "k": "delay-ms",
+        "op": 126,
+        "ms": 1
+      },
+      {
+        "k": "sound",
+        "op": 96,
+        "name": "EvtChangeVol",
+        "audio": {
+          "k": "vol",
+          "bus": 0,
+          "ch": 0,
+          "vol": 0,
+          "frames": 10
+        }
+      },
+      {
+        "k": "sound",
+        "op": 97,
+        "name": "EvtPlaySound",
+        "audio": {
+          "k": "play",
+          "bus": 1,
+          "ch": 1,
+          "id": 166,
+          "vol": 100,
+          "loop": 1,
+          "frames": 1,
+          "isLoop": 1,
+          "repeatFrames": 0
+        }
+      },
+      {
+        "k": "delay-frames",
+        "op": 125,
+        "frames": 3
+      },
+      {
+        "k": "stop-skip",
+        "op": 202
+      },
+      {
+        "k": "effsprite",
+        "op": 189,
+        "args": [
+          32,
+          6,
+          0,
+          1,
+          50,
+          50,
+          0
+        ],
+        "name": "SetEffSprite"
+      },
+      {
+        "k": "effdelay",
+        "op": 195
+      },
+      {
+        "k": "effsprite",
+        "op": 190,
+        "args": [
+          32,
+          7,
+          1,
+          0
+        ],
+        "name": "ChangeEffSpriteMot"
+      },
+      {
+        "k": "delay-ms",
+        "op": 126,
+        "ms": 1
+      },
+      {
+        "k": "stop-skip",
+        "op": 202
+      },
+      {
+        "k": "print-bg",
+        "op": 63,
+        "bgType": 2
+      },
+      {
+        "k": "print-align",
+        "op": 64,
+        "align": 8
+      },
+      {
+        "k": "print",
+        "op": 65,
+        "speaker": -1,
+        "voice": -1,
+        "text": "\u00072엔딩 05\u000b 진정한 행복"
+      },
+      {
+        "k": "sound",
+        "op": 65,
+        "name": "PrintTextStart",
+        "audio": null
+      },
+      {
+        "k": "print",
+        "op": 65,
+        "speaker": -1,
+        "voice": -1,
+        "text": "\u00072[힌트]\u000b\n다른 선택지를 고른다."
+      },
+      {
+        "k": "sound",
+        "op": 65,
+        "name": "PrintTextStart",
+        "audio": null
+      },
+      {
+        "k": "switch-extra",
+        "op": 209,
+        "args": [
+          4
+        ],
+        "name": "SetSwitchExtra"
+      },
+      {
+        "k": "print-window",
+        "op": 69,
+        "show": 1
+      },
+      {
+        "k": "print-bg",
+        "op": 63,
+        "bgType": 0
+      },
+      {
+        "k": "print-align",
+        "op": 64,
+        "align": 0
+      },
+      {
+        "k": "effsprite",
+        "op": 190,
+        "args": [
+          32,
+          8,
+          0,
+          0
+        ],
+        "name": "ChangeEffSpriteMot"
+      },
+      {
+        "k": "effdelay",
+        "op": 195
+      },
+      {
+        "k": "delay-frames",
+        "op": 125,
+        "frames": 10
+      },
+      {
+        "k": "save-data",
+        "op": 121,
+        "mode": 2
+      },
+      {
+        "k": "network",
+        "op": 121
+      }
+    ]
+  },
+  "intro": {
+    "block": 1001,
+    "events": [
+      {
+        "k": "gfx-virt60",
+        "op": 42
+      },
+      {
+        "k": "text-color",
+        "op": 39
+      },
+      {
+        "k": "print-window",
+        "op": 69,
+        "show": 1
+      },
+      {
+        "k": "stop-skip",
+        "op": 202
+      },
+      {
+        "k": "print-bg",
+        "op": 63,
+        "bgType": 1
+      },
+      {
+        "k": "sound",
+        "op": 97,
+        "name": "EvtPlaySound",
+        "audio": {
+          "k": "play",
+          "bus": 1,
+          "ch": 1,
+          "id": 38,
+          "vol": 100,
+          "loop": 1,
+          "frames": 1,
+          "isLoop": 1,
+          "repeatFrames": 0
+        }
+      },
+      {
+        "k": "print-bg",
+        "op": 63,
+        "bgType": 4
+      },
+      {
+        "k": "effsprite",
+        "op": 189,
+        "args": [
+          116,
+          0,
+          0,
+          0,
+          50,
+          40,
+          0
+        ],
+        "name": "SetEffSprite"
+      },
+      {
+        "k": "effdelay",
+        "op": 195
+      },
+      {
+        "k": "effsprite",
+        "op": 190,
+        "args": [
+          116,
+          1,
+          1,
+          0
+        ],
+        "name": "ChangeEffSpriteMot"
+      },
+      {
+        "k": "print",
+        "op": 65,
+        "speaker": -1,
+        "voice": -1,
+        "text": "\u00074다양한 진행 결과에 따라 엔딩을 수집합니다.\u000b"
+      },
+      {
+        "k": "sound",
+        "op": 65,
+        "name": "PrintTextStart",
+        "audio": null
+      },
+      {
+        "k": "print-window",
+        "op": 69,
+        "show": 1
+      },
+      {
+        "k": "effsprite",
+        "op": 190,
+        "args": [
+          116,
+          2,
+          0,
+          0
+        ],
+        "name": "ChangeEffSpriteMot"
+      },
+      {
+        "k": "effdelay",
+        "op": 195
+      },
+      {
+        "k": "effsprite",
+        "op": 190,
+        "args": [
+          116,
+          3,
+          1,
+          0
+        ],
+        "name": "ChangeEffSpriteMot"
+      },
+      {
+        "k": "print",
+        "op": 65,
+        "speaker": -1,
+        "voice": -1,
+        "text": "\u00074엔딩 목록은 엑스트라에서 볼 수 있습니다.\u000b\n\u00074여러 시도로 모든 엔딩을 수집해 보세요.\u000b"
+      },
+      {
+        "k": "sound",
+        "op": 65,
+        "name": "PrintTextStart",
+        "audio": null
+      },
+      {
+        "k": "print",
+        "op": 65,
+        "speaker": -1,
+        "voice": -1,
+        "text": "\u00074모든 엔딩을 수집하면 특전 시나리오를 볼 수 있습니다.\u000b"
+      },
+      {
+        "k": "sound",
+        "op": 65,
+        "name": "PrintTextStart",
+        "audio": null
+      },
+      {
+        "k": "print-window",
+        "op": 69,
+        "show": 1
+      },
+      {
+        "k": "effsprite",
+        "op": 190,
+        "args": [
+          116,
+          4,
+          0,
+          0
+        ],
+        "name": "ChangeEffSpriteMot"
+      },
+      {
+        "k": "effdelay",
+        "op": 195
+      },
+      {
+        "k": "effsprite-del",
+        "op": 191,
+        "args": [
+          116,
+          0
+        ]
+      },
+      {
+        "k": "print-bg",
+        "op": 63,
+        "bgType": 0
+      },
+      {
+        "k": "print-window",
+        "op": 69,
+        "show": 1
+      },
+      {
+        "k": "popup",
+        "op": 112,
+        "popupId": 102,
+        "kind": 4,
+        "shown": false
+      }
+    ]
+  },
+  "characters": [
+    {
+      "char": 4,
+      "setNo": 37
+    },
+    {
+      "char": 11,
+      "setNo": 44
+    }
+  ],
+  "voices": [
+    {
+      "voice": 243,
+      "file": "lbd365510.mp3"
+    },
+    {
+      "voice": 244,
+      "file": "lbc375411.mp3"
+    },
+    {
+      "voice": 245,
+      "file": "lbb385312.mp3"
+    },
+    {
+      "voice": 246,
+      "file": "lba395213.mp3"
+    },
+    {
+      "voice": 247,
+      "file": "sb941590c.mp3"
+    }
+  ],
+  "talkMotion": {
+    "count": 56,
+    "stride": 36,
+    "rows": [
+      {
+        "char": 4,
+        "s8": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      },
+      {
+        "char": 11,
+        "s8": [
+          21,
+          21,
+          21,
+          21,
+          21,
+          13,
+          0,
+          0,
+          13,
+          14,
+          13,
+          13,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          0,
+          0,
+          0,
+          0,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      }
+    ]
+  },
+  "select": {
+    "chunk": 12,
+    "block": 10025,
+    "kind": 6,
+    "mode": 0,
+    "timerSec": 10,
+    "defaultBranch": -1,
+    "question": "나의 대답은...",
+    "answers": [
+      "얌전히 협조하는 게 좋을거다",
+      "유괴 사건과 관련이 있단다"
+    ]
+  }
+}

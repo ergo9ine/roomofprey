@@ -1,0 +1,23 @@
+{
+ "servedFiles": 540,
+ "servedChildren": 1407,
+ "servedVsRawMismatch": 0,
+ "dimMismatch": 0,
+ "keyedChildren": 884,
+ "blackPaletteChildren": 1390,
+ "blackPixelChildren": 890,
+ "alphaMismatch": 0,
+ "totalPixels": 11268693,
+ "stagedImagesBytes": 16123131,
+ "perSceneMedian": {
+  "scene": 9,
+  "assets": 9,
+  "bytes": 192396
+ },
+ "firstRoom": {
+  "scene": 0,
+  "assets": 1,
+  "bytes": 130492
+ },
+ "hashRoot": "36045eaa730bbd1c"
+}

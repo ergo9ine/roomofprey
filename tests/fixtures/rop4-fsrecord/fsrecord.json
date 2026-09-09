@@ -1,0 +1,78 @@
+{
+  "format": "roomofprey4-fsrecord-v1",
+  "scope": "FS staging struct (FileSystem singleton) + FS-file family containers. All addresses re-decoded from libroomofprey4.arm32 with capstone 5.0.7, file offset == VA. Coordinate origin is EXPLICIT per table: 'fs' = FS singleton base, 'buf' = per-file plaintext buffer base (what DES encrypts and the file write stores). layout.json cash offsets (+0x04..+0x29) are SP-relative; buf-relative they are +0x00..+0x25 (see notes/fsrecord.md U-shift).",
+  "fsStruct": [
+    { "off": "0x00", "len": 16, "meaning": "UNKNOWN", "cite": "absence over the surveyed FS_Save/Load family @0x8e030-@0x8e7f0: no FS+0x00..0x0F accessor in any path" },
+    { "off": "0x10", "len": 2, "meaning": "UNKNOWN (patch-file head: first 2 B of the FS+0x10 len-0x12 window; string head vs structured word unestablished)", "cite": "save @0x8e074 (src FS+0x10) / bl @0x8e078" },
+    { "off": "0x12", "len": 11, "meaning": "option row (rec +0x00..+0x0A; +0x01 BGM FS+0x13, +0x02 SFX FS+0x14)", "cite": "memcpy rec <- FS+0x12 len 0xB @0x8e404; defaults @0x8e48c-94; restore @0x8e588; OptionDataSave @0xbe70c" },
+    { "off": "0x1C", "len": 1, "meaning": "ALIASED: option byte 10 (rec +0x0A) AND save-exists flag (cmp #1). Same cell, logical relation UNKNOWN", "cite": "option default strb @0x8e46c; GS_MoveSceneCheck ldrsb @0x99998/@0x999bc/@0x999e0" },
+    { "off": "0x1D", "len": 1, "meaning": "option flag byte, stored raw (rec +0x0B)", "cite": "save strb @0x8e418 / load strb @0x8e5a8" },
+    { "off": "0x1E", "len": 1, "meaning": "option flag byte, normalized 0/1 on load (rec +0x0C)", "cite": "save strb @0x8e41c / load normalize @0x8e590-5a4" },
+    { "off": "0x1F", "len": 3, "meaning": "UNKNOWN (patch-file tail: FS+0x1F..0x21 past the option flags; no accessor names them)", "cite": "covered only as tail of the FS+0x10 len-0x12 window @0x8e074" },
+    { "off": "0x22", "len": 18, "meaning": "patch-version window (string content UNKNOWN; second-string dst shape UNKNOWN, see unknowns.u5)", "cite": "save @0x8e080 (src FS+0x22) / bl @0x8e088" },
+    { "off": "0x34", "len": 18, "meaning": "episode-version window A (string content UNKNOWN)", "cite": "save @0x8df84 (src FS+0x34) / bl @0x8df88" },
+    { "off": "0x46", "len": 18, "meaning": "episode-version window B (string content UNKNOWN; dst shape UNKNOWN, see unknowns.u5)", "cite": "save @0x8df90 (src FS+0x46) / bl @0x8df98" }
+  ],
+  "files": {
+    "option": {
+      "size": 13,
+      "sizeHex": "0xD",
+      "cite": "FS_SaveOptionData @0x8e398 / FS_LoadOptionData @0x8e4f8",
+      "fields": [
+        { "off": 0, "len": 11, "src": "FS+0x12", "cite": "save @0x8e404 / load @0x8e588" },
+        { "off": 11, "len": 1, "src": "FS+0x1D raw", "cite": "save @0x8e418 / load @0x8e5a8" },
+        { "off": 12, "len": 1, "src": "FS+0x1E normalized", "cite": "save @0x8e41c / load @0x8e590" }
+      ]
+    },
+    "cash": {
+      "size": 38,
+      "sizeHex": "0x26",
+      "cite": "FS_SaveCashData @0x8e5e4 / FS_LoadCashData @0x8e6c4",
+      "originNote": "buf-relative (plaintext buffer base = what @0x3edb8/@0x3ed00 encrypt in place). layout.json cites the same bytes SP-relative (+0x04/+0x05/+0x06/+0x29); both directions of disasm agree on buf+0/+1/+2/+0x25.",
+      "fields": [
+        { "off": 0, "len": 1, "gd": "0x1845", "meaning": "buy flag slot 0 (GetBuyItem @0x91404 id 0; writer UNKNOWN)", "cite": "save strb @0x8e664 / load strb @0x8e770" },
+        { "off": 1, "len": 1, "gd": "0x1846", "meaning": "buy flag slot 1 (gameplay-writable CheckCollectBonus @0x92d4c/@0x92de0)", "cite": "save strb @0x8e678 / load strb @0x8e780" },
+        { "off": 2, "len": 35, "gd": "0x1802", "meaning": "UNKNOWN (35 B bulk; container pinned, content unnamed)", "cite": "save bl @0x8e67c / load bl @0x8e790" },
+        { "off": 37, "len": 1, "gd": "0x1847", "meaning": "buy flag slot 2 (script gate; external-transaction + cash-restore writers only)", "cite": "save strb @0x8e694 / load strb @0x8e7a4" }
+      ]
+    },
+    "patchver": {
+      "size": 36,
+      "sizeHex": "0x24",
+      "cite": "FS_SavePatchVersion @0x8e030 (write-only; no load path)",
+      "fields": [
+        { "off": 0, "len": 18, "src": "FS+0x10", "cite": "@0x8e074 / bl @0x8e078" },
+        { "off": 18, "len": 18, "src": "FS+0x22 (dst shape UNKNOWN: second bl @0x8e088 re-targets buf+0, overwriting the first window; intent unestablished)", "cite": "@0x8e080 / bl @0x8e088" }
+      ]
+    },
+    "epver": {
+      "size": 36,
+      "sizeHex": "0x24",
+      "cite": "FS_SaveEpisodeVersion @0x8df3c r1==0 (write-only; no load path)",
+      "fields": [
+        { "off": 0, "len": 18, "src": "FS+0x34", "cite": "@0x8df84 / bl @0x8df88" },
+        { "off": 18, "len": 18, "src": "FS+0x46 (dst shape UNKNOWN: same overwrite shape as patchver)", "cite": "@0x8df90 / bl @0x8df98" }
+      ]
+    }
+  },
+  "transport": {
+    "algorithm": "NONE — DES transport only, same disposition as packs 2/3",
+    "encrypt": "@0x3edb8 in place before write (option @0x8e420 len 0xD; cash @0x8e698 len 0x26; patch @0x8e094 len 0x24; epver @0x8dfa4 len 0x24)",
+    "decrypt": "@0x3ed00 in place after read (option @0x8e578 len 0xD; cash @0x8e748 len 0x26)",
+    "gate": "loads gate ONLY on the @0xd2abc file-read result; returns ignored everywhere. No checksum/length/magic field exists in any FS file: every file length == its plaintext buffer length, fully accounted by the fields above."
+  },
+  "unknowns": [
+    "u1 FS+0x00..0x0F (16 B): no verified accessor in any FS path.",
+    "u2 FS+0x10..0x11: patch-window head, string-vs-structured unestablished.",
+    "u3 FS+0x1F..0x21: patch-window tail past the option flags, unnamed.",
+    "u4 FS+0xCC class ([r5,#0xcc/@0x8bbcc] family): recon-labelled 'FS+0xcc' but r5 there is the cond-eval context and the same cells serve conds 0/1/2/6/7/8/11/12/13/14 as operand bytes — FS-singleton alias UNVERIFIED, do not claim.",
+    "u5 patch/epver second-string destination: both second memcpys re-target buf+0 (mov r0,sp @0x8e084 / @0x8df8c); intent UNKNOWN; both files write-only so nothing reads the result.",
+    "u6 cash bulk gd+0x1802 (35 B) content: container pinned both directions, content unnamed.",
+    "u7 buy slot 0 (gd+0x1845) writer: no gameplay/external writer identified (slot 1 = CheckCollectBonus @0x92d4c/@0x92de0; slot 2 = Network_SetBuyComp @0xb7e60/SetBuyItem @0x91388 + cash restore)."
+  ],
+  "portContract": {
+    "roundTrips": ["mapId", "eventBytes", "situBytes4", "situBBytes4", "charBytes4", "charMirrorBytes4", "keywordBytes4", "profileBytes4", "paramBytes4", "endings", "menuBytes", "saveByte4", "showTitleBusy4", "insTimer4", "timerLatch4", "objSwitch4", "objMotion4", "passChar4", "opaqueDGameBytes", "opaqueCommonBytes"],
+    "deliberatelyDrops": ["selectBytes4", "buyItems", "contextFlag", "contextByte", "route", "rop4PendingGoto"],
+    "nativeExclusion Holds": "select gd+0x309 has no lane in any record; buy gd+0x1845/46/47 live ONLY in the cash file; contextFlag (ctx+0xf @0x8bc78) and contextByte (gd+0x1855 @0x8bd44) have no lane in any record; route/pendingGoto are port dispatch state with no native record counterpart."
+  }
+}

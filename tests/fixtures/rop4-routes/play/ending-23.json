@@ -1,0 +1,13 @@
+{
+  "ending": 23,
+  "source": "ending-23.json",
+  "status": "NOT-DERIVED",
+  "corpusStatus": "NOT-DERIVED",
+  "steps": [],
+  "guards": [],
+  "terminal": null,
+  "alternatives": [],
+  "unresolved": [
+    "all sites stand in dark scene 88 (reach2 88/157/161 dark; dead C-banks 368/369/376 per spec-reach/ending22.md). NOT-DERIVED; do not reopen."
+  ]
+}

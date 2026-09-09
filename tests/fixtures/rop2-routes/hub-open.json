@@ -1,0 +1,76 @@
+{
+  "id": "rop2-hub-open-chain",
+  "title": "G5/G7 hub-door open (corrected cond-6 + op21 model): new game -> coin-arm gumball -> op21[17] box -> copper-key merge -> quiz roster -> pipe maze crossed by ACTING AS gated actors via CharSelMenu -> box item 10 -> DISASSEMBLE (row 0, slot 0) -> hand-bar item 11 arms the cursor -> 2/C8 F29 latches bit 19 -> hub door 2/C2 op46[3] walks INTO scene 3",
+  "status": "VERIFIED-MODEL",
+  "note": "Corrected model (cond 6 = item-use ACTOR byte `_useData+3` @0xa1613, not the entry room; op21 = dispatch condition chunk N @0x3f484, not show-text). Every step is a legal player verb (door/inspect hit, native zone-tap dispatch, quick-menu equip/merge/DISASSEMBLE, CharSelMenu OK @0x2ffdc -> GameData_setUseChar @0x400d0 actor switch, pick answers); after the NEW-GAME loader frame there is NO loadMap facade — all map changes are VM op46 (_mapToLoad @0x3f084) transitions. The G5 disassemble-success writer (ItemPop_processItemDisAsm @0x57e4c mode!=0 -> @0x57f34 QuickMenu_MergeDisasmSuc @0x6f6f0 -> Cursor_setItemCursor @0x30280) is the ONLY producer of item 11. Verb-for-verb the tests/rop2-nav.test.js G5/G7 flagship walk (38 actions, disasm slot 0: item 10 is the SOLE inventory entry at DISASSEMBLE time, so slot 0 is the only legal slot — disassembleSlot throws unless slots[slot] === parentItem). Replaces the pre-fix chain (door-13 sweep, mix slots [1,2], disasm slot 4, cursorType 11), which throws `combineSlots: empty slot` at its mix step on the corrected VM and never reaches disassembly.",
+  "prologue": "embedded: the corrected walk is one beam-solved new-game -> scene-3 navigation; no fixed cond-6-free prologue split (the op22[1] roster hides behind the scene-0 quiz and the maze needs CharSelMenu actor beats)",
+  "chain": [
+    { "door": 1 },
+    { "door": 2 },
+    { "use": 0 },
+    { "dispatch": 13, "trigger": 2 },
+    { "door": 14 },
+    {
+      "mix": {
+        "slots": [0, 1],
+        "recipe": { "id": 0, "in0": 1, "in1": 2, "result0": 3, "result1": null, "heldMix": [0, -1, -1] }
+      }
+    },
+    { "door": 4 },
+    { "door": 4 },
+    { "door": 9 },
+    { "use": 0 },
+    { "charMenu": 1 },
+    { "door": 3 },
+    { "door": 3 },
+    { "door": 4 },
+    { "dispatch": 11, "trigger": 2 },
+    { "use": 0 },
+    { "charMenu": 1 },
+    { "door": 4 },
+    { "door": 4 },
+    { "dispatch": 11, "trigger": 2 },
+    { "use": 0 },
+    { "door": 2 },
+    { "door": 6 },
+    { "use": 0 },
+    { "door": 5 },
+    { "dispatch": 11, "trigger": 2 },
+    { "charMenu": 1 },
+    { "dispatch": 13, "trigger": 2 },
+    { "dispatch": 13, "trigger": 2 },
+    { "use": 0 },
+    { "door": 5 },
+    { "use": 0 },
+    { "door": 7 },
+    {
+      "disasm": {
+        "slot": 0,
+        "row": { "id": 0, "parentItem": 10, "outputs": [11], "itemDisAsm": 0 }
+      }
+    },
+    { "charMenu": 2 },
+    { "door": 8 },
+    { "door": 2 }
+  ],
+  "picks": [0, 1, 1, 1, 1, 1, 1, 1],
+  "assert": {
+    "afterDisasm": {
+      "item11InInventory": true,
+      "cursorType": 1,
+      "useData0": 11,
+      "disassembleEffect": true,
+      "slot": 0
+    },
+    "afterC8": {
+      "eventBit19": true,
+      "item11Consumed": true
+    },
+    "terminal": {
+      "mapId": 3,
+      "room": 3,
+      "lastTransition": 3,
+      "realSprites": true
+    }
+  }
+}

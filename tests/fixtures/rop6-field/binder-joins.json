@@ -1,0 +1,612 @@
+{
+ "source": "libmyst2.original.4a6c17d3.arm32 + public/assets6/blobs/{gameui,slm}.png",
+ "marker": "[p6-AD-binder-fixture]",
+ "stubTable": {
+  "base": 9685128,
+  "entries": 447,
+  "first": 1110885,
+  "last": 1116237
+ },
+ "pool": {
+  "infoOffA": 12,
+  "poolSizeBytes": 42540
+ },
+ "talent": {
+  "lookups": 55,
+  "binds": 37,
+  "namedElements": 76,
+  "answerCells": [
+   {
+    "name": "_sgYesBut0",
+    "cells": [
+     {
+      "offset": 1708,
+      "id16": 26,
+      "rect": [
+       -356,
+       258,
+       317,
+       271
+      ]
+     }
+    ]
+   },
+   {
+    "name": "_sgYesBut1",
+    "cells": [
+     {
+      "offset": 2612,
+      "id16": 41,
+      "rect": [
+       -356,
+       258,
+       317,
+       271
+      ]
+     }
+    ]
+   },
+   {
+    "name": "_sgNoBut0",
+    "cells": [
+     {
+      "offset": 1876,
+      "id16": 28,
+      "rect": [
+       26,
+       258,
+       317,
+       271
+      ]
+     }
+    ]
+   },
+   {
+    "name": "_sgNoBut1",
+    "cells": [
+     {
+      "offset": 2696,
+      "id16": 42,
+      "rect": [
+       26,
+       258,
+       317,
+       271
+      ]
+     }
+    ]
+   }
+  ],
+  "skipCell": [
+   {
+    "offset": 888,
+    "id16": 14,
+    "rect": [
+     -1,
+     -1,
+     61,
+     51
+    ]
+   }
+  ],
+  "cancelCell": [
+   {
+    "offset": 2328,
+    "id16": 34,
+    "rect": [
+     -1,
+     -1,
+     221,
+     127
+    ]
+   }
+  ],
+  "bindCheck": [
+   {
+    "member": 264,
+    "id": 2,
+    "name": "_sgYesBut0",
+    "event": "OnAction",
+    "site": 1228312,
+    "stub": 1114125,
+    "idx": 270,
+    "ok": true
+   },
+   {
+    "member": 324,
+    "id": 2,
+    "name": "_sgYesBut1",
+    "event": "OnAction",
+    "site": 1228512,
+    "stub": 1114245,
+    "idx": 280,
+    "ok": true
+   },
+   {
+    "member": 272,
+    "id": 2,
+    "name": "_sgNoBut0",
+    "event": "OnAction",
+    "site": 1228372,
+    "stub": 1114161,
+    "idx": 273,
+    "ok": true
+   },
+   {
+    "member": 328,
+    "id": 2,
+    "name": "_sgNoBut1",
+    "event": "OnAction",
+    "site": 1228552,
+    "stub": 1114269,
+    "idx": 282,
+    "ok": true
+   }
+  ]
+ },
+ "keypad": {
+  "lookups": 39,
+  "baseBinds": 7,
+  "namedElements": 51,
+  "derivedDigitBinds": [
+   {
+    "site": 1740328,
+    "member": 296,
+    "id": 1,
+    "key": 0,
+    "char": "0",
+    "name": "m_pnlTouch_Key0",
+    "fnSlot": 9689312
+   },
+   {
+    "site": 1740340,
+    "member": 256,
+    "id": 1,
+    "key": 1,
+    "char": "1",
+    "name": "m_pnlTouch_Key1",
+    "fnSlot": 9689312
+   },
+   {
+    "site": 1740356,
+    "member": 260,
+    "id": 1,
+    "key": 2,
+    "char": "2",
+    "name": "m_pnlTouch_Key2",
+    "fnSlot": 9689312
+   },
+   {
+    "site": 1740372,
+    "member": 264,
+    "id": 1,
+    "key": 3,
+    "char": "3",
+    "name": "m_pnlTouch_Key3",
+    "fnSlot": 9689312
+   },
+   {
+    "site": 1740388,
+    "member": 268,
+    "id": 1,
+    "key": 4,
+    "char": "4",
+    "name": "m_pnlTouch_Key4",
+    "fnSlot": 9689312
+   },
+   {
+    "site": 1740404,
+    "member": 272,
+    "id": 1,
+    "key": 5,
+    "char": "5",
+    "name": "m_pnlTouch_Key5",
+    "fnSlot": 9689312
+   },
+   {
+    "site": 1740420,
+    "member": 276,
+    "id": 1,
+    "key": 6,
+    "char": "6",
+    "name": "m_pnlTouch_Key6",
+    "fnSlot": 9689312
+   },
+   {
+    "site": 1740436,
+    "member": 280,
+    "id": 1,
+    "key": 7,
+    "char": "7",
+    "name": "m_pnlTouch_Key7",
+    "fnSlot": 9689312
+   },
+   {
+    "site": 1740452,
+    "member": 284,
+    "id": 1,
+    "key": 8,
+    "char": "8",
+    "name": "m_pnlTouch_Key8",
+    "fnSlot": 9689312
+   },
+   {
+    "site": 1740468,
+    "member": 288,
+    "id": 1,
+    "key": 9,
+    "char": "9",
+    "name": "m_pnlTouch_Key9",
+    "fnSlot": 9689312
+   },
+   {
+    "site": 1740484,
+    "member": 292,
+    "id": 1,
+    "key": 10,
+    "char": "*",
+    "name": "m_pnlTouch_KeyStar",
+    "fnSlot": 9689312
+   },
+   {
+    "site": 1740500,
+    "member": 300,
+    "id": 1,
+    "key": 11,
+    "char": "#",
+    "name": "m_pnlTouch_KeySharp",
+    "fnSlot": 9689312
+   }
+  ],
+  "digitCells": [
+   {
+    "name": "m_pnlTouch_Key0",
+    "cells": [
+     {
+      "offset": 2860,
+      "id16": 46,
+      "rect": [
+       -127,
+       231,
+       132,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "name": "m_pnlTouch_Key1",
+    "cells": [
+     {
+      "offset": 2540,
+      "id16": 36,
+      "rect": [
+       -268,
+       -118,
+       132,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "name": "m_pnlTouch_Key2",
+    "cells": [
+     {
+      "offset": 2572,
+      "id16": 37,
+      "rect": [
+       -127,
+       -118,
+       132,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "name": "m_pnlTouch_Key3",
+    "cells": [
+     {
+      "offset": 2604,
+      "id16": 38,
+      "rect": [
+       12,
+       -117,
+       132,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "name": "m_pnlTouch_Key4",
+    "cells": [
+     {
+      "offset": 2636,
+      "id16": 39,
+      "rect": [
+       -267,
+       1,
+       132,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "name": "m_pnlTouch_Key5",
+    "cells": [
+     {
+      "offset": 2668,
+      "id16": 40,
+      "rect": [
+       -128,
+       1,
+       132,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "name": "m_pnlTouch_Key6",
+    "cells": [
+     {
+      "offset": 2700,
+      "id16": 41,
+      "rect": [
+       11,
+       0,
+       132,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "name": "m_pnlTouch_Key7",
+    "cells": [
+     {
+      "offset": 2732,
+      "id16": 42,
+      "rect": [
+       -268,
+       120,
+       132,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "name": "m_pnlTouch_Key8",
+    "cells": [
+     {
+      "offset": 2764,
+      "id16": 43,
+      "rect": [
+       -127,
+       120,
+       132,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "name": "m_pnlTouch_Key9",
+    "cells": [
+     {
+      "offset": 2796,
+      "id16": 44,
+      "rect": [
+       12,
+       120,
+       132,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "name": "m_pnlTouch_KeyStar",
+    "cells": [
+     {
+      "offset": 2828,
+      "id16": 45,
+      "rect": [
+       -268,
+       230,
+       132,
+       100
+      ]
+     }
+    ]
+   },
+   {
+    "name": "m_pnlTouch_KeySharp",
+    "cells": [
+     {
+      "offset": 2892,
+      "id16": 47,
+      "rect": [
+       11,
+       231,
+       132,
+       100
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "charmenu": {
+  "lookups": 65,
+  "baseBinds": 27,
+  "derivedBinds": 2,
+  "namedElements": 86,
+  "derivedBindCheck": [
+   {
+    "site": 1576850,
+    "member": 488,
+    "id": 1,
+    "stubAddr": 1582865
+   },
+   {
+    "site": 1576870,
+    "member": 492,
+    "id": 1,
+    "stubAddr": 1582917
+   }
+  ],
+  "arrowCells": [
+   {
+    "name": "m_pnlTouch_Costume_Head_LeftBtn",
+    "cells": [
+     {
+      "offset": 8104,
+      "id16": 58,
+      "rect": [
+       0,
+       187,
+       63,
+       81
+      ]
+     }
+    ]
+   },
+   {
+    "name": "m_pnlTouch_Costume_Head_RightBtn",
+    "cells": [
+     {
+      "offset": 8136,
+      "id16": 59,
+      "rect": [
+       0,
+       187,
+       63,
+       81
+      ]
+     }
+    ]
+   },
+   {
+    "name": "m_pnlTouch_Costume_Body_LeftBtn",
+    "cells": [
+     {
+      "offset": 8296,
+      "id16": 61,
+      "rect": [
+       0,
+       440,
+       63,
+       81
+      ]
+     }
+    ]
+   },
+   {
+    "name": "m_pnlTouch_Costume_Body_RightBtn",
+    "cells": [
+     {
+      "offset": 8328,
+      "id16": 62,
+      "rect": [
+       0,
+       440,
+       63,
+       81
+      ]
+     }
+    ]
+   },
+   {
+    "name": "m_pnlTouch_CharacterList_LeftBtn",
+    "cells": [
+     {
+      "offset": 10848,
+      "id16": 82,
+      "rect": [
+       731,
+       0,
+       86,
+       130
+      ]
+     }
+    ]
+   },
+   {
+    "name": "m_pnlTouch_CharacterList_RightBtn",
+    "cells": [
+     {
+      "offset": 10880,
+      "id16": 83,
+      "rect": [
+       0,
+       0,
+       86,
+       130
+      ]
+     }
+    ]
+   }
+  ],
+  "twinBinds": [
+   {
+    "name": "m_sgCostume_Head_LeftBtn",
+    "site": 1187980,
+    "member": 304,
+    "stub": 1113489,
+    "idx": 217
+   },
+   {
+    "name": "m_sgCostume_Head_RightBtn",
+    "site": 1188000,
+    "member": 308,
+    "stub": 1113501,
+    "idx": 218
+   },
+   {
+    "name": "m_sgCostume_Body_LeftBtn",
+    "site": 1188080,
+    "member": 364,
+    "stub": 1113549,
+    "idx": 222
+   },
+   {
+    "name": "m_sgCostume_Body_RightBtn",
+    "site": 1188100,
+    "member": 368,
+    "stub": 1113561,
+    "idx": 223
+   },
+   {
+    "name": "m_sgCharacterList_LeftBtn",
+    "site": 1188240,
+    "member": 428,
+    "stub": 1113645,
+    "idx": 230
+   },
+   {
+    "name": "m_sgCharacterList_RightBtn",
+    "site": 1188260,
+    "member": 432,
+    "stub": 1113657,
+    "idx": 231
+   }
+  ]
+ },
+ "fieldCensus": {
+  "children": 7570,
+  "types": {
+   "sprite": 2451,
+   "trigger": 5119
+  },
+  "hasEvent": 2524,
+  "zoom100": 7287,
+  "firingScriptNums": 32,
+  "minScript": 10,
+  "maxScript": 340
+ }
+}

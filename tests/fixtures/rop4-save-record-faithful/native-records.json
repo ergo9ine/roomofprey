@@ -1,0 +1,206 @@
+{
+  "_note": "Pack-4 save record faithful native words and field layouts from libroomofprey4.arm32.",
+  "binary": ".analysis/rop4/native/libroomofprey4.arm32",
+  "records": {
+    "dgame": {
+      "name": "DGameData",
+      "filePrefix": "dg_o",
+      "format": "%s%02d",
+      "size": 5506,
+      "sizeHex": "0x1582",
+      "saveSite": "0x8eb30",
+      "loadSite": "0x8d90c",
+      "desEncrypt": "0x8eed0",
+      "desDecrypt": "0x8d988",
+      "fileWrite": "0x8eb10",
+      "fileRead": "0x8d970",
+      "fieldCount": 32
+    },
+    "common": {
+      "name": "CommonDGameData",
+      "filePrefix": "cdg_h",
+      "format": "%s",
+      "size": 106,
+      "sizeHex": "0x6A",
+      "saveSite": "0x8e26c",
+      "loadSite": "0x8d4a4",
+      "desEncrypt": "0x8e370",
+      "desDecrypt": "0x8d504",
+      "fileWrite": "0x8e37c",
+      "fileRead": "0x8d4ec",
+      "fieldCount": 11
+    },
+    "slotevent": {
+      "name": "SlotEventData",
+      "filePrefix": "se_h",
+      "format": "%s%02d",
+      "size": 5439,
+      "sizeHex": "0x153F",
+      "saveSite": "0x8e870",
+      "loadSite": "0x8d600",
+      "desEncrypt": "0x8e244",
+      "desDecrypt": "0x8d67c",
+      "fileWrite": "0x8e258",
+      "fileRead": "0x8d664"
+    },
+    "kgame": {
+      "name": "KGameData",
+      "filePrefix": "kg_b",
+      "format": "%s%02d",
+      "size": 9,
+      "sizeHex": "0x9",
+      "saveSite": "0x8ef00",
+      "loadSite": "0x8f820",
+      "desEncrypt": "0x8ef90",
+      "desDecrypt": "0x8f884",
+      "fileWrite": "0x8efa4",
+      "fileRead": "0x8f870"
+    },
+    "item": {
+      "name": "ItemData",
+      "filePrefix": "it_c",
+      "format": "%s%02d",
+      "size": 32,
+      "sizeHex": "0x20",
+      "saveSite": "0x8e7f0",
+      "loadSite": "0x8f6a0"
+    },
+    "costume": {
+      "name": "CostumeData",
+      "filePrefix": "cos_c",
+      "format": "%s",
+      "size": 36,
+      "sizeHex": "0x24",
+      "saveSite": "0x8e0c0",
+      "loadSite": "0x8d3e0"
+    },
+    "cash": {
+      "name": "CashData",
+      "filePrefix": "c_g",
+      "format": "%s",
+      "size": 38,
+      "sizeHex": "0x26",
+      "saveSite": "0x8e5e4",
+      "loadSite": "0x8e6c4"
+    },
+    "option": {
+      "name": "OptionData",
+      "filePrefix": "o_c",
+      "format": "%s",
+      "size": 13,
+      "sizeHex": "0xD",
+      "saveSite": "0x8e398",
+      "loadSite": "0x8e4f8"
+    },
+    "epver": {
+      "name": "EpisodeVersion",
+      "filePrefix": "ep01_a",
+      "size": 36,
+      "sizeHex": "0x24",
+      "saveSite": "0x8df3c"
+    },
+    "patchver": {
+      "name": "PatchVersion",
+      "filePrefix": "ver_a",
+      "size": 36,
+      "sizeHex": "0x24",
+      "saveSite": "0x8e030"
+    }
+  },
+  "slots": {
+    "maxSlots": 3,
+    "slotFree": 0,
+    "slotUnlockable": [1, 2],
+    "checkSite": "0xc84d8",
+    "buyCheckSite": "0x91404"
+  },
+  "jumpTables": {
+    "saveDataType": {
+      "dispatch": "0x8f03c",
+      "tableBase": "0x8f044",
+      "cases": 7,
+      "default": "0x8f080"
+    },
+    "quickSave": {
+      "dispatch": "0xc5de8",
+      "tableBase": "0xc5df0",
+      "cases": 7,
+      "default": "0xc5e2c"
+    }
+  },
+  "loadOrder": [
+    { "step": 1, "func": "GameData::InitGameData", "site": "0x8ff98" },
+    { "step": 2, "func": "FS_LoadDGameData", "site": "0x8d90c", "record": "dg_o%02d", "size": 5506 },
+    { "step": 3, "func": "FS_LoadKGameData", "site": "0x8f820", "record": "kg_b%02d", "size": 9 },
+    { "step": 4, "func": "FS_LoadItemData", "site": "0x8f6a0", "record": "it_c%02d", "size": 32 },
+    { "step": 5, "func": "FS_LoadCommonDGameData", "site": "0x8d4a4", "record": "cdg_h", "size": 106 },
+    { "step": 6, "func": "FS_LoadCashData", "site": "0x8e6c4", "record": "c_g", "size": 38 },
+    { "step": 7, "func": "FS_LoadCostumeData", "site": "0x8d3e0", "record": "cos_c", "size": 36 },
+    { "step": 8, "func": "GameData::StartPlayTime", "site": "0x91a60" }
+  ],
+  "disagreements": [
+    {
+      "id": "D1",
+      "name": "missionBits",
+      "native": "CommonDGameData +0x0C..0x0F (4 B, gd+0x167A..0x167D, GetMissionSwitch @0x90f50)",
+      "port": "ABSENT from ROP4_SAVED_LANES; opaqueCommonBytes is []",
+      "impact": "All 24 mission flags wiped to 0 on reload; achievement bar resets to 0 px"
+    },
+    {
+      "id": "D2",
+      "name": "timelineTabSwitches",
+      "native": "DGameData +0x1554 (5 B, gd+0x58..0x5C, GetSwitchTimeCharOn @0x901fc)",
+      "port": "ABSENT from ROP4_SAVED_LANES; opaqueDGameBytes is []",
+      "impact": "Timeline character tabs revert to locked on reload"
+    },
+    {
+      "id": "D3",
+      "name": "visitedBank",
+      "native": "CommonDGameData +0x5D (10 B, gd+0x16AE, GetMiniMapSwitch @0x90f60)",
+      "port": "ABSENT from ROP4_SAVED_LANES; opaqueCommonBytes is []",
+      "impact": "All minimap room visit marks wiped to unvisited on reload"
+    },
+    {
+      "id": "D4",
+      "name": "timelineDataVsPassChar",
+      "native": "DGameData +0x140A (330 B = 165 s16 words, gd+0x16B8, GetTimeLineData @0x90f70)",
+      "port": "Mislabeled as passChar4 in ROP4_SAVED_LANES; not wired to timeline frame/op120",
+      "impact": "Timeline event log progression unmanaged; passChar naming mask"
+    },
+    {
+      "id": "D5",
+      "name": "opaqueBlobsEmpty",
+      "native": "DGameData has 4919 B and CommonDGameData has 18 B of unassigned native state",
+      "port": "opaqueDGameBytes and opaqueCommonBytes default to [] and are never populated",
+      "impact": "Over 4930 bytes of native game state silently dropped on save/reload"
+    },
+    {
+      "id": "D6",
+      "name": "overPersistenceTransients",
+      "native": "showTitleBusy4 and timerLatch4 are NEVER persisted in any native save record",
+      "port": "Persisted in ROP4_SAVED_LANES as persistent run lanes",
+      "impact": "Host UI transient state baked into save file"
+    },
+    {
+      "id": "D7",
+      "name": "objSwitchAndMotionInvented",
+      "native": "Object state/motion packed at gd+0x550, gd+0xD3B, gd+0x14B6, gd+0x1598",
+      "port": "Invented string-keyed JS Maps (objSwitch4, objMotion4)",
+      "impact": "Object state desynchronization on reload"
+    },
+    {
+      "id": "D8",
+      "name": "timedEventAlarms",
+      "native": "DGameData +0x37 (durSs u16 gd+0x189A) and +0x39 (expiryEvt u8 gd+0x189C)",
+      "port": "ABSENT from ROP4_SAVED_LANES",
+      "impact": "Programmed op46 timer alarms lost on reload, breaking timed puzzles"
+    },
+    {
+      "id": "D9",
+      "name": "kgameDataPlaytime",
+      "native": "KGameData +0x00 (playtime u64 gd+0x1890) and +0x08 (all-clear u8 gd+0x192E)",
+      "port": "KGameData completely unmanaged / ignored",
+      "impact": "Playtime wiped to 0; all-clear flag lost"
+    }
+  ]
+}

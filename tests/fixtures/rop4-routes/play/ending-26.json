@@ -1,0 +1,143 @@
+{
+  "ending": 26,
+  "source": "ending-26.json",
+  "status": "GUARD-HELD",
+  "corpusStatus": "VERIFIED-STATIC",
+  "steps": [
+    {
+      "at": "title",
+      "act": "newgame",
+      "target": {
+        "control": "newgame"
+      },
+      "expect": {
+        "scene": "boot scene (163)"
+      },
+      "evidence": "title shell NEW GAME button; from-title walk not derived (see unresolved)"
+    },
+    {
+      "at": "scene:90",
+      "act": "tap",
+      "target": {
+        "site": "scene:90",
+        "kind": "entry-edge",
+        "evtIdx": 0
+      },
+      "expect": {
+        "scene": 91
+      },
+      "evidence": "entry edge 90 -> 91 (cond 0, unguarded; graph.json entry edges); op80 transition @0x8b32c -> ChangeLoadRes @0x96944 -> Scene::LoadScene @0xab4bc"
+    },
+    {
+      "at": "scene:91",
+      "act": "tap",
+      "target": {
+        "site": "scene:91",
+        "kind": "zone",
+        "index": 0,
+        "evtIdx": 12,
+        "cell": [
+          106,
+          109
+        ]
+      },
+      "expect": {
+        "eventSwitch": "789 set (needs cond-12 writer arm)"
+      },
+      "evidence": "cond 12 references F19 (op112 evt 789 @F19@83, s16le(21,3)=789); but the F19 arm does NOT fire on a fresh bank -> switch 789 stays 0 (measured: dispatchEvent(2,12) leaves 789/790/791 at 0)"
+    },
+    {
+      "at": "scene:91",
+      "act": "tap",
+      "target": {
+        "site": "scene:91",
+        "kind": "zone",
+        "index": 1,
+        "evtIdx": 13,
+        "cell": [
+          134,
+          111
+        ]
+      },
+      "expect": {
+        "eventSwitch": "790 set (needs cond-13 writer arm)"
+      },
+      "evidence": "cond 13 -> F24 (op112 evt 790 @F24@83); fresh-bank tap leaves 790 at 0"
+    },
+    {
+      "at": "scene:91",
+      "act": "tap",
+      "target": {
+        "site": "scene:91",
+        "kind": "zone",
+        "index": 2,
+        "evtIdx": 14,
+        "cell": [
+          182,
+          113
+        ]
+      },
+      "expect": {
+        "eventSwitch": "791 set (needs cond-14 writer arm)"
+      },
+      "evidence": "cond 14 -> F29 (op112 evt 791 @F29@83); fresh-bank tap leaves 791 at 0"
+    },
+    {
+      "at": "scene:91",
+      "act": "tap",
+      "target": {
+        "site": "scene:91",
+        "kind": "colAni",
+        "index": 9,
+        "evtIdx": 11,
+        "cell": [
+          128,
+          91
+        ]
+      },
+      "expect": {
+        "blocked": "GATE-HELD (routes F61 not F66)"
+      },
+      "evidence": "cond 11 -> F14/F15 hold op35[30] re-dispatch (tap trigger 2: DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010 -> getToken(cond bank +0x18) @0x9fa74 -> doEvent @0x9fc94; op35 TickEvent re-dispatch @0x89434) -> cond 30; gate defaultSwTriple(21:3,22:3,23:3) = event 789/790/791 unmet -> cond 30 routes F61 (wrong chunk, replayEnding(26,{satisfy:false})=WRONG-CHUNK F[61]) not the site F66"
+    },
+    {
+      "at": "wait:scene:91/F66",
+      "act": "advance",
+      "target": {
+        "runFunc": 66,
+        "site": "F66@83"
+      },
+      "expect": {
+        "ending": 26,
+        "endBit": 1
+      },
+      "evidence": "op111 SetSwitchEndOn @0x93020 -> @0x92f7c (auto-quicksave tail) at F66@83 raw 6f1a; only reached once 789/790/791 are set"
+    }
+  ],
+  "guards": [
+    {
+      "kind": "switch",
+      "id": "789/790/791 (s16le 21:3,22:3,23:3)",
+      "satisfiedBy": "in-scene op112 writers s91 F19@83 / F24@83 / F29@83, reached via cond 12/13/14 tap cells (evt 12/13/14) - but the writer arms are guarded and do not fire on a fresh bank; the deeper progression that opens them is not derived",
+      "evidence": "op112 SetSwitchEvent @0x8b4c8; defaultSwTriple read cond 3 @0x88d4c; measured dispatchEvent(2,12/13/14) leaves the switches 0"
+    }
+  ],
+  "terminal": {
+    "site": {
+      "bank": "scene",
+      "scene": 91,
+      "asset": 263,
+      "funcChunk": 66,
+      "byteOffset": 83,
+      "rawHex": "6f1a"
+    },
+    "presentation": "quicksave",
+    "returnBy": "state"
+  },
+  "alternatives": [],
+  "unresolved": [
+    "arrival IS player-dispatchable (colAni9 evt 11 -> op35[30] -> cond 30), but the defaultSwTriple guard (event 789/790/791) is not satisfiable by the derived tap sequence: the op112 writer funcs (F19/F24/F29) sit behind guarded arms of conds 12/13/14 that do not fire on a fresh bank.",
+    "the upstream route that latches 789/790/791 (and the cursor/flag state that opens F19/F24/F29) is not derived.",
+    "title -> 90 -> 91 on-foot chain not derived (boot 163 has no placement edges)."
+  ]
+}

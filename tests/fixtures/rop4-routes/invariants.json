@@ -1,0 +1,3606 @@
+{
+ "note": "VM-INDEPENDENT static invariant doc (native scenario bytes + parsers only, NEVER a VM replay). Locked by tests/rop4-ending-invariants.test.js",
+ "op": 111,
+ "opHex": "6f",
+ "endings": {
+  "0": {
+   "ending": 0,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 6,
+     "asset": 178,
+     "funcChunk": 52,
+     "byteOffset": 113,
+     "ending": 0,
+     "rawHex": "6f00"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 178,
+     "scene": 6,
+     "funcChunk": 52,
+     "condChunk": 31,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "1": {
+   "ending": 1,
+   "siteCount": 3,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 7,
+     "asset": 179,
+     "funcChunk": 10,
+     "byteOffset": 94,
+     "ending": 1,
+     "rawHex": "6f01"
+    },
+    {
+     "bank": "scene",
+     "scene": 7,
+     "asset": 179,
+     "funcChunk": 17,
+     "byteOffset": 94,
+     "ending": 1,
+     "rawHex": "6f01"
+    },
+    {
+     "bank": "scene",
+     "scene": 7,
+     "asset": 179,
+     "funcChunk": 23,
+     "byteOffset": 94,
+     "ending": 1,
+     "rawHex": "6f01"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 179,
+     "scene": 7,
+     "funcChunk": 10,
+     "condChunk": 6,
+     "refOffset": 63,
+     "preds": [
+      {
+       "code": 14,
+       "name": "useItemEq",
+       "operands": [
+        24
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "item use (arm + use item 24)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 179,
+     "scene": 7,
+     "funcChunk": 10,
+     "condChunk": 6,
+     "refOffset": 66,
+     "preds": [
+      {
+       "code": 14,
+       "name": "useItemEq",
+       "operands": [
+        23
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "item use (arm + use item 23)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 179,
+     "scene": 7,
+     "funcChunk": 10,
+     "condChunk": 6,
+     "refOffset": 69,
+     "preds": [
+      {
+       "code": 14,
+       "name": "useItemEq",
+       "operands": [
+        22
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "item use (arm + use item 22)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 179,
+     "scene": 7,
+     "funcChunk": 17,
+     "condChunk": 7,
+     "refOffset": 41,
+     "preds": [
+      {
+       "code": 14,
+       "name": "useItemEq",
+       "operands": [
+        22
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "item use (arm + use item 22)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 179,
+     "scene": 7,
+     "funcChunk": 17,
+     "condChunk": 7,
+     "refOffset": 44,
+     "preds": [
+      {
+       "code": 14,
+       "name": "useItemEq",
+       "operands": [
+        24
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "item use (arm + use item 24)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 179,
+     "scene": 7,
+     "funcChunk": 17,
+     "condChunk": 7,
+     "refOffset": 57,
+     "preds": [
+      {
+       "code": 14,
+       "name": "useItemEq",
+       "operands": [
+        23
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "item use (arm + use item 23)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 179,
+     "scene": 7,
+     "funcChunk": 23,
+     "condChunk": 8,
+     "refOffset": 41,
+     "preds": [
+      {
+       "code": 14,
+       "name": "useItemEq",
+       "operands": [
+        23
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "item use (arm + use item 23)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 179,
+     "scene": 7,
+     "funcChunk": 23,
+     "condChunk": 8,
+     "refOffset": 44,
+     "preds": [
+      {
+       "code": 14,
+       "name": "useItemEq",
+       "operands": [
+        24
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "item use (arm + use item 24)"
+     ]
+    }
+   ]
+  },
+  "2": {
+   "ending": 2,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 7,
+     "asset": 179,
+     "funcChunk": 55,
+     "byteOffset": 215,
+     "ending": 2,
+     "rawHex": "6f02"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 179,
+     "scene": 7,
+     "funcChunk": 55,
+     "condChunk": 31,
+     "refOffset": 7,
+     "preds": [
+      {
+       "code": 10,
+       "name": "selectSwitchEq",
+       "operands": [
+        55,
+        0
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "select answer (switch 55 row 0)"
+     ]
+    }
+   ]
+  },
+  "3": {
+   "ending": 3,
+   "siteCount": 2,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 7,
+     "asset": 179,
+     "funcChunk": 3,
+     "byteOffset": 45,
+     "ending": 3,
+     "rawHex": "6f03"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 356,
+     "funcChunk": 3,
+     "byteOffset": 45,
+     "ending": 3,
+     "rawHex": "6f03"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 179,
+     "scene": 7,
+     "funcChunk": 3,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 356,
+     "scene": null,
+     "funcChunk": 3,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "4": {
+   "ending": 4,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 7,
+     "asset": 179,
+     "funcChunk": 49,
+     "byteOffset": 94,
+     "ending": 4,
+     "rawHex": "6f04"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 179,
+     "scene": 7,
+     "funcChunk": 49,
+     "condChunk": 26,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "5": {
+   "ending": 5,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 8,
+     "asset": 180,
+     "funcChunk": 2,
+     "byteOffset": 40,
+     "ending": 5,
+     "rawHex": "6f05"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 180,
+     "scene": 8,
+     "funcChunk": 2,
+     "condChunk": 2,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "6": {
+   "ending": 6,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 23,
+     "asset": 195,
+     "funcChunk": 1,
+     "byteOffset": 21,
+     "ending": 6,
+     "rawHex": "6f06"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 195,
+     "scene": 23,
+     "funcChunk": 1,
+     "condChunk": 1,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "7": {
+   "ending": 7,
+   "siteCount": 2,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 33,
+     "asset": 205,
+     "funcChunk": 6,
+     "byteOffset": 93,
+     "ending": 7,
+     "rawHex": "6f07"
+    },
+    {
+     "bank": "scene",
+     "scene": 103,
+     "asset": 275,
+     "funcChunk": 2,
+     "byteOffset": 93,
+     "ending": 7,
+     "rawHex": "6f07"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 205,
+     "scene": 33,
+     "funcChunk": 6,
+     "condChunk": 3,
+     "refOffset": 13,
+     "preds": [
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        244,
+        1,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "event-switch progression (switches 244:1)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 275,
+     "scene": 103,
+     "funcChunk": 2,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "8": {
+   "ending": 8,
+   "siteCount": 2,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 33,
+     "asset": 205,
+     "funcChunk": 44,
+     "byteOffset": 98,
+     "ending": 8,
+     "rawHex": "6f08"
+    },
+    {
+     "bank": "scene",
+     "scene": 103,
+     "asset": 275,
+     "funcChunk": 27,
+     "byteOffset": 98,
+     "ending": 8,
+     "rawHex": "6f08"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 205,
+     "scene": 33,
+     "funcChunk": 44,
+     "condChunk": 28,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "scene",
+     "asset": 275,
+     "scene": 103,
+     "funcChunk": 27,
+     "condChunk": 19,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "9": {
+   "ending": 9,
+   "siteCount": 2,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 34,
+     "asset": 206,
+     "funcChunk": 5,
+     "byteOffset": 91,
+     "ending": 9,
+     "rawHex": "6f09"
+    },
+    {
+     "bank": "scene",
+     "scene": 104,
+     "asset": 276,
+     "funcChunk": 4,
+     "byteOffset": 91,
+     "ending": 9,
+     "rawHex": "6f09"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 206,
+     "scene": 34,
+     "funcChunk": 5,
+     "condChunk": 3,
+     "refOffset": 13,
+     "preds": [
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        14,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "event-switch progression (switches 14:2)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 276,
+     "scene": 104,
+     "funcChunk": 4,
+     "condChunk": 3,
+     "refOffset": 12,
+     "preds": [
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        89,
+        3,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "event-switch progression (switches 89:3)"
+     ]
+    }
+   ]
+  },
+  "10": {
+   "ending": 10,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 67,
+     "asset": 239,
+     "funcChunk": 38,
+     "byteOffset": 76,
+     "ending": 10,
+     "rawHex": "6f0a"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 239,
+     "scene": 67,
+     "funcChunk": 38,
+     "condChunk": 27,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "11": {
+   "ending": 11,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 70,
+     "asset": 242,
+     "funcChunk": 14,
+     "byteOffset": 71,
+     "ending": 11,
+     "rawHex": "6f0b"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 242,
+     "scene": 70,
+     "funcChunk": 14,
+     "condChunk": 6,
+     "refOffset": 48,
+     "preds": [
+      {
+       "code": 14,
+       "name": "useItemEq",
+       "operands": [
+        49
+       ]
+      },
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        139,
+        2,
+        144,
+        2,
+        255,
+        255
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "item use (arm + use item 49)",
+      "event-switch progression (switches 139:2, 144:2)"
+     ]
+    }
+   ]
+  },
+  "12": {
+   "ending": 12,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 51,
+     "asset": 223,
+     "funcChunk": 6,
+     "byteOffset": 103,
+     "ending": 12,
+     "rawHex": "6f0c"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 223,
+     "scene": 51,
+     "funcChunk": 6,
+     "condChunk": 6,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "13": {
+   "ending": 13,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 60,
+     "asset": 232,
+     "funcChunk": 12,
+     "byteOffset": 106,
+     "ending": 13,
+     "rawHex": "6f0d"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 232,
+     "scene": 60,
+     "funcChunk": 12,
+     "condChunk": 12,
+     "refOffset": 11,
+     "preds": [
+      {
+       "code": 10,
+       "name": "selectSwitchEq",
+       "operands": [
+        8,
+        1
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "select answer (switch 8 row 1)"
+     ]
+    }
+   ]
+  },
+  "14": {
+   "ending": 14,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 71,
+     "asset": 243,
+     "funcChunk": 20,
+     "byteOffset": 83,
+     "ending": 14,
+     "rawHex": "6f0e"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 243,
+     "scene": 71,
+     "funcChunk": 20,
+     "condChunk": 6,
+     "refOffset": 37,
+     "preds": [
+      {
+       "code": 14,
+       "name": "useItemEq",
+       "operands": [
+        68
+       ]
+      },
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        175,
+        2,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "item use (arm + use item 68)",
+      "event-switch progression (switches 175:2)"
+     ]
+    }
+   ]
+  },
+  "15": {
+   "ending": 15,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 75,
+     "asset": 247,
+     "funcChunk": 44,
+     "byteOffset": 126,
+     "ending": 15,
+     "rawHex": "6f0f"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 247,
+     "scene": 75,
+     "funcChunk": 44,
+     "condChunk": 26,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "16": {
+   "ending": 16,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 77,
+     "asset": 249,
+     "funcChunk": 2,
+     "byteOffset": 168,
+     "ending": 16,
+     "rawHex": "6f10"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 249,
+     "scene": 77,
+     "funcChunk": 2,
+     "condChunk": 0,
+     "refOffset": 15,
+     "preds": [
+      {
+       "code": 18,
+       "name": "setEdgeMap",
+       "operands": [
+        1,
+        1
+       ]
+      },
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        132,
+        0,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "event-switch progression (switches 132:0)"
+     ]
+    }
+   ]
+  },
+  "17": {
+   "ending": 17,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 79,
+     "asset": 251,
+     "funcChunk": 5,
+     "byteOffset": 153,
+     "ending": 17,
+     "rawHex": "6f11"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 251,
+     "scene": 79,
+     "funcChunk": 5,
+     "condChunk": 24,
+     "refOffset": 11,
+     "preds": [
+      {
+       "code": 10,
+       "name": "selectSwitchEq",
+       "operands": [
+        11,
+        0
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "select answer (switch 11 row 0)"
+     ]
+    }
+   ]
+  },
+  "18": {
+   "ending": 18,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 58,
+     "asset": 230,
+     "funcChunk": 1,
+     "byteOffset": 7,
+     "ending": 18,
+     "rawHex": "6f12"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 230,
+     "scene": 58,
+     "funcChunk": 1,
+     "condChunk": 1,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "19": {
+   "ending": 19,
+   "siteCount": 20,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 83,
+     "asset": 255,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 358,
+     "funcChunk": 3,
+     "byteOffset": 44,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 359,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 360,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 361,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 362,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 363,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 364,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 365,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 366,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 367,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 471,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 472,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 473,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 474,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 476,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 477,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 478,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 479,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "ending": 19,
+     "rawHex": "6f13"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 480,
+     "funcChunk": 2,
+     "byteOffset": 44,
+     "ending": 19,
+     "rawHex": "6f13"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 255,
+     "scene": 83,
+     "funcChunk": 2,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 358,
+     "scene": null,
+     "funcChunk": 3,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 359,
+     "scene": null,
+     "funcChunk": 2,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 360,
+     "scene": null,
+     "funcChunk": 2,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 361,
+     "scene": null,
+     "funcChunk": 2,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 362,
+     "scene": null,
+     "funcChunk": 2,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 363,
+     "scene": null,
+     "funcChunk": 2,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 364,
+     "scene": null,
+     "funcChunk": 2,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 365,
+     "scene": null,
+     "funcChunk": 2,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 366,
+     "scene": null,
+     "funcChunk": 2,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 367,
+     "scene": null,
+     "funcChunk": 2,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 471,
+     "scene": null,
+     "funcChunk": 2,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 472,
+     "scene": null,
+     "funcChunk": 2,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 473,
+     "scene": null,
+     "funcChunk": 2,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 474,
+     "scene": null,
+     "funcChunk": 2,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 476,
+     "scene": null,
+     "funcChunk": 2,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 477,
+     "scene": null,
+     "funcChunk": 2,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 478,
+     "scene": null,
+     "funcChunk": 2,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 479,
+     "scene": null,
+     "funcChunk": 2,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 480,
+     "scene": null,
+     "funcChunk": 2,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "20": {
+   "ending": 20,
+   "siteCount": 4,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 86,
+     "asset": 258,
+     "funcChunk": 2,
+     "byteOffset": 112,
+     "ending": 20,
+     "rawHex": "6f14"
+    },
+    {
+     "bank": "scene",
+     "scene": 157,
+     "asset": 329,
+     "funcChunk": 0,
+     "byteOffset": 118,
+     "ending": 20,
+     "rawHex": "6f14"
+    },
+    {
+     "bank": "scene",
+     "scene": 157,
+     "asset": 329,
+     "funcChunk": 6,
+     "byteOffset": 112,
+     "ending": 20,
+     "rawHex": "6f14"
+    },
+    {
+     "bank": "scene",
+     "scene": 161,
+     "asset": 333,
+     "funcChunk": 0,
+     "byteOffset": 114,
+     "ending": 20,
+     "rawHex": "6f14"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 258,
+     "scene": 86,
+     "funcChunk": 2,
+     "condChunk": 20,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "scene",
+     "asset": 329,
+     "scene": 157,
+     "funcChunk": 0,
+     "condChunk": 0,
+     "refOffset": 30,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "scene",
+     "asset": 329,
+     "scene": 157,
+     "funcChunk": 6,
+     "condChunk": 20,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "scene",
+     "asset": 333,
+     "scene": 161,
+     "funcChunk": 0,
+     "condChunk": 0,
+     "refOffset": 21,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "21": {
+   "ending": 21,
+   "siteCount": 2,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 86,
+     "asset": 258,
+     "funcChunk": 1,
+     "byteOffset": 281,
+     "ending": 21,
+     "rawHex": "6f15"
+    },
+    {
+     "bank": "scene",
+     "scene": 157,
+     "asset": 329,
+     "funcChunk": 23,
+     "byteOffset": 273,
+     "ending": 21,
+     "rawHex": "6f15"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 258,
+     "scene": 86,
+     "funcChunk": 1,
+     "condChunk": 5,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "scene",
+     "asset": 329,
+     "scene": 157,
+     "funcChunk": 23,
+     "condChunk": 4,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "22": {
+   "ending": 22,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 161,
+     "asset": 333,
+     "funcChunk": 1,
+     "byteOffset": 129,
+     "ending": 22,
+     "rawHex": "6f16"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 333,
+     "scene": 161,
+     "funcChunk": 1,
+     "condChunk": 0,
+     "refOffset": 20,
+     "preds": [
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        163,
+        0,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "event-switch progression (switches 163:0)"
+     ]
+    }
+   ]
+  },
+  "23": {
+   "ending": 23,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 88,
+     "asset": 260,
+     "funcChunk": 7,
+     "byteOffset": 202,
+     "ending": 23,
+     "rawHex": "6f17"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 260,
+     "scene": 88,
+     "funcChunk": 7,
+     "condChunk": 1,
+     "refOffset": 12,
+     "preds": [
+      {
+       "code": 10,
+       "name": "selectSwitchEq",
+       "operands": [
+        27,
+        1
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "select answer (switch 27 row 1)"
+     ]
+    }
+   ]
+  },
+  "24": {
+   "ending": 24,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 88,
+     "asset": 260,
+     "funcChunk": 8,
+     "byteOffset": 143,
+     "ending": 24,
+     "rawHex": "6f18"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 260,
+     "scene": 88,
+     "funcChunk": 8,
+     "condChunk": 1,
+     "refOffset": 8,
+     "preds": [
+      {
+       "code": 10,
+       "name": "selectSwitchEq",
+       "operands": [
+        27,
+        2
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "select answer (switch 27 row 2)"
+     ]
+    }
+   ]
+  },
+  "25": {
+   "ending": 25,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 88,
+     "asset": 260,
+     "funcChunk": 4,
+     "byteOffset": 13,
+     "ending": 25,
+     "rawHex": "6f19"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 260,
+     "scene": 88,
+     "funcChunk": 4,
+     "condChunk": 6,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "26": {
+   "ending": 26,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 91,
+     "asset": 263,
+     "funcChunk": 66,
+     "byteOffset": 83,
+     "ending": 26,
+     "rawHex": "6f1a"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 263,
+     "scene": 91,
+     "funcChunk": 66,
+     "condChunk": 30,
+     "refOffset": 22,
+     "preds": [
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        21,
+        3,
+        22,
+        3,
+        23,
+        3
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "event-switch progression (switches 21:3, 22:3, 23:3)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 263,
+     "scene": 91,
+     "funcChunk": 66,
+     "condChunk": 30,
+     "refOffset": 30,
+     "preds": [
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        22,
+        3,
+        23,
+        3,
+        24,
+        3
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "event-switch progression (switches 22:3, 23:3, 24:3)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 263,
+     "scene": 91,
+     "funcChunk": 66,
+     "condChunk": 30,
+     "refOffset": 38,
+     "preds": [
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        21,
+        3,
+        22,
+        3,
+        24,
+        3
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "event-switch progression (switches 21:3, 22:3, 24:3)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 263,
+     "scene": 91,
+     "funcChunk": 66,
+     "condChunk": 31,
+     "refOffset": 9,
+     "preds": [
+      {
+       "code": 8,
+       "name": "checkParamValue",
+       "operands": [
+        1,
+        7,
+        1
+       ]
+      }
+     ],
+     "guardClass": "save-dependent",
+     "satisfiers": [
+      "SAVE FILE (param bank)"
+     ]
+    }
+   ]
+  },
+  "27": {
+   "ending": 27,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 112,
+     "asset": 284,
+     "funcChunk": 28,
+     "byteOffset": 168,
+     "ending": 27,
+     "rawHex": "6f1b"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 284,
+     "scene": 112,
+     "funcChunk": 28,
+     "condChunk": 27,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "28": {
+   "ending": 28,
+   "siteCount": 8,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 113,
+     "asset": 285,
+     "funcChunk": 5,
+     "byteOffset": 134,
+     "ending": 28,
+     "rawHex": "6f1c"
+    },
+    {
+     "bank": "scene",
+     "scene": 114,
+     "asset": 286,
+     "funcChunk": 6,
+     "byteOffset": 134,
+     "ending": 28,
+     "rawHex": "6f1c"
+    },
+    {
+     "bank": "scene",
+     "scene": 115,
+     "asset": 287,
+     "funcChunk": 6,
+     "byteOffset": 134,
+     "ending": 28,
+     "rawHex": "6f1c"
+    },
+    {
+     "bank": "scene",
+     "scene": 116,
+     "asset": 288,
+     "funcChunk": 6,
+     "byteOffset": 134,
+     "ending": 28,
+     "rawHex": "6f1c"
+    },
+    {
+     "bank": "scene",
+     "scene": 117,
+     "asset": 289,
+     "funcChunk": 6,
+     "byteOffset": 134,
+     "ending": 28,
+     "rawHex": "6f1c"
+    },
+    {
+     "bank": "scene",
+     "scene": 118,
+     "asset": 290,
+     "funcChunk": 6,
+     "byteOffset": 134,
+     "ending": 28,
+     "rawHex": "6f1c"
+    },
+    {
+     "bank": "scene",
+     "scene": 119,
+     "asset": 291,
+     "funcChunk": 6,
+     "byteOffset": 134,
+     "ending": 28,
+     "rawHex": "6f1c"
+    },
+    {
+     "bank": "scene",
+     "scene": 120,
+     "asset": 292,
+     "funcChunk": 6,
+     "byteOffset": 134,
+     "ending": 28,
+     "rawHex": "6f1c"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 285,
+     "scene": 113,
+     "funcChunk": 5,
+     "condChunk": 3,
+     "refOffset": 12,
+     "preds": [
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        123,
+        3,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "event-switch progression (switches 123:3)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 285,
+     "scene": 113,
+     "funcChunk": 5,
+     "condChunk": 3,
+     "refOffset": 21,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "scene",
+     "asset": 286,
+     "scene": 114,
+     "funcChunk": 6,
+     "condChunk": 3,
+     "refOffset": 12,
+     "preds": [
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        123,
+        3,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "event-switch progression (switches 123:3)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 286,
+     "scene": 114,
+     "funcChunk": 6,
+     "condChunk": 3,
+     "refOffset": 21,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "scene",
+     "asset": 287,
+     "scene": 115,
+     "funcChunk": 6,
+     "condChunk": 3,
+     "refOffset": 12,
+     "preds": [
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        123,
+        3,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "event-switch progression (switches 123:3)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 287,
+     "scene": 115,
+     "funcChunk": 6,
+     "condChunk": 3,
+     "refOffset": 21,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "scene",
+     "asset": 288,
+     "scene": 116,
+     "funcChunk": 6,
+     "condChunk": 3,
+     "refOffset": 12,
+     "preds": [
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        123,
+        3,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "event-switch progression (switches 123:3)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 288,
+     "scene": 116,
+     "funcChunk": 6,
+     "condChunk": 3,
+     "refOffset": 21,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "scene",
+     "asset": 289,
+     "scene": 117,
+     "funcChunk": 6,
+     "condChunk": 3,
+     "refOffset": 12,
+     "preds": [
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        123,
+        3,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "event-switch progression (switches 123:3)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 289,
+     "scene": 117,
+     "funcChunk": 6,
+     "condChunk": 3,
+     "refOffset": 21,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "scene",
+     "asset": 290,
+     "scene": 118,
+     "funcChunk": 6,
+     "condChunk": 3,
+     "refOffset": 12,
+     "preds": [
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        123,
+        3,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "event-switch progression (switches 123:3)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 290,
+     "scene": 118,
+     "funcChunk": 6,
+     "condChunk": 3,
+     "refOffset": 21,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "scene",
+     "asset": 291,
+     "scene": 119,
+     "funcChunk": 6,
+     "condChunk": 3,
+     "refOffset": 12,
+     "preds": [
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        123,
+        3,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "event-switch progression (switches 123:3)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 291,
+     "scene": 119,
+     "funcChunk": 6,
+     "condChunk": 3,
+     "refOffset": 21,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "scene",
+     "asset": 292,
+     "scene": 120,
+     "funcChunk": 6,
+     "condChunk": 3,
+     "refOffset": 12,
+     "preds": [
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        123,
+        3,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "event-switch progression (switches 123:3)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 292,
+     "scene": 120,
+     "funcChunk": 6,
+     "condChunk": 3,
+     "refOffset": 21,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "29": {
+   "ending": 29,
+   "siteCount": 3,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 132,
+     "asset": 304,
+     "funcChunk": 22,
+     "byteOffset": 75,
+     "ending": 29,
+     "rawHex": "6f1d"
+    },
+    {
+     "bank": "scene",
+     "scene": 132,
+     "asset": 304,
+     "funcChunk": 29,
+     "byteOffset": 75,
+     "ending": 29,
+     "rawHex": "6f1d"
+    },
+    {
+     "bank": "scene",
+     "scene": 132,
+     "asset": 304,
+     "funcChunk": 36,
+     "byteOffset": 75,
+     "ending": 29,
+     "rawHex": "6f1d"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 304,
+     "scene": 132,
+     "funcChunk": 22,
+     "condChunk": 11,
+     "refOffset": 22,
+     "preds": [
+      {
+       "code": 14,
+       "name": "useItemEq",
+       "operands": [
+        97
+       ]
+      },
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        219,
+        3,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "item use (arm + use item 97)",
+      "event-switch progression (switches 219:3)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 304,
+     "scene": 132,
+     "funcChunk": 22,
+     "condChunk": 11,
+     "refOffset": 32,
+     "preds": [
+      {
+       "code": 14,
+       "name": "useItemEq",
+       "operands": [
+        94
+       ]
+      },
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        219,
+        3,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "item use (arm + use item 94)",
+      "event-switch progression (switches 219:3)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 304,
+     "scene": 132,
+     "funcChunk": 29,
+     "condChunk": 12,
+     "refOffset": 22,
+     "preds": [
+      {
+       "code": 14,
+       "name": "useItemEq",
+       "operands": [
+        97
+       ]
+      },
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        219,
+        3,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "item use (arm + use item 97)",
+      "event-switch progression (switches 219:3)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 304,
+     "scene": 132,
+     "funcChunk": 29,
+     "condChunk": 12,
+     "refOffset": 42,
+     "preds": [
+      {
+       "code": 14,
+       "name": "useItemEq",
+       "operands": [
+        95
+       ]
+      },
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        219,
+        3,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "item use (arm + use item 95)",
+      "event-switch progression (switches 219:3)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 304,
+     "scene": 132,
+     "funcChunk": 36,
+     "condChunk": 13,
+     "refOffset": 32,
+     "preds": [
+      {
+       "code": 14,
+       "name": "useItemEq",
+       "operands": [
+        94
+       ]
+      },
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        219,
+        3,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "item use (arm + use item 94)",
+      "event-switch progression (switches 219:3)"
+     ]
+    },
+    {
+     "bank": "scene",
+     "asset": 304,
+     "scene": 132,
+     "funcChunk": 36,
+     "condChunk": 13,
+     "refOffset": 42,
+     "preds": [
+      {
+       "code": 14,
+       "name": "useItemEq",
+       "operands": [
+        95
+       ]
+      },
+      {
+       "code": 3,
+       "name": "defaultSwTriple",
+       "operands": [
+        219,
+        3,
+        255,
+        255,
+        255,
+        255
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "item use (arm + use item 95)",
+      "event-switch progression (switches 219:3)"
+     ]
+    }
+   ]
+  },
+  "30": {
+   "ending": 30,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 150,
+     "asset": 322,
+     "funcChunk": 31,
+     "byteOffset": 128,
+     "ending": 30,
+     "rawHex": "6f1e"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 322,
+     "scene": 150,
+     "funcChunk": 31,
+     "condChunk": 29,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "31": {
+   "ending": 31,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "scene",
+     "scene": 154,
+     "asset": 326,
+     "funcChunk": 2,
+     "byteOffset": 107,
+     "ending": 31,
+     "rawHex": "6f1f"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "scene",
+     "asset": 326,
+     "scene": 154,
+     "funcChunk": 2,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "32": {
+   "ending": 32,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 350,
+     "funcChunk": 25,
+     "byteOffset": 178,
+     "ending": 32,
+     "rawHex": "6f20"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "system",
+     "asset": 350,
+     "scene": null,
+     "funcChunk": 25,
+     "condChunk": 24,
+     "refOffset": 7,
+     "preds": [
+      {
+       "code": 10,
+       "name": "selectSwitchEq",
+       "operands": [
+        31,
+        1
+       ]
+      }
+     ],
+     "guardClass": "satisfiable",
+     "satisfiers": [
+      "select answer (switch 31 row 1)"
+     ]
+    }
+   ]
+  },
+  "33": {
+   "ending": 33,
+   "siteCount": 3,
+   "sites": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 372,
+     "funcChunk": 7,
+     "byteOffset": 36,
+     "ending": 33,
+     "rawHex": "6f21"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 373,
+     "funcChunk": 6,
+     "byteOffset": 36,
+     "ending": 33,
+     "rawHex": "6f21"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 379,
+     "funcChunk": 3,
+     "byteOffset": 36,
+     "ending": 33,
+     "rawHex": "6f21"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "system",
+     "asset": 372,
+     "scene": null,
+     "funcChunk": 7,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 373,
+     "scene": null,
+     "funcChunk": 6,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 379,
+     "scene": null,
+     "funcChunk": 3,
+     "condChunk": 3,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "34": {
+   "ending": 34,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 373,
+     "funcChunk": 54,
+     "byteOffset": 89,
+     "ending": 34,
+     "rawHex": "6f22"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "system",
+     "asset": 373,
+     "scene": null,
+     "funcChunk": 54,
+     "condChunk": 20,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "35": {
+   "ending": 35,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 455,
+     "funcChunk": 0,
+     "byteOffset": 213,
+     "ending": 35,
+     "rawHex": "6f23"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "system",
+     "asset": 455,
+     "scene": null,
+     "funcChunk": 0,
+     "condChunk": 0,
+     "refOffset": 0,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "36": {
+   "ending": 36,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 456,
+     "funcChunk": 1,
+     "byteOffset": 22,
+     "ending": 36,
+     "rawHex": "6f24"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "system",
+     "asset": 456,
+     "scene": null,
+     "funcChunk": 1,
+     "condChunk": 1,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "37": {
+   "ending": 37,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 459,
+     "funcChunk": 1,
+     "byteOffset": 10,
+     "ending": 37,
+     "rawHex": "6f25"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "system",
+     "asset": 459,
+     "scene": null,
+     "funcChunk": 1,
+     "condChunk": 1,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "38": {
+   "ending": 38,
+   "siteCount": 1,
+   "sites": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 461,
+     "funcChunk": 2,
+     "byteOffset": 10,
+     "ending": 38,
+     "rawHex": "6f26"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "system",
+     "asset": 461,
+     "scene": null,
+     "funcChunk": 2,
+     "condChunk": 1,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  },
+  "39": {
+   "ending": 39,
+   "siteCount": 45,
+   "sites": [
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 383,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 384,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 385,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 386,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 387,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 388,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 389,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 390,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 391,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 392,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 393,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 394,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 395,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 396,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 397,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 398,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 399,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 400,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 401,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 402,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 403,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 404,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 405,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 406,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 407,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 408,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 409,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 410,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 411,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 412,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 413,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 414,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 415,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 416,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 417,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 418,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 419,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 420,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 421,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 422,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 423,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 424,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 425,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 426,
+     "funcChunk": 5,
+     "byteOffset": 10,
+     "ending": 39,
+     "rawHex": "6f27"
+    },
+    {
+     "bank": "system",
+     "scene": null,
+     "asset": 427,
+     "funcChunk": 5,
+     "byteOffset": 14,
+     "ending": 39,
+     "rawHex": "6f27"
+    }
+   ],
+   "variants": [
+    {
+     "bank": "system",
+     "asset": 383,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 384,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 385,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 386,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 387,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 388,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 389,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 390,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 391,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 392,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 393,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 394,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 395,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 396,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 397,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 398,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 399,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 400,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 401,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 402,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 403,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 404,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 405,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 406,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 407,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 408,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 409,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 410,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 411,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 412,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 413,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 414,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 415,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 416,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 417,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 418,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 419,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 420,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 421,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 422,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 423,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 424,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 425,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 426,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    },
+    {
+     "bank": "system",
+     "asset": 427,
+     "scene": null,
+     "funcChunk": 5,
+     "condChunk": 5,
+     "refOffset": 6,
+     "preds": [],
+     "guardClass": "unconditional",
+     "satisfiers": []
+    }
+   ]
+  }
+ }
+}

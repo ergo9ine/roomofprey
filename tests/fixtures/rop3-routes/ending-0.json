@@ -1,0 +1,341 @@
+{
+ "ending": 0,
+ "status": "VERIFIED-MODEL",
+ "title": "성급한 믿음",
+ "section": 0,
+ "site": {
+  "scene": 15,
+  "funcChunk": 32,
+  "byteOffset": 152,
+  "op": 18,
+  "arg": 0
+ },
+ "needs": [
+  {
+   "kind": "select",
+   "idx": 74,
+   "condChunk": 18,
+   "depth": 0
+  },
+  {
+   "kind": "event",
+   "id": 111,
+   "depth": 0
+  },
+  {
+   "kind": "event",
+   "id": 120,
+   "depth": 0
+  },
+  {
+   "kind": "cursor",
+   "value": 1,
+   "depth": 1
+  },
+  {
+   "kind": "item",
+   "id": 20,
+   "depth": 1
+  },
+  {
+   "kind": "useitemArm",
+   "id": 20,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 119,
+   "depth": 1
+  },
+  {
+   "kind": "usechar",
+   "id": 1,
+   "depth": 2
+  },
+  {
+   "kind": "item",
+   "id": 7,
+   "depth": 2
+  },
+  {
+   "kind": "useitemArm",
+   "id": 7,
+   "depth": 2
+  },
+  {
+   "kind": "event",
+   "id": 15,
+   "depth": 2
+  },
+  {
+   "kind": "event",
+   "id": 132,
+   "depth": 2
+  },
+  {
+   "kind": "item",
+   "id": 62,
+   "depth": 2
+  },
+  {
+   "kind": "useitemArm",
+   "id": 62,
+   "depth": 2
+  },
+  {
+   "kind": "event",
+   "id": 118,
+   "depth": 2
+  }
+ ],
+ "steps": [
+  {
+   "n": 0,
+   "beforeMap": 1,
+   "action": {
+    "enter": 15
+   },
+   "bank": {
+    "mapId": 15,
+    "wait": null,
+    "events": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     16,
+     0,
+     0,
+     0,
+     1
+    ],
+    "char": [
+     80
+    ],
+    "keyword": [
+     170,
+     168,
+     0,
+     0,
+     0,
+     32
+    ],
+    "select": [],
+    "situ": [],
+    "mission": [],
+    "profile": [
+     128,
+     0,
+     8
+    ],
+    "passChar": [
+     16
+    ],
+    "inventory": [
+     54,
+     0
+    ],
+    "heroChar": 0,
+    "useDataChar": 0,
+    "useData": [
+     -1,
+     -1
+    ],
+    "cursorType": 0,
+    "charHp": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "rTimerOn": false,
+    "tickTimeS": -1,
+    "tickEvtNum": -1,
+    "timerLimit": 0,
+    "profileEndings": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "clearCount": 0
+   }
+  },
+  {
+   "n": 1,
+   "beforeMap": 15,
+   "action": {
+    "door": 6
+   },
+   "bank": {
+    "mapId": 15,
+    "wait": "gameover",
+    "events": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     16,
+     0,
+     0,
+     0,
+     1
+    ],
+    "char": [
+     80
+    ],
+    "keyword": [
+     170,
+     168,
+     0,
+     0,
+     0,
+     32
+    ],
+    "select": [],
+    "situ": [],
+    "mission": [
+     16
+    ],
+    "profile": [
+     128,
+     0,
+     8
+    ],
+    "passChar": [
+     16
+    ],
+    "inventory": [
+     54,
+     0
+    ],
+    "heroChar": 0,
+    "useDataChar": 0,
+    "useData": [
+     -1,
+     -1
+    ],
+    "cursorType": 0,
+    "charHp": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "rTimerOn": false,
+    "tickTimeS": -1,
+    "tickEvtNum": -1,
+    "timerLimit": 0,
+    "profileEndings": [
+     1,
+     0,
+     0,
+     0
+    ],
+    "clearCount": 0
+   }
+  }
+ ],
+ "picks": [
+  0,
+  2
+ ],
+ "openingBank": {
+  "mapId": 1,
+  "wait": null,
+  "events": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   16
+  ],
+  "char": [
+   80
+  ],
+  "keyword": [
+   170,
+   168,
+   0,
+   0,
+   0,
+   32
+  ],
+  "select": [],
+  "situ": [],
+  "mission": [],
+  "profile": [
+   128,
+   0,
+   8
+  ],
+  "passChar": [
+   16
+  ],
+  "inventory": [
+   54,
+   0
+  ],
+  "heroChar": 0,
+  "useDataChar": 0,
+  "useData": [
+   -1,
+   -1
+  ],
+  "cursorType": 0,
+  "charHp": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "rTimerOn": false,
+  "tickTimeS": -1,
+  "tickEvtNum": -1,
+  "timerLimit": 0,
+  "profileEndings": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "clearCount": 0
+ },
+ "terminal": {
+  "kind": "gameover",
+  "mapId": 15,
+  "gameoverId": 0,
+  "profileEndings": [
+   1,
+   0,
+   0,
+   0
+  ]
+ },
+ "navigation": {
+  "navigated": false,
+  "facadeEnters": 1,
+  "inEngineTransitions": 0
+ }
+}

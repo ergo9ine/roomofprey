@@ -1,0 +1,537 @@
+{
+  "frozenKind": "certification-evidence/v1",
+  "runId": "run-20260917-163445-o01b6",
+  "sourceRunDir": ".analysis/qa/run-20260917-163445-o01b6",
+  "game": 2,
+  "filter": "rop2-",
+  "gitHead": "1bd4f69f22854a225f4bb40a713c1e32b40bbd1d",
+  "status": "FAIL",
+  "counts": {
+    "total": 71,
+    "pass": 70,
+    "fail": 1,
+    "skipped": 0
+  },
+  "drift": [],
+  "plannedIds": [
+    "rop2-boot-first-room",
+    "rop2-opening-play",
+    "rop2-sprites-in-scene",
+    "rop2-hf-dialogue",
+    "rop2-op20-minigame",
+    "rop2-normal-touch-first-room",
+    "rop2-title-audio-bgm",
+    "rop2-save-continue-run",
+    "rop2-minigame-touch-success",
+    "rop2-minigame-slot2-digi",
+    "rop2-minigame-slot0-never-launched",
+    "rop2-minigame-slot6-balance",
+    "rop2-minigame-slot9-balance",
+    "rop2-minigame-slot3-digi",
+    "rop2-minigame-slot1-ana",
+    "rop2-minigame-slot4-timing",
+    "rop2-minigame-slot5-clock",
+    "rop2-minigame-slot7-puzzle",
+    "rop2-native-combine-menu",
+    "rop2-native-disassemble-menu",
+    "rop2-native-menu-leaves",
+    "rop2-native-menu-content-leaves",
+    "rop2-credits-roll",
+    "rop2-collection-hub",
+    "rop2-acquisition-popup",
+    "rop2-select-choice",
+    "rop2-world-tap-object-event",
+    "rop2-world-tap-door-transition",
+    "rop2-world-tap-banner-gate",
+    "rop2-world-tap-edge-cross",
+    "fresh-chain-rop2-gameover-return",
+    "rop2-notebook-content",
+    "fresh-chain-rop2-ending21-native",
+    "fresh-chain-rop2-ending22-native",
+    "fresh-chain-rop2-ending24-native",
+    "fresh-chain-rop2-ending25-native",
+    "fresh-chain-rop2-ending26-native",
+    "fresh-chain-rop2-ending27-native",
+    "fresh-chain-rop2-fast-ending0",
+    "fresh-chain-rop2-fast-ending1",
+    "fresh-chain-rop2-fast-ending2",
+    "fresh-chain-rop2-fast-ending3",
+    "fresh-chain-rop2-fast-ending4",
+    "fresh-chain-rop2-fast-ending5",
+    "fresh-chain-rop2-fast-ending6",
+    "fresh-chain-rop2-fast-ending7",
+    "fresh-chain-rop2-fast-ending8",
+    "fresh-chain-rop2-fast-ending9",
+    "fresh-chain-rop2-fast-ending10",
+    "fresh-chain-rop2-fast-ending11",
+    "fresh-chain-rop2-fast-ending12",
+    "fresh-chain-rop2-fast-ending13",
+    "fresh-chain-rop2-fast-ending14",
+    "fresh-chain-rop2-fast-ending15",
+    "fresh-chain-rop2-fast-ending16",
+    "fresh-chain-rop2-fast-ending17",
+    "fresh-chain-rop2-fast-ending18",
+    "fresh-chain-rop2-fast-ending19",
+    "fresh-chain-rop2-fast-ending20",
+    "fresh-chain-rop2-fast-ending21",
+    "fresh-chain-rop2-fast-ending22",
+    "fresh-chain-rop2-fast-ending23",
+    "fresh-chain-rop2-fast-ending24",
+    "fresh-chain-rop2-fast-ending25",
+    "fresh-chain-rop2-fast-ending26",
+    "fresh-chain-rop2-fast-ending27",
+    "fresh-chain-rop2-fast-ending28",
+    "fresh-chain-rop2-fast-ending29",
+    "fresh-chain-rop2-nav",
+    "fresh-chain-rop2-hubopen",
+    "rop2-mobile-softkey-menu-skip"
+  ],
+  "completedIds": [
+    "rop2-boot-first-room",
+    "rop2-opening-play",
+    "rop2-sprites-in-scene",
+    "rop2-hf-dialogue",
+    "rop2-op20-minigame",
+    "rop2-normal-touch-first-room",
+    "rop2-title-audio-bgm",
+    "rop2-save-continue-run",
+    "rop2-minigame-touch-success",
+    "rop2-minigame-slot2-digi",
+    "rop2-minigame-slot0-never-launched",
+    "rop2-minigame-slot6-balance",
+    "rop2-minigame-slot9-balance",
+    "rop2-minigame-slot3-digi",
+    "rop2-minigame-slot1-ana",
+    "rop2-minigame-slot4-timing",
+    "rop2-minigame-slot5-clock",
+    "rop2-minigame-slot7-puzzle",
+    "rop2-native-combine-menu",
+    "rop2-native-disassemble-menu",
+    "rop2-native-menu-leaves",
+    "rop2-native-menu-content-leaves",
+    "rop2-credits-roll",
+    "rop2-collection-hub",
+    "rop2-acquisition-popup",
+    "rop2-select-choice",
+    "rop2-world-tap-object-event",
+    "rop2-world-tap-door-transition",
+    "rop2-world-tap-banner-gate",
+    "rop2-world-tap-edge-cross",
+    "fresh-chain-rop2-gameover-return",
+    "rop2-notebook-content",
+    "fresh-chain-rop2-ending21-native",
+    "fresh-chain-rop2-ending22-native",
+    "fresh-chain-rop2-ending24-native",
+    "fresh-chain-rop2-ending25-native",
+    "fresh-chain-rop2-ending26-native",
+    "fresh-chain-rop2-ending27-native",
+    "fresh-chain-rop2-fast-ending0",
+    "fresh-chain-rop2-fast-ending1",
+    "fresh-chain-rop2-fast-ending2",
+    "fresh-chain-rop2-fast-ending3",
+    "fresh-chain-rop2-fast-ending4",
+    "fresh-chain-rop2-fast-ending5",
+    "fresh-chain-rop2-fast-ending6",
+    "fresh-chain-rop2-fast-ending7",
+    "fresh-chain-rop2-fast-ending8",
+    "fresh-chain-rop2-fast-ending9",
+    "fresh-chain-rop2-fast-ending10",
+    "fresh-chain-rop2-fast-ending11",
+    "fresh-chain-rop2-fast-ending12",
+    "fresh-chain-rop2-fast-ending13",
+    "fresh-chain-rop2-fast-ending14",
+    "fresh-chain-rop2-fast-ending15",
+    "fresh-chain-rop2-fast-ending16",
+    "fresh-chain-rop2-fast-ending17",
+    "fresh-chain-rop2-fast-ending18",
+    "fresh-chain-rop2-fast-ending19",
+    "fresh-chain-rop2-fast-ending20",
+    "fresh-chain-rop2-fast-ending21",
+    "fresh-chain-rop2-fast-ending22",
+    "fresh-chain-rop2-fast-ending23",
+    "fresh-chain-rop2-fast-ending24",
+    "fresh-chain-rop2-fast-ending25",
+    "fresh-chain-rop2-fast-ending26",
+    "fresh-chain-rop2-fast-ending27",
+    "fresh-chain-rop2-fast-ending28",
+    "fresh-chain-rop2-fast-ending29",
+    "fresh-chain-rop2-nav",
+    "fresh-chain-rop2-hubopen",
+    "rop2-mobile-softkey-menu-skip"
+  ],
+  "missingIds": [],
+  "cases": [
+    {
+      "id": "rop2-boot-first-room",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-opening-play",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-sprites-in-scene",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-hf-dialogue",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-op20-minigame",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-normal-touch-first-room",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-title-audio-bgm",
+      "status": "FAIL",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-save-continue-run",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-minigame-touch-success",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-minigame-slot2-digi",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-minigame-slot0-never-launched",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-minigame-slot6-balance",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-minigame-slot9-balance",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-minigame-slot3-digi",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-minigame-slot1-ana",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-minigame-slot4-timing",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-minigame-slot5-clock",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-minigame-slot7-puzzle",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-native-combine-menu",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-native-disassemble-menu",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-native-menu-leaves",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-native-menu-content-leaves",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-credits-roll",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-collection-hub",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-acquisition-popup",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-select-choice",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-world-tap-object-event",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-world-tap-door-transition",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-world-tap-banner-gate",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-world-tap-edge-cross",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-gameover-return",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-notebook-content",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-ending21-native",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-ending22-native",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-ending24-native",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-ending25-native",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-ending26-native",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-ending27-native",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending0",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending1",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending2",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending3",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending4",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending5",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending6",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending7",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending8",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending9",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending10",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending11",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending12",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending13",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending14",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending15",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending16",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending17",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending18",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending19",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending20",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending21",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending22",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending23",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending24",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending25",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending26",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending27",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending28",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-fast-ending29",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-nav",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "fresh-chain-rop2-hubopen",
+      "status": "PASS",
+      "layer": "browser-live"
+    },
+    {
+      "id": "rop2-mobile-softkey-menu-skip",
+      "status": "PASS",
+      "layer": "browser-live"
+    }
+  ],
+  "failures": [
+    {
+      "id": "rop2-title-audio-bgm",
+      "failure": "the autoplay-block marker is published either way"
+    }
+  ],
+  "sha256OriginalReport": "3fe72b32dfae5e1e43905ef4a6ccffb0ef714d9b7049cd370d3359443836e925",
+  "originalBytes": 940260,
+  "stripped": [
+    "fingerprints.before/after (~980 file-hash entries each, ~300KB): per-commit file hashes, churn every commit, irrelevant to PASS/drift claim",
+    "per-case bulky logs: eventsTail, details, coverage maps, console/page error dumps, requestFailures, expectedMediaCancellations",
+    "gitignored artifact pointers: eventsPath/observationsPath/storagePath/terminalInspectorPath + entire artifacts/ dirs (66-73 PNG screenshots per run, MBs) committed nowhere",
+    "machine/ephemeral values: chrome.executable absolute Windows path, baseUrl ephemeral port, elapsedMs/start/end timings, workersUsed, maxObservedActiveCases",
+    "timings/warnings/caseBudgets/mediaPolicy dumps: not part of the certification criterion"
+  ],
+  "certifying": false,
+  "note": "LATEST game-2 rop2- sweep at freeze time: 70/71, rop2-title-audio-bgm FAIL (autoplay-block marker published either way, environment-shaped). Frozen so the 71/71 pin cannot silently pose as current. Rename note (opening-play rewrite): the lane the frozen run exercised as rop2-opening-drain was RENAMED IN PLACE to rop2-opening-play when the pack-2 opening started PLAYING through the pump (1bfaa24) — same lane, same run, newer label; the id lists here carry the current name, no new case was exercised."
+}

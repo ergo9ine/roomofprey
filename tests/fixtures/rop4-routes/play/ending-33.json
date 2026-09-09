@@ -1,0 +1,77 @@
+{
+  "ending": 33,
+  "source": "ending-33.json",
+  "status": "GUARD-HELD",
+  "corpusStatus": "VERIFIED-STATIC",
+  "steps": [
+    {
+      "at": "title",
+      "act": "newgame",
+      "target": { "control": "newgame" },
+      "expect": { "scene": 0 },
+      "evidence": "boot funnel as ending 30"
+    },
+    {
+      "at": "scene:48",
+      "act": "tap",
+      "target": { "site": "scene:48", "wantCond": 5, "producingCell": "NONE" },
+      "expect": { "blocked": "NO-PRODUCER" },
+      "evidence": "blocking guard G-HUB (map 26 zero rows, no dynamic supplier on scene 48) — the whole right-hand episode component (349 + banks 350..427) is sealed behind it"
+    },
+    {
+      "at": "bank:349",
+      "act": "route",
+      "target": { "boundary": "hub entry (G-HUB-blocked; loadMap(349) in the VM proof)", "arm": "route dst 4 (C4 -> F18 -> v113) or 6 (C6 -> F17 -> v138): the room-walk corridors; bank 350 (ending 32's bank) is the entry point of the 351..371 tail" },
+      "expect": { "note": "tail walk" },
+      "evidence": "349 conds C1..C8 bare->F1/F3/F4/F18/F16/F17/F19/F20, dispatched only by op41 route answers (ROP4_ROUTE_TABLE dsts); tail measured op80 hops: 350 F9@12 -> v179 (C12 tap, arm situSwitchEq(11) — situ 11 is set by 350's F24, the select-row-0 answer, or by F0's sibling), then 351 F37@8 -> 352 F29@8 -> 353 F7@12 -> 354 F7@12 -> 355 F13@12 -> 358 F12@12 -> 359 F6@12 -> 360 F9@12 -> 361 F11@12 -> 362 F8@12 -> 363 F11@12 -> 364 F6@12 -> 365 F10@12 -> 366 F10@12 -> 367 F8@18 -> 370 F0@822 -> 371; 371 C9 (door evt 9 measured, df154_0 doors {8,9,10}) BARE -> F6 -> op80[200]@12 -> bank 372"
+    },
+    {
+      "at": "bank:372",
+      "act": "walk",
+      "target": { "site": "bank:372", "wantCond": 3, "producingCell": "NONE-within-bank", "candidate-supplier": "the global chapter-clock zero handoff dispatches evt 3 on the bank the player is STANDING on (@0x92854 CheckAndDoEvent(-1,3) — the idiom proven live for ending 31); armed clocks exist on Y358 F10@128 (op44[180,0,1]) and Y373 F51@102/F52@80 (op44[120,0,1] + op46[0,0,3]); expiring one while on 372 opens C3 -> F7" },
+      "expect": { "blocked": "DISPATCHER-UNRESOLVED" },
+      "evidence": "bank 372 is a walkable script bank (mapFile 155: doors {11,12}, zones {6,7,8,9,10,13..18}) but NO row carries evtIdx 3, no 372 func dispatches evt 3 (no op35[3]/op41/op38/3 with value 3), and 372's own op44 site (F34@17) is the STOP arm. The frozen route's 'system-chain' name is by family only (routes.md honest gap #3). Blocking guard G-EVT3(372)."
+    },
+    {
+      "at": "bank:372",
+      "act": "advance",
+      "target": { "site": "bank:372 F7", "run": [108, 255, 109, 61, 109, 20, 108, 255, 109, 62, 26, 111], "hold": "op26 gameover @35, site op111[33]@36" },
+      "expect": { "ending": 33, "endBit": 1, "scene": 372 },
+      "evidence": "VM proof: tests/rop4-play-routes-E4.test.js case 'E33' — loadMap(372) boundary, gate dispatchEvent(255,3) NAMED AS THE DOCUMENTED STAND-IN for the evt-3 zero handoff (the handoff itself is proven live in the E31 case), dialogues advanced, gameover released through resolveGameOver (FreeGameOver @0x809a0) -> ending effect id 33 + profile bit 1. Twins (same op111[33]): Y373 F6@36 and Y379 F3@36, both behind the same evt-3 handoff (their banks carry the same no-evt-3-row shape)."
+    }
+  ],
+  "guards": [
+    {
+      "kind": "switch",
+      "id": "buyItems[1] slot 2 + G-HUB (48 C5 dispatcher)",
+      "satisfiedBy": "NOT-SATISFIABLE in-port (see ending-30 guards)",
+      "evidence": "cond-0 @0x8bbc4; roots.md §1 method re-run for C5/C7"
+    },
+    {
+      "kind": "timer",
+      "id": "G-EVT3: supplier of evt 3 on bank 372 (gate of the site func F7)",
+      "satisfiedBy": "player-carried armed clock expiring while standing on 372 (candidate: Y358 F10 or Y373 F51/F52 arms — THEIR queueing conds (358 C10?, 373 C18) have no placement rows and no in-bank dispatchers measured — unresolved)",
+      "evidence": "maps.json census for df155/df156/df141 evtIdx sets (measured in the E4 test 'gate cond rows' case)"
+    }
+  ],
+  "terminal": {
+    "site": {
+      "bank": "system",
+      "scene": null,
+      "asset": 372,
+      "funcChunk": 7,
+      "byteOffset": 36,
+      "rawHex": "6f21"
+    },
+    "presentation": "gameover",
+    "returnBy": "state"
+  },
+  "alternatives": [
+    "twin site Y373 F6@36 (C3, same evt-3 shape; bank 373 is entered from 372's C11 taps -> F28/F29/F31 -> v201)",
+    "twin site Y379 F3@36 (C3; Y379 entered from 373 C11 tap [useItemEq(173)] -> F39 -> op80 v207; item 173 IS granted on 373 by F34@24)"
+  ],
+  "unresolved": [
+    "the 351..371 tail per-hop dispatchers (entry auto vs door-row taps): rows are measured (all banks carry door evts 6..15), arm enumeration is the corridor's live-discovery layer",
+    "which armed-clock room's timer the native flow carries to 372 (358 vs 373), and the queueing cond of Y358 F10 / Y373 F51/F52"
+  ]
+}

@@ -1,0 +1,250 @@
+{
+  "CreateFrame": {
+    "cmp_r0_1e": {
+      "addr": "0x00097fa8",
+      "word": "0xe350001e"
+    },
+    "addls_pc": {
+      "addr": "0x00097fac",
+      "word": "0x908ff100"
+    },
+    "table_base": "0x00097fb4",
+    "sub15_slot": {
+      "addr": "0x00097ff0",
+      "word": "0xea000148"
+    },
+    "alloc_size": {
+      "addr": "0x00098520",
+      "word": "0xe3a00088"
+    },
+    "ctor_call": {
+      "addr": "0x0009852c",
+      "word": "0xeb007121"
+    }
+  },
+  "MiniMap_Init": {
+    "read_room_id": {
+      "addr": "0x000b47d4",
+      "word": "0xe1d510b4"
+    },
+    "table9_row_pitch": {
+      "addr": "0x000b47d0",
+      "word": "0xe3a0c00c"
+    },
+    "table9_ptr": {
+      "addr": "0x000b47e4",
+      "word": "0xe590003c"
+    },
+    "read_map_id": {
+      "addr": "0x000b47f4",
+      "word": "0xe7d03003"
+    },
+    "store_map_id": {
+      "addr": "0x000b47fc",
+      "word": "0xe5c43084"
+    },
+    "set_minimap_switch": {
+      "addr": "0x000b4804",
+      "word": "0xebff797c"
+    },
+    "comp0_single": {
+      "addr": "0x000b4814",
+      "word": "0xebfe535a"
+    },
+    "comp7_single": {
+      "addr": "0x000b4884",
+      "word": "0xebfe533e"
+    },
+    "comp8_activate": {
+      "addr": "0x000b4894",
+      "word": "0xebfe52cb"
+    },
+    "comp10_activate": {
+      "addr": "0x000b48a4",
+      "word": "0xebfe52c7"
+    },
+    "comp8_action_show": {
+      "addr": "0x000b48b0",
+      "word": "0xe3a0200d"
+    },
+    "comp11_action_floor": {
+      "addr": "0x000b48c4",
+      "word": "0xe1d428d4"
+    },
+    "load_csv_10": {
+      "addr": "0x000b48d8",
+      "word": "0xebfe6bf7"
+    },
+    "load_map_img": {
+      "addr": "0x000b48f0",
+      "word": "0xebfffe38"
+    },
+    "load_marker_img": {
+      "addr": "0x000b4900",
+      "word": "0xebfffe34"
+    }
+  },
+  "MiniMap_PreRender": {
+    "clear_color": {
+      "addr": "0x000b4658",
+      "word": "0xe3a014ff"
+    },
+    "draw_single_0": {
+      "addr": "0x000b4694",
+      "word": "0xebfe54b2"
+    },
+    "draw_single_7": {
+      "addr": "0x000b4704",
+      "word": "0xebfe5496"
+    },
+    "fill_rect_h": {
+      "addr": "0x000b4708",
+      "word": "0xe3a0c0f0"
+    },
+    "fill_rect_w": {
+      "addr": "0x000b4728",
+      "word": "0xe3a03d05"
+    },
+    "fill_rect_call": {
+      "addr": "0x000b4730",
+      "word": "0xebffa08e"
+    },
+    "bg_color": {
+      "addr": "0x000b473c",
+      "word": "0xff6e685c"
+    }
+  },
+  "MiniMap_PostRender": {
+    "comp8_action_check": {
+      "addr": "0x000b4374",
+      "word": "0xe3a01008"
+    },
+    "font_color": {
+      "addr": "0x000b4634",
+      "word": "0x00222222"
+    },
+    "font_outcolor": {
+      "addr": "0x000b4638",
+      "word": "0x00cbc4ba"
+    },
+    "room_name_x": {
+      "addr": "0x000b43fc",
+      "word": "0xe2833005"
+    },
+    "room_name_y": {
+      "addr": "0x000b441c",
+      "word": "0xe24bb050"
+    },
+    "title_x": {
+      "addr": "0x000b4480",
+      "word": "0xe2433062"
+    },
+    "title_y": {
+      "addr": "0x000b44a0",
+      "word": "0xe28bb048"
+    },
+    "desc_x": {
+      "addr": "0x000b4518",
+      "word": "0xe24bb062"
+    },
+    "desc_y": {
+      "addr": "0x000b451c",
+      "word": "0xe2899059"
+    },
+    "map_img_x": {
+      "addr": "0x000b456c",
+      "word": "0xe242203b"
+    },
+    "map_img_y": {
+      "addr": "0x000b4574",
+      "word": "0xe243303f"
+    },
+    "marker_guard": {
+      "addr": "0x000b45c8",
+      "word": "0xe3730001"
+    },
+    "marker_frame4": {
+      "addr": "0x000b45f0",
+      "word": "0xe3a04004"
+    },
+    "marker_x": {
+      "addr": "0x000b4608",
+      "word": "0xe242203b"
+    },
+    "marker_y": {
+      "addr": "0x000b460c",
+      "word": "0xe243303f"
+    }
+  },
+  "MiniMap_Touch": {
+    "release_cmp_c": {
+      "addr": "0x000b4298",
+      "word": "0xe351000c"
+    },
+    "release_ignore": {
+      "addr": "0x000b42ac",
+      "word": "0xe8bd8070"
+    },
+    "release_action_close": {
+      "addr": "0x000b42e4",
+      "word": "0xe3a0200e"
+    },
+    "release_sfx": {
+      "addr": "0x000b42f8",
+      "word": "0xe2811002"
+    },
+    "endframe_cmp_close": {
+      "addr": "0x000b4234",
+      "word": "0xe352000e"
+    },
+    "endframe_changeframe_3_2": {
+      "addr": "0x000b4248",
+      "word": "0xeaff8e5e"
+    }
+  },
+  "LoadCsvData": {
+    "cmp_r4_c": {
+      "addr": "0x0004f8f8",
+      "word": "0xe354000c"
+    },
+    "addls_pc": {
+      "addr": "0x0004f8fc",
+      "word": "0x908ff104"
+    },
+    "table_base": "0x0004f904",
+    "table9_slot": {
+      "addr": "0x0004f928",
+      "word": "0xea000010"
+    },
+    "table10_slot": {
+      "addr": "0x0004f92c",
+      "word": "0xea00000b"
+    },
+    "table9_row_pitch": {
+      "addr": "0x0004e7b0",
+      "word": "0xe3a0300c"
+    },
+    "table10_row_pitch": {
+      "addr": "0x0004e6e0",
+      "word": "0xe1a00180"
+    }
+  },
+  "VisitedBank": {
+    "get_base_1680": {
+      "addr": "0x00090f64",
+      "word": "0xe2801d5a"
+    },
+    "get_base_2e": {
+      "addr": "0x00090f68",
+      "word": "0xe281102e"
+    },
+    "set_guard_4a": {
+      "addr": "0x00092dfc",
+      "word": "0xe351004a"
+    },
+    "tail_mission_19": {
+      "addr": "0x00092ee8",
+      "word": "0xe3a01013"
+    }
+  }
+}

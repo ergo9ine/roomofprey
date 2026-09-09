@@ -1,0 +1,250 @@
+{
+  "format": "roomofprey4-mapfile-link-v1",
+  "scene": 51,
+  "mapFile": 38,
+  "header": {
+    "widths": [
+      1,
+      2,
+      1
+    ],
+    "mapFile": 38,
+    "bgm": 255,
+    "entry": 3,
+    "bg": 3
+  },
+  "bankSizes": {
+    "funcs": 8,
+    "conds": 8
+  },
+  "doors": [
+    {
+      "x": 14,
+      "y": 103,
+      "w": 24,
+      "h": 37,
+      "evtIdx": 10,
+      "hasEvent": true
+    }
+  ],
+  "zones": [
+    {
+      "x": 218,
+      "y": 81,
+      "w": 29,
+      "h": 62,
+      "evtIdx": 11,
+      "hasEvent": true
+    },
+    {
+      "x": 251,
+      "y": 81,
+      "w": 31,
+      "h": 88,
+      "evtIdx": 11,
+      "hasEvent": true
+    },
+    {
+      "x": 287,
+      "y": 83,
+      "w": 35,
+      "h": 107,
+      "evtIdx": 11,
+      "hasEvent": true
+    },
+    {
+      "x": 131,
+      "y": 8,
+      "w": 41,
+      "h": 31,
+      "evtIdx": 12,
+      "hasEvent": true
+    },
+    {
+      "x": 8,
+      "y": 16,
+      "w": 22,
+      "h": 14,
+      "evtIdx": 12,
+      "hasEvent": true
+    },
+    {
+      "x": 246,
+      "y": 21,
+      "w": 38,
+      "h": 22,
+      "evtIdx": 12,
+      "hasEvent": true
+    },
+    {
+      "x": 52,
+      "y": 4,
+      "w": 67,
+      "h": 50,
+      "evtIdx": 19,
+      "hasEvent": true
+    },
+    {
+      "x": 179,
+      "y": 2,
+      "w": 62,
+      "h": 54,
+      "evtIdx": 19,
+      "hasEvent": true
+    },
+    {
+      "x": 101,
+      "y": 90,
+      "w": 80,
+      "h": 41,
+      "evtIdx": 21,
+      "hasEvent": true
+    },
+    {
+      "x": 144,
+      "y": 149,
+      "w": 70,
+      "h": 54,
+      "evtIdx": 13,
+      "hasEvent": true
+    },
+    {
+      "x": 48,
+      "y": 146,
+      "w": 66,
+      "h": 38,
+      "evtIdx": 15,
+      "hasEvent": true
+    },
+    {
+      "x": 29,
+      "y": 200,
+      "w": 60,
+      "h": 27,
+      "evtIdx": 16,
+      "hasEvent": true
+    },
+    {
+      "x": 21,
+      "y": 145,
+      "w": 23,
+      "h": 11,
+      "evtIdx": 20,
+      "hasEvent": true
+    },
+    {
+      "x": 19,
+      "y": 175,
+      "w": 25,
+      "h": 22,
+      "evtIdx": 15,
+      "hasEvent": true
+    },
+    {
+      "x": 58,
+      "y": 92,
+      "w": 18,
+      "h": 12,
+      "evtIdx": 18,
+      "hasEvent": true
+    },
+    {
+      "x": 43,
+      "y": 113,
+      "w": 14,
+      "h": 15,
+      "evtIdx": 17,
+      "hasEvent": true
+    },
+    {
+      "x": 74,
+      "y": 124,
+      "w": 17,
+      "h": 17,
+      "evtIdx": 22,
+      "hasEvent": true
+    },
+    {
+      "x": 120,
+      "y": 170,
+      "w": 18,
+      "h": 51,
+      "evtIdx": 23,
+      "hasEvent": true
+    }
+  ],
+  "colAni": [
+    {
+      "imgIdx": 21,
+      "x": 236,
+      "y": 152,
+      "evtIdx": 6,
+      "hasEvent": true
+    },
+    {
+      "imgIdx": 22,
+      "x": 208,
+      "y": 187,
+      "evtIdx": 7,
+      "hasEvent": true
+    },
+    {
+      "imgIdx": 23,
+      "x": 157,
+      "y": 116,
+      "evtIdx": 8,
+      "hasEvent": true
+    },
+    {
+      "imgIdx": 24,
+      "x": 197,
+      "y": 112,
+      "evtIdx": 9,
+      "hasEvent": true
+    },
+    {
+      "imgIdx": 25,
+      "x": 28,
+      "y": 122,
+      "evtIdx": 10,
+      "hasEvent": true
+    }
+  ],
+  "ncolAni": [],
+  "par": [],
+  "link": {
+    "kind": "colAni",
+    "objIdx": 1,
+    "placement": {
+      "imgIdx": 22,
+      "x": 208,
+      "y": 187,
+      "evtIdx": 7,
+      "hasEvent": true
+    },
+    "spriteDef": "df960_0",
+    "spriteAction1Dir0Cell0Box": {
+      "x": -2,
+      "y": -2,
+      "w": 6,
+      "h": 3
+    },
+    "armedRectGivenAction1": {
+      "x": 206,
+      "y": 185,
+      "w": 6,
+      "h": 3
+    },
+    "condId": 7,
+    "condHex": "07",
+    "funcId": 7,
+    "funcByteLength": 271,
+    "funcTail16": "0a7801065c007801075d007100502900",
+    "op80": [
+      {
+        "offset": 268,
+        "target": 41
+      }
+    ]
+  }
+}

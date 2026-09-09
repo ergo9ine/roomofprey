@@ -1,0 +1,21 @@
+{
+ "size": 5506,
+ "sizeHex": "0x1582",
+ "base": "zero-filled DGame record (native memset base); timers zero = disarmed PENDING verify that TimerOn(0)/InsTimerOn(0) are no-ops (@0x92964/@0x91bd8)",
+ "chapter": "example: any chapter gated by cond-8 param cells + cond-3 event bits (exact scene chosen by the VM caller via enterMap; gd+0x00/DGame+0x02 name UNKNOWN, not assigned)",
+ "dgame": {
+  "+0x46": "15 param s8 cells: set each chapter-needed cell to 10 (max corpus threshold 10 <= clamp 10), others 0",
+  "+0x55": "char-main bytes (3 B)",
+  "+0x5B": "event bank bits for the chapter entry events (cond 3), 0xA3 B",
+  "+0xFE": "situ-A bits (cond 11), 8 B",
+  "+0x106": "situ-B bits, 0x17 B",
+  "+0x157D": "menu bytes, 4 B (default 0 = closed)"
+ },
+ "common": {
+  "note": "companion Common record (0x6A B), zero-filled except",
+  "+0x01": "ending bits for route gates (11 B, ids 0..39; 40..43 slack)",
+  "+0x10": "char-mirror agreeing with DGame char-main per the op110 1-gate (3 B)",
+  "+0x2A": "keyword bits for cond 7 (51 B, ids 0..199)"
+ },
+ "notCovered": "select bank gd+0x309 is run-only (no record copy): routes needing cond-10 select state cannot start mid-route from a save; drive the select UI first or fail closed"
+}

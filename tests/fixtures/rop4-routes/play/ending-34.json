@@ -1,0 +1,80 @@
+{
+  "ending": 34,
+  "source": "ending-34.json",
+  "status": "GUARD-HELD",
+  "corpusStatus": "VERIFIED-STATIC",
+  "steps": [
+    {
+      "at": "title",
+      "act": "newgame",
+      "target": { "control": "newgame" },
+      "expect": { "scene": 0 },
+      "evidence": "boot funnel as ending 30"
+    },
+    {
+      "at": "scene:48",
+      "act": "tap",
+      "target": { "site": "scene:48", "wantCond": 5, "producingCell": "NONE" },
+      "expect": { "blocked": "NO-PRODUCER" },
+      "evidence": "blocking guard G-HUB (identical to ending 30/33)"
+    },
+    {
+      "at": "bank:372",
+      "act": "tap",
+      "target": { "site": "bank:372", "kind": "door", "evtIdx": 11, "mapFile": 155, "arm": "C11 arm [defaultSwTriple(168,4)=1192]->F28 / [3:163,4(1187)]... whose tail op80[201] -> bank 373" },
+      "expect": { "scene": 373 },
+      "evidence": "measured: Y372 F28@93, F29@15, F31@15, F49@23 all end op80 v201 -> asset 373; door row evt 11 measured on df155_0 (doors {11,12}). The switch arms (1192/1187/1196...) are the 372 room puzzle; F29/F31 arms [BARE... via C11 order] reach the same hop."
+    },
+    {
+      "at": "bank:373",
+      "act": "qte",
+      "target": { "site": "bank:373", "wantFunc": "F20 (op38[50,50,3,1,18,20] — lose event 20 -> C20)", "arm": "C7 arm1 [defaultSwTriple(179,4)=1203 && contextByte(5) && useItemEq(171)] -> F20" },
+      "expect": { "blocked": "CONTEXT-GATE-NO-WRITER" },
+      "evidence": "the ONLY in-bank suppliers of evt 20 are the op38@F18/F20 lose-legs (measured). F20 (and F18) sit behind contextByteEq(5) — cond 9 (case @0x8bd44, `ldrsb [g+0x90]+0x1855`) whose writer is UNAUDITED in the corpus (state4.js contextByte note: 'Writer unaudited; default 0') — plus event switch 1203 (writer S373 F25@55, F25 queued by C8 arm [useItemEq(131)] and item 131 has no op48/op49 granter on 373) — blocking guard G-CTX5. The QTE itself is real input; its launcher is not reachable."
+    },
+    {
+      "at": "bank:373",
+      "act": "advance",
+      "target": { "site": "bank:373 F54", "run": [109, 15, 108, 7, 108, 255, 109, 62, 26, 111], "hold": "op26 gameover @88, site op111[34]@89" },
+      "expect": { "ending": 34, "endBit": 1, "scene": 373 },
+      "evidence": "VM proof: tests/rop4-play-routes-E4.test.js case 'E34' — loadMap(373) boundary, gate dispatchEvent(255,20) NAMED AS THE DOCUMENTED STAND-IN for the F18/F20 QTE-lose dispatch (trigger 255 is the dynamic verdict class, spec-select/qte), F54 dialogues advanced, gameover released through resolveGameOver (FreeGameOver @0x809a0) -> ending effect id 34 + profile bit 1."
+    }
+  ],
+  "guards": [
+    {
+      "kind": "switch",
+      "id": "buyItems[1] slot 2 + G-HUB (48 C5 dispatcher)",
+      "satisfiedBy": "NOT-SATISFIABLE in-port (see ending-30 guards)",
+      "evidence": "cond-0 @0x8bbc4; roots.md §1 method"
+    },
+    {
+      "kind": "situ",
+      "id": "G-CTX5: contextByte == 5 gate on Y373 F18/F20 (the only evt-20 suppliers)",
+      "satisfiedBy": "NOT-DERIVED: cond-9 case @0x8bd44 reads [g+0x90]+0x1855; no writer located in the binary corpus (state4.js note); the sibling dynamic context flags (cond 2 cursorType @0x5e5a8, cond 4 contextFlag @0x8bc78) share the unaudited-writer class (gate-satisfiable.md §7 UNKNOWN)",
+      "evidence": "corpus domain of cond-9 operands and Y373 C6/C7/C9/C10 arm inventory measured by the E4 test"
+    },
+    {
+      "kind": "item",
+      "id": "item 131 (Y373 C8 F25 arm — the only event-1203 writer chain)",
+      "satisfiedBy": "NOT-SATISFIABLE: items 131 op48/op49 granters — Y373 grants {135 (F7/F10/F12), 171 (F53), 172 (F21), 173 (F34)}; 131 is granted nowhere on 373 (corpus-wide granter scan in the E4 test)",
+      "evidence": "op48/op49 census; gate-satisfiable.md §3 dead-content class"
+    }
+  ],
+  "terminal": {
+    "site": {
+      "bank": "system",
+      "scene": null,
+      "asset": 373,
+      "funcChunk": 54,
+      "byteOffset": 89,
+      "rawHex": "6f22"
+    },
+    "presentation": "gameover",
+    "returnBy": "state"
+  },
+  "alternatives": [],
+  "unresolved": [
+    "the contextByte writer (native): a `GameData`-internal context byte — if a future job locates its setter (microscope/inspection UI? op34 MicroScope arm reads events 800..802), F18/F20 become player-launchable and this ending upgrades to the 373-walk shape above",
+    "the full 351..371 tail dispatch enumeration (per-hop which cond arm queues each nav func) is the corridor's live layer; every hop bank carries A-band door rows (measured)"
+  ]
+}

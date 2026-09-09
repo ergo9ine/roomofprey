@@ -1,0 +1,18 @@
+{
+ "meta": {
+  "func": "cGameScript::SetThreadFunc CODE 0x1108c8",
+  "table": "0x110918 (adr r1,#8 @0x11090e; idx = op-61; word u32)",
+  "op146": {
+   "word": "0x1773",
+   "case": "0x11208a"
+  },
+  "op237": {
+   "word": "0x2f05",
+   "case": "0x11381c"
+  },
+  "op146Body": "2846fdf791ffd9f800000379",
+  "op237Body": "d34be35818683db0bde8f04f",
+  "poll146Hw": "0x110",
+  "poll146Target": "0x11035e"
+ }
+}

@@ -1,0 +1,3150 @@
+{
+ "note": "per-ending derivation status; REACHED routes are frozen as ending-N.json and cold-replayed by tests/rop3-routes.test.js",
+ "reached": 20,
+ "total": 30,
+ "endings": {
+  "0": {
+   "status": "REACHED",
+   "steps": 2,
+   "terminal": "gameover id=0",
+   "site": {
+    "scene": 15,
+    "funcChunk": 32,
+    "byteOffset": 152,
+    "op": 18,
+    "arg": 0
+   }
+  },
+  "1": {
+   "status": "UNREACHED",
+   "needs": [
+    {
+     "kind": "event",
+     "id": 120,
+     "condChunk": 7,
+     "depth": 0
+    },
+    {
+     "kind": "charhp",
+     "id": 0,
+     "threshold": 1,
+     "mode": 0,
+     "condChunk": 7,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 115,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 119,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 4,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 5,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 36,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 37,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 38,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 72,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 76,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 77,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 52,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 132,
+     "depth": 1
+    },
+    {
+     "kind": "usechar",
+     "id": 1,
+     "depth": 1
+    },
+    {
+     "kind": "cursor",
+     "value": 1,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 28,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 28,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 244,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 245,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 208,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 563,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 561,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 554,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 556,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 557,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 558,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 555,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 559,
+     "depth": 1
+    },
+    {
+     "kind": "timer",
+     "seconds": 44,
+     "mode": 1,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 114,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 23,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 23,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 118,
+     "depth": 2
+    },
+    {
+     "kind": "situ",
+     "id": 1,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 108,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 117,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 134,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 131,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 170,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 170,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 28,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 29,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 7,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 7,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 15,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 62,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 62,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 430,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 117,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 117,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 516,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 510,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 528,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 531,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 536,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 541,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 544,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 65,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 65,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 112,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 113,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 29,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 29,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 263,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 45,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 45,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 264,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 62,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 301,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 77,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 77,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 322,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 328,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 316,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 320,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 317,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 321,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 156,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 155,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 40,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 40,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 154,
+     "depth": 2
+    },
+    {
+     "kind": "usechar",
+     "id": 5,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 34,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 34,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 167,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 167,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 166,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 166,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 169,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 169,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 168,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 168,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 240,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 241,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 180,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 95,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 95,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 183,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 214,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 552,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 60,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 214,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 594,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 211,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 607,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 620,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 622,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 609,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 608,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 572,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 603,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 629,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 589,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 587,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 582,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 606,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 605,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 604,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 615,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 202,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 650,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 647,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 648,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 649,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 693,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 659,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 58,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 73,
+     "depth": 2
+    }
+   ],
+   "enterGateRejects": []
+  },
+  "2": {
+   "status": "UNREACHED",
+   "needs": [
+    {
+     "kind": "select",
+     "idx": 85,
+     "condChunk": 25,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 147,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 144,
+     "depth": 1
+    },
+    {
+     "kind": "cursor",
+     "value": 1,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 34,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 34,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 138,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 36,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 36,
+     "depth": 2
+    },
+    {
+     "kind": "usechar",
+     "id": 1,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 7,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 7,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 15,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 132,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 62,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 62,
+     "depth": 2
+    }
+   ],
+   "enterGateRejects": []
+  },
+  "3": {
+   "status": "UNREACHED",
+   "needs": [
+    {
+     "kind": "select",
+     "idx": 88,
+     "condChunk": 15,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 145,
+     "depth": 0
+    },
+    {
+     "kind": "select",
+     "idx": 84,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 166,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 156,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 144,
+     "depth": 1
+    },
+    {
+     "kind": "cursor",
+     "value": 1,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 42,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 42,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 72,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 155,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 40,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 40,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 138,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 36,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 36,
+     "depth": 2
+    },
+    {
+     "kind": "usechar",
+     "id": 1,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 7,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 7,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 15,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 132,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 62,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 62,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 198,
+     "depth": 2
+    }
+   ],
+   "enterGateRejects": []
+  },
+  "4": {
+   "status": "REACHED",
+   "steps": 2,
+   "terminal": "gameover id=4",
+   "site": {
+    "scene": 23,
+    "funcChunk": 6,
+    "byteOffset": 51,
+    "op": 18,
+    "arg": 4
+   }
+  },
+  "5": {
+   "status": "REACHED",
+   "steps": 2,
+   "terminal": "gameover id=5",
+   "site": {
+    "scene": 22,
+    "funcChunk": 8,
+    "byteOffset": 96,
+    "op": 18,
+    "arg": 5
+   }
+  },
+  "6": {
+   "status": "UNREACHED",
+   "needs": [
+    {
+     "kind": "select",
+     "idx": 200,
+     "condChunk": 11,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 62,
+     "depth": 0
+    },
+    {
+     "kind": "cursor",
+     "value": 1,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 64,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 64,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 46,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 13,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 13,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 49,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 32,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 32,
+     "depth": 1
+    },
+    {
+     "kind": "usechar",
+     "id": 3,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 275,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 282,
+     "depth": 1
+    },
+    {
+     "kind": "usechar",
+     "id": 1,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 7,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 7,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 15,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 132,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 62,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 62,
+     "depth": 2
+    },
+    {
+     "kind": "situ",
+     "id": 3,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 63,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 48,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 48,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 281,
+     "depth": 2
+    }
+   ],
+   "enterGateRejects": []
+  },
+  "7": {
+   "status": "UNREACHED",
+   "needs": [
+    {
+     "kind": "event",
+     "id": 263,
+     "condChunk": 3,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 253,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 62,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 255,
+     "depth": 1
+    },
+    {
+     "kind": "cursor",
+     "value": 1,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 45,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 45,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 46,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 13,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 13,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 49,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 32,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 32,
+     "depth": 1
+    },
+    {
+     "kind": "usechar",
+     "id": 3,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 275,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 282,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 251,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 252,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 96,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 134,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 62,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 62,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 534,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 382,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 128,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 128,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 383,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 594,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 640,
+     "depth": 2
+    },
+    {
+     "kind": "usechar",
+     "id": 1,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 7,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 7,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 15,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 132,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 257,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 273,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 63,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 277,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 200,
+     "depth": 2
+    },
+    {
+     "kind": "situ",
+     "id": 3,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 48,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 48,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 64,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 64,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 281,
+     "depth": 2
+    }
+   ],
+   "enterGateRejects": []
+  },
+  "8": {
+   "status": "UNREACHED",
+   "needs": [
+    {
+     "kind": "event",
+     "id": 61,
+     "condChunk": 0,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 292,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 107,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 375,
+     "depth": 1
+    },
+    {
+     "kind": "usechar",
+     "id": 1,
+     "depth": 1
+    },
+    {
+     "kind": "cursor",
+     "value": 1,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 104,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 104,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 165,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 165,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 571,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 112,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 112,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 540,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 70,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 70,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 290,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 68,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 101,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 101,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 28,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 29,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 7,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 7,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 15,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 132,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 62,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 62,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 386,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 161,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 161,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 552,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 214,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 518,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 486,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 119,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 119,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 519,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 488,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 53,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 53,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 289,
+     "depth": 2
+    }
+   ],
+   "enterGateRejects": []
+  },
+  "9": {
+   "status": "UNREACHED",
+   "needs": [
+    {
+     "kind": "event",
+     "id": 104,
+     "condChunk": 1,
+     "depth": 0
+    },
+    {
+     "kind": "charhp",
+     "id": 4,
+     "threshold": 1,
+     "mode": 0,
+     "condChunk": 1,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 195,
+     "depth": 0
+    },
+    {
+     "kind": "select",
+     "idx": 64,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 93,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 94,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 96,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 97,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 98,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 101,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 105,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 108,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 125,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 129,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 132,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 194,
+     "depth": 1
+    },
+    {
+     "kind": "cursor",
+     "value": 1,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 43,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 43,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 102,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 21,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 21,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 92,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 165,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 44,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 44,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 100,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 104,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 124,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 128,
+     "depth": 2
+    },
+    {
+     "kind": "usechar",
+     "id": 1,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 7,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 7,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 15,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 132,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 62,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 62,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 552,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 214,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 178,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 518,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 486,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 119,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 119,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 519,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 488,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 37,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 109,
+     "depth": 2
+    }
+   ],
+   "enterGateRejects": []
+  },
+  "10": {
+   "status": "REACHED",
+   "steps": 1,
+   "terminal": "gameover id=10",
+   "site": {
+    "scene": 94,
+    "funcChunk": 4,
+    "byteOffset": 182,
+    "op": 18,
+    "arg": 10
+   }
+  },
+  "11": {
+   "status": "UNREACHED",
+   "needs": [
+    {
+     "kind": "event",
+     "id": 418,
+     "condChunk": 6,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 421,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 420,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 419,
+     "depth": 1
+    }
+   ],
+   "enterGateRejects": []
+  },
+  "12": {
+   "status": "REACHED",
+   "steps": 2,
+   "terminal": "gameover id=12",
+   "site": {
+    "scene": 86,
+    "funcChunk": 8,
+    "byteOffset": 89,
+    "op": 18,
+    "arg": 12
+   }
+  },
+  "13": {
+   "status": "REACHED",
+   "steps": 1,
+   "terminal": "gameover id=13",
+   "site": {
+    "scene": 112,
+    "funcChunk": 0,
+    "byteOffset": 172,
+    "op": 18,
+    "arg": 13
+   }
+  },
+  "14": {
+   "status": "REACHED",
+   "steps": 3,
+   "terminal": "gameover id=14",
+   "site": {
+    "scene": 76,
+    "funcChunk": 19,
+    "byteOffset": 85,
+    "op": 18,
+    "arg": 14
+   }
+  },
+  "15": {
+   "status": "REACHED",
+   "steps": 1,
+   "terminal": "gameover id=15",
+   "site": {
+    "scene": 117,
+    "funcChunk": 3,
+    "byteOffset": 91,
+    "op": 18,
+    "arg": 15
+   }
+  },
+  "16": {
+   "status": "REACHED",
+   "steps": 1,
+   "terminal": "gameover id=16",
+   "site": {
+    "scene": 145,
+    "funcChunk": 0,
+    "byteOffset": 502,
+    "op": 18,
+    "arg": 16
+   }
+  },
+  "17": {
+   "status": "REACHED",
+   "steps": 5,
+   "terminal": "gameover id=17",
+   "site": {
+    "scene": 72,
+    "funcChunk": 9,
+    "byteOffset": 467,
+    "op": 18,
+    "arg": 17
+   }
+  },
+  "18": {
+   "status": "UNREACHED",
+   "needs": [
+    {
+     "kind": "select",
+     "idx": 214,
+     "condChunk": 21,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 552,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 469,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 498,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 109,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 518,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 486,
+     "depth": 0
+    },
+    {
+     "kind": "cursor",
+     "value": 1,
+     "depth": 0
+    },
+    {
+     "kind": "item",
+     "id": 119,
+     "depth": 0
+    },
+    {
+     "kind": "useitemArm",
+     "id": 119,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 519,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 488,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 499,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 178,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 69,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 491,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 468,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 73,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 473,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 43,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 43,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 70,
+     "depth": 1
+    },
+    {
+     "kind": "usechar",
+     "id": 1,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 7,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 7,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 15,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 132,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 62,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 62,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 111,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 111,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 82,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 487,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 441,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 196,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 201,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 471,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 472,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 37,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 28,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 29,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 13,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 9,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 9,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 41,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 9,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 131,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 170,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 170,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 28,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 28,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 429,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 118,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 118,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 172,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 172,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 81,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 31,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 31,
+     "depth": 2
+    }
+   ],
+   "enterGateRejects": []
+  },
+  "19": {
+   "status": "REACHED",
+   "steps": 2,
+   "terminal": "gameover id=19",
+   "site": {
+    "scene": 82,
+    "funcChunk": 31,
+    "byteOffset": 172,
+    "op": 18,
+    "arg": 19
+   }
+  },
+  "20": {
+   "status": "REACHED",
+   "steps": 3,
+   "terminal": "gameover id=20",
+   "site": {
+    "scene": 102,
+    "funcChunk": 18,
+    "byteOffset": 85,
+    "op": 18,
+    "arg": 20
+   }
+  },
+  "21": {
+   "status": "UNREACHED",
+   "needs": [
+    {
+     "kind": "event",
+     "id": 65,
+     "condChunk": 0,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 563,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 561,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 554,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 556,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 557,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 558,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 555,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 559,
+     "depth": 0
+    },
+    {
+     "kind": "timer",
+     "seconds": 44,
+     "mode": 1,
+     "depth": 0
+    },
+    {
+     "kind": "event",
+     "id": 359,
+     "depth": 1
+    },
+    {
+     "kind": "cursor",
+     "value": 1,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 123,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 123,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 516,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 510,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 528,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 531,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 536,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 541,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 544,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 120,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 65,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 65,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 112,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 113,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 29,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 29,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 263,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 45,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 45,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 264,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 62,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 301,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 77,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 77,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 322,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 328,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 316,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 320,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 317,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 321,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 156,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 155,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 40,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 40,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 154,
+     "depth": 1
+    },
+    {
+     "kind": "usechar",
+     "id": 5,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 34,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 34,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 167,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 167,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 166,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 166,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 169,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 169,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 168,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 168,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 240,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 241,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 180,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 95,
+     "depth": 1
+    },
+    {
+     "kind": "useitemArm",
+     "id": 95,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 183,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 214,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 552,
+     "depth": 1
+    },
+    {
+     "kind": "item",
+     "id": 60,
+     "depth": 1
+    },
+    {
+     "kind": "select",
+     "idx": 214,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 594,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 211,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 607,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 620,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 622,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 609,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 608,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 572,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 603,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 629,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 589,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 587,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 582,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 606,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 605,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 604,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 615,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 202,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 650,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 647,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 648,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 649,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 693,
+     "depth": 1
+    },
+    {
+     "kind": "event",
+     "id": 659,
+     "depth": 1
+    },
+    {
+     "kind": "usechar",
+     "id": 1,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 7,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 7,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 15,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 132,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 62,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 62,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 101,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 101,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 515,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 479,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 700,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 511,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 523,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 532,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 535,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 53,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 60,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 37,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 37,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 119,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 33,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 33,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 67,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 67,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 257,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 273,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 63,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 277,
+     "depth": 2
+    },
+    {
+     "kind": "select",
+     "idx": 200,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 266,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 46,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 13,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 13,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 49,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 32,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 32,
+     "depth": 2
+    },
+    {
+     "kind": "usechar",
+     "id": 3,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 275,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 282,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 73,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 73,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 326,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 80,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 80,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 63,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 63,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 178,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 213,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 59,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 134,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 59,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 306,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 298,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 200,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 592,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 627,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 616,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 614,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 199,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 109,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 37,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 499,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 602,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 140,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 140,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 155,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 155,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 163,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 163,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 164,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 164,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 162,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 162,
+     "depth": 2
+    },
+    {
+     "kind": "item",
+     "id": 61,
+     "depth": 2
+    },
+    {
+     "kind": "useitemArm",
+     "id": 61,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 201,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 634,
+     "depth": 2
+    },
+    {
+     "kind": "event",
+     "id": 687,
+     "depth": 2
+    }
+   ],
+   "enterGateRejects": []
+  },
+  "22": {
+   "status": "REACHED",
+   "steps": 2,
+   "terminal": "gameover id=22",
+   "site": {
+    "scene": 85,
+    "funcChunk": 12,
+    "byteOffset": 71,
+    "op": 18,
+    "arg": 22
+   }
+  },
+  "23": {
+   "status": "REACHED",
+   "steps": 1,
+   "terminal": "gameover id=23",
+   "site": {
+    "scene": 141,
+    "funcChunk": 3,
+    "byteOffset": 75,
+    "op": 18,
+    "arg": 23
+   }
+  },
+  "24": {
+   "status": "REACHED",
+   "steps": 1,
+   "terminal": "gallery op95 unlock",
+   "site": {
+    "scene": 143,
+    "funcChunk": 2,
+    "byteOffset": 58,
+    "op": 95,
+    "arg": 24
+   }
+  },
+  "25": {
+   "status": "REACHED",
+   "steps": 2,
+   "terminal": "gameover id=25",
+   "site": {
+    "scene": 151,
+    "funcChunk": 3,
+    "byteOffset": 57,
+    "op": 18,
+    "arg": 25
+   }
+  },
+  "26": {
+   "status": "REACHED",
+   "steps": 1,
+   "terminal": "gallery op95 unlock",
+   "site": {
+    "scene": 143,
+    "funcChunk": 3,
+    "byteOffset": 139,
+    "op": 95,
+    "arg": 26
+   }
+  },
+  "27": {
+   "status": "REACHED",
+   "steps": 1,
+   "terminal": "gallery op95 unlock",
+   "site": {
+    "scene": 169,
+    "funcChunk": 1,
+    "byteOffset": 30,
+    "op": 95,
+    "arg": 27
+   }
+  },
+  "28": {
+   "status": "REACHED",
+   "steps": 1,
+   "terminal": "gallery op95 unlock",
+   "site": {
+    "scene": 131,
+    "funcChunk": 20,
+    "byteOffset": 56,
+    "op": 95,
+    "arg": 28
+   }
+  },
+  "29": {
+   "status": "REACHED",
+   "steps": 1,
+   "terminal": "gallery op95 unlock",
+   "site": {
+    "scene": 219,
+    "funcChunk": 1,
+    "byteOffset": 65,
+    "op": 95,
+    "arg": 29
+   }
+  }
+ }
+}

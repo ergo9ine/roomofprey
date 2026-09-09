@@ -1,0 +1,1072 @@
+{
+  "format": "roomofprey2-linked-text-v1",
+  "sourceApkSha256": "c7615b8bb8f1d70e39c247d0b734d127e8d01603a0ecda1ab5d88d38f7783ec2",
+  "framing": "[u16 total][u16 count][u16 offsets][NUL CP949], exact EOF",
+  "banks": {
+    "t/T_CASH": {
+      "size": 1420,
+      "count": 32,
+      "offsets": [
+        68,
+        80,
+        92,
+        98,
+        103,
+        143,
+        183,
+        313,
+        439,
+        549,
+        561,
+        577,
+        632,
+        637,
+        642,
+        702,
+        713,
+        722,
+        728,
+        734,
+        737,
+        742,
+        806,
+        843,
+        894,
+        930,
+        999,
+        1031,
+        1158,
+        1164,
+        1252,
+        1288
+      ],
+      "entries": [
+        {
+          "id": 0,
+          "byteOffset": 68,
+          "size": 12,
+          "text": "키워드 열쇠"
+        },
+        {
+          "id": 1,
+          "byteOffset": 80,
+          "size": 12,
+          "text": "프로필 열쇠"
+        },
+        {
+          "id": 2,
+          "byteOffset": 92,
+          "size": 6,
+          "text": "500원"
+        },
+        {
+          "id": 3,
+          "byteOffset": 98,
+          "size": 5,
+          "text": "보유"
+        },
+        {
+          "id": 4,
+          "byteOffset": 103,
+          "size": 40,
+          "text": "키워드 컬렉션을 모두 입수하면 얻는 열쇠"
+        },
+        {
+          "id": 5,
+          "byteOffset": 143,
+          "size": 40,
+          "text": "프로필 컬렉션을 모두 입수하면 얻는 열쇠"
+        },
+        {
+          "id": 6,
+          "byteOffset": 183,
+          "size": 130,
+          "text": "$특전 시나리오용 아이템입니다.&;-컬렉션 수집으로도 입수 가능;-3층 계단의 방에서 사용;-본편의 누설 있음;{그래도 구매하시겠습니까?&"
+        },
+        {
+          "id": 7,
+          "byteOffset": 313,
+          "size": 126,
+          "text": "{실제 현금 500원&의 추가 정보이용료(통화료별도)가 부과됩니다.아이템 구매중 일부시간이 소요될 수 있으므로 강제종료하지 마세요."
+        },
+        {
+          "id": 8,
+          "byteOffset": 439,
+          "size": 110,
+          "text": "{아이템 구매 중 강제 종료하거나 전원을 끄면 세이브 데이터가 망가질 수 있으니 주의 바랍니다.(정보이용료 발생)&"
+        },
+        {
+          "id": 9,
+          "byteOffset": 549,
+          "size": 12,
+          "text": "아이템 입수"
+        },
+        {
+          "id": 10,
+          "byteOffset": 561,
+          "size": 16,
+          "text": "구매하였습니다."
+        },
+        {
+          "id": 11,
+          "byteOffset": 577,
+          "size": 55,
+          "text": "네트워크 접속에 실패하였습니다. 다시 시도하시겠습니까?"
+        },
+        {
+          "id": 12,
+          "byteOffset": 632,
+          "size": 5,
+          "text": "확인"
+        },
+        {
+          "id": 13,
+          "byteOffset": 637,
+          "size": 5,
+          "text": "취소"
+        },
+        {
+          "id": 14,
+          "byteOffset": 642,
+          "size": 60,
+          "text": "{현금500원(5.00KOIN)&이 필요합니다.결제방법을 선택해주세요."
+        },
+        {
+          "id": 15,
+          "byteOffset": 702,
+          "size": 11,
+          "text": "휴대폰결제"
+        },
+        {
+          "id": 16,
+          "byteOffset": 713,
+          "size": 9,
+          "text": "KOIN결제"
+        },
+        {
+          "id": 17,
+          "byteOffset": 722,
+          "size": 6,
+          "text": "보유:"
+        },
+        {
+          "id": 18,
+          "byteOffset": 728,
+          "size": 6,
+          "text": "차감:"
+        },
+        {
+          "id": 19,
+          "byteOffset": 734,
+          "size": 3,
+          "text": "원"
+        },
+        {
+          "id": 20,
+          "byteOffset": 737,
+          "size": 5,
+          "text": "KOIN"
+        },
+        {
+          "id": 21,
+          "byteOffset": 742,
+          "size": 64,
+          "text": "KOIN이 부족합니다.;{www.gpang.com&에서 KOIN충전후 이용해주세요."
+        },
+        {
+          "id": 22,
+          "byteOffset": 806,
+          "size": 37,
+          "text": "KOIN이 차감됩니다.;결제하시겠습니까?"
+        },
+        {
+          "id": 23,
+          "byteOffset": 843,
+          "size": 51,
+          "text": "KOIN 조회에 실패하였습니다. 다시 시도하시겠습니까?"
+        },
+        {
+          "id": 24,
+          "byteOffset": 894,
+          "size": 36,
+          "text": "정식판으로 전환후에 이용가능합니다."
+        },
+        {
+          "id": 25,
+          "byteOffset": 930,
+          "size": 69,
+          "text": "정식판으로 전환합니다. 계속하시겠습니까?(정보료 4500원, 통화료 부과)"
+        },
+        {
+          "id": 26,
+          "byteOffset": 999,
+          "size": 32,
+          "text": "정식버전 등록이 완료되었습니다."
+        },
+        {
+          "id": 27,
+          "byteOffset": 1031,
+          "size": 127,
+          "text": "{실제 현금 4500원&의 추가 정보이용료(통화료별도)가 부과됩니다.정식판 전환중 일부시간이 소요될 수 있으므로 강제종료하지 마세요."
+        },
+        {
+          "id": 28,
+          "byteOffset": 1158,
+          "size": 6,
+          "text": "*확인"
+        },
+        {
+          "id": 29,
+          "byteOffset": 1164,
+          "size": 88,
+          "text": "고객님은 월 구매 한도로 인해 현재 사용이 불가합니다. 다음달에 다시 이용하시기 바랍니다."
+        },
+        {
+          "id": 30,
+          "byteOffset": 1252,
+          "size": 36,
+          "text": "이전에 정식판등록을 완료하였습니다."
+        },
+        {
+          "id": 31,
+          "byteOffset": 1288,
+          "size": 132,
+          "text": "본 서비스는 가입요금제와 상관없이 별도의 정보이용료가 부과 됩니다. $통화료는 가입된 요금제에 따라 차등 적용 됩니다.& 동의 하십니까?"
+        }
+      ],
+      "recordIndex": 1103,
+      "hash": "764730fa",
+      "sha256": "b06c076a46a3f36fa40d2dc0b9b89d617bad168f352e122fbcdbe1436a77ac69"
+    },
+    "t/T_GM": {
+      "size": 636,
+      "count": 41,
+      "offsets": [
+        86,
+        94,
+        99,
+        104,
+        109,
+        114,
+        139,
+        164,
+        187,
+        215,
+        243,
+        271,
+        294,
+        315,
+        336,
+        345,
+        354,
+        361,
+        370,
+        381,
+        393,
+        405,
+        417,
+        429,
+        441,
+        453,
+        465,
+        477,
+        487,
+        501,
+        537,
+        540,
+        543,
+        559,
+        565,
+        568,
+        571,
+        574,
+        577,
+        580,
+        583
+      ],
+      "entries": [
+        {
+          "id": 0,
+          "byteOffset": 86,
+          "size": 8,
+          "text": "빈 슬롯"
+        },
+        {
+          "id": 1,
+          "byteOffset": 94,
+          "size": 5,
+          "text": "사용"
+        },
+        {
+          "id": 2,
+          "byteOffset": 99,
+          "size": 5,
+          "text": "조합"
+        },
+        {
+          "id": 3,
+          "byteOffset": 104,
+          "size": 5,
+          "text": "분해"
+        },
+        {
+          "id": 4,
+          "byteOffset": 109,
+          "size": 5,
+          "text": "전달"
+        },
+        {
+          "id": 5,
+          "byteOffset": 114,
+          "size": 25,
+          "text": "아이템이 분해되었습니다."
+        },
+        {
+          "id": 6,
+          "byteOffset": 139,
+          "size": 25,
+          "text": "아이템이 조합되었습니다."
+        },
+        {
+          "id": 7,
+          "byteOffset": 164,
+          "size": 23,
+          "text": "조합에 실패하였습니다."
+        },
+        {
+          "id": 8,
+          "byteOffset": 187,
+          "size": 28,
+          "text": "사용할 아이템을 선택하세요."
+        },
+        {
+          "id": 9,
+          "byteOffset": 215,
+          "size": 28,
+          "text": "조합할 아이템을 선택하세요."
+        },
+        {
+          "id": 10,
+          "byteOffset": 243,
+          "size": 28,
+          "text": "전달할 캐릭터를 선택하세요."
+        },
+        {
+          "id": 11,
+          "byteOffset": 271,
+          "size": 23,
+          "text": "조합이 취소되었습니다."
+        },
+        {
+          "id": 12,
+          "byteOffset": 294,
+          "size": 21,
+          "text": "조합이 불가능합니다."
+        },
+        {
+          "id": 13,
+          "byteOffset": 315,
+          "size": 21,
+          "text": "분해가 불가능합니다."
+        },
+        {
+          "id": 14,
+          "byteOffset": 336,
+          "size": 9,
+          "text": "게임복귀"
+        },
+        {
+          "id": 15,
+          "byteOffset": 345,
+          "size": 9,
+          "text": "저장하기"
+        },
+        {
+          "id": 16,
+          "byteOffset": 354,
+          "size": 7,
+          "text": "도움말"
+        },
+        {
+          "id": 17,
+          "byteOffset": 361,
+          "size": 9,
+          "text": "게임종료"
+        },
+        {
+          "id": 18,
+          "byteOffset": 370,
+          "size": 11,
+          "text": "아이템입수"
+        },
+        {
+          "id": 19,
+          "byteOffset": 381,
+          "size": 12,
+          "text": "캐릭터 갱신"
+        },
+        {
+          "id": 20,
+          "byteOffset": 393,
+          "size": 12,
+          "text": "키워드 입수"
+        },
+        {
+          "id": 21,
+          "byteOffset": 405,
+          "size": 12,
+          "text": "프로필 입수"
+        },
+        {
+          "id": 22,
+          "byteOffset": 417,
+          "size": 12,
+          "text": "아이템 조합"
+        },
+        {
+          "id": 23,
+          "byteOffset": 429,
+          "size": 12,
+          "text": "아이템 분해"
+        },
+        {
+          "id": 24,
+          "byteOffset": 441,
+          "size": 12,
+          "text": "아이템 전달"
+        },
+        {
+          "id": 25,
+          "byteOffset": 453,
+          "size": 12,
+          "text": "양수연 루트"
+        },
+        {
+          "id": 26,
+          "byteOffset": 465,
+          "size": 12,
+          "text": "류태현 루트"
+        },
+        {
+          "id": 27,
+          "byteOffset": 477,
+          "size": 10,
+          "text": "통합 루트"
+        },
+        {
+          "id": 28,
+          "byteOffset": 487,
+          "size": 14,
+          "text": "시스템 키워드"
+        },
+        {
+          "id": 29,
+          "byteOffset": 501,
+          "size": 36,
+          "text": "놓치고 지나친 무언가가 분명히 있다."
+        },
+        {
+          "id": 30,
+          "byteOffset": 537,
+          "size": 3,
+          "text": "세"
+        },
+        {
+          "id": 31,
+          "byteOffset": 540,
+          "size": 3,
+          "text": "cm"
+        },
+        {
+          "id": 32,
+          "byteOffset": 543,
+          "size": 16,
+          "text": "[미입수 키워드]"
+        },
+        {
+          "id": 33,
+          "byteOffset": 559,
+          "size": 6,
+          "text": "? ? ?"
+        },
+        {
+          "id": 34,
+          "byteOffset": 565,
+          "size": 3,
+          "text": "OK"
+        },
+        {
+          "id": 35,
+          "byteOffset": 568,
+          "size": 3,
+          "text": "1F"
+        },
+        {
+          "id": 36,
+          "byteOffset": 571,
+          "size": 3,
+          "text": "2F"
+        },
+        {
+          "id": 37,
+          "byteOffset": 574,
+          "size": 3,
+          "text": "3F"
+        },
+        {
+          "id": 38,
+          "byteOffset": 577,
+          "size": 3,
+          "text": "4F"
+        },
+        {
+          "id": 39,
+          "byteOffset": 580,
+          "size": 3,
+          "text": "5F"
+        },
+        {
+          "id": 40,
+          "byteOffset": 583,
+          "size": 53,
+          "text": "현재 진행중인 게임을 중단하고;메인메뉴로 돌아갑니다."
+        }
+      ],
+      "recordIndex": 1104,
+      "hash": "19f79acf",
+      "sha256": "5c7f717233dd8e7764abe40931b48ffee502f987da5b7066845dbc0b3659198b"
+    },
+    "t/T_HELP": {
+      "size": 2783,
+      "count": 9,
+      "offsets": [
+        22,
+        31,
+        211,
+        501,
+        1107,
+        2005,
+        2293,
+        2490,
+        2628
+      ],
+      "entries": [
+        {
+          "id": 0,
+          "byteOffset": 22,
+          "size": 9,
+          "text": "|도움말&"
+        },
+        {
+          "id": 1,
+          "byteOffset": 31,
+          "size": 180,
+          "text": "|[1.밀실탈출:검은방2]&;밀실을 세밀하게 조사하여 아이템과 키워드를 얻고 탈출 방법을 추리하는 어드벤쳐 게임입니다.;;범인의 정체와 사건의 전모를 모조리 밝혀내는 것이 최종 목표입니다."
+        },
+        {
+          "id": 2,
+          "byteOffset": 211,
+          "size": 290,
+          "text": "|[2.기본 조작]&;|1& 일반/아이템 커서 변경;|3& 인벤토리 단축 메뉴;|2,4,6,8/방향키& 커서 이동;|방향키 누른 채 유지& 커서 가속;|방향키 연타& 커서 점프;|5/확인키& 선택/조사/사용;|CLR& 게임 내 메뉴;|7& 캐릭터 파일 단축키;|9& 키워드 파일 단축키;|0& 퀵세이브;|*& 회의 (가능시에만);|#& 이벤트 스킵"
+        },
+        {
+          "id": 3,
+          "byteOffset": 501,
+          "size": 606,
+          "text": "|[3.기본 진행 방식]&;밀실탈출:검은방2의 기본적인 진행은 다음과 같이 이루어집니다.;|[조사]&;방 안의 사물을 커서로 조사합니다.;이벤트가 발생하는 장소에 커서를 올리면 !마크가 생깁니다.;|[아이템/키워드 입수]&;조사로 아이템과 키워드를 얻습니다.;입수한 내용은 메뉴의 각 항목에서 확인 가능합니다.;|[아이템의 사용]&;입수한 아이템을 방 안의 적재적소에 사용합니다.;사용 방법은 일반적인 사용 외에도 조합/분해/전달이 있습니다.;|[회의/고찰/대화]&;특정 조건을 만족하면 대화 이벤트가 발생합니다.;|[탈출]&;정해진 장소에 적절한 아이템을 사용하여 조건이 만족되면 다음 이벤트가 발생합니다.;이런식으로 다음 방으로 이동합니다."
+        },
+        {
+          "id": 4,
+          "byteOffset": 1107,
+          "size": 898,
+          "text": "|[4.진행 힌트]&;게임 진행과 환경 설정에 관한 힌트;|[주인공 전환]&;밀실탈출:검은방2는 2명의 주인공이 번갈아가면서 내용을 이끌어 갑니다.;한 주인공이 어떤 행동을 하는가에 따라 다른 주인공의 전개에 영향을 미치기도 하므로 주의합니다.;모든 컬렉션 요소를 모으기 위해서는 매번 다른 전개를 시도해야 합니다.;|[다시하기]&;입수한 컬렉션 데이터를 유지한 채로 게임을 재시작하는 기능입니다.;컬렉션 데이터 수집에 매우 유용하게 사용할 수 있습니다.;데이터를 초기화하는 새로하기와는 다른 기능이므로 주의합니다.;|[컬렉션 요소]&;캐릭터 프로필/힌트 키워드/엔딩의 세 가지 컬렉션 요소를 수집합니다.;한 종류를 모두 입수할 때마다 게임 메인 메뉴의 컬렉션 리스트 항목에서 특전 아이템을 얻습니다.;|[속도 개선]&;게임 속도 개선을 위해 다음 방법을 사용할 수 있습니다.;|[옵션]의 [속도]&를 최대로 설정;|[옵션]의 [맵효과]& OFF로 설정;(맵효과를 일부 삭제해 속도 증가);|[옵션]의 [텍스트]& 단어로 설정;(대사 표시를 빠르게 해 속도 증가)"
+        },
+        {
+          "id": 5,
+          "byteOffset": 2005,
+          "size": 288,
+          "text": "|[5.네트워크]&;|[랭킹]&;달성도와 플레이 시간으로 순위가 매겨집니다.;트루엔딩을 보지 않았을 때는 순위가 낮게 매겨집니다.;|[정보 이용료]&;메뉴 이용시 기본 통신료 외 1패킷(512Byte)당 0원의 정보 이용료가 부과됩니다.;|[해외에서 네트워크 이용]&;해외에서 네트워크 이용시 해외 요금이 적용됩니다."
+        },
+        {
+          "id": 6,
+          "byteOffset": 2293,
+          "size": 197,
+          "text": "|[6.기타]&;멀티태스킹 지원 단말기에서는 통화중 또는 멀티태스킹 KEY 구동시 어플리케이션이 일시 정지되지 않을 수 있습니다.;핸드폰 번호 변경 시 복제 방지 인증의 오류로 게임 실행이 불가할 수 있습니다."
+        },
+        {
+          "id": 7,
+          "byteOffset": 2490,
+          "size": 138,
+          "text": "|[7.게임 문의]&;|[제작사]& 일렉트로닉아츠코리아(유);|[Homepage]& www.eamobile.co.kr;|[E-Mail]&surpport@eamobile.co.kr;|[TEL]& 02-559-8787"
+        },
+        {
+          "id": 8,
+          "byteOffset": 2628,
+          "size": 155,
+          "text": "|[8.제품 정보]&;제명:검은방2;상호:일렉트로닉아츠코리아(유);이용등급:12세이용가;등급분류번호:MO-090603-001;제작년월일:2009. 5. 15.;신고번호:제1999-000001호"
+        }
+      ],
+      "recordIndex": 1105,
+      "hash": "7649ff04",
+      "sha256": "1183ca24d6a61d4f85d7388547b0ea1e36538f2421233bda045b609c3bbe4fab"
+    },
+    "t/T_MAINM": {
+      "size": 1108,
+      "count": 39,
+      "offsets": [
+        82,
+        91,
+        100,
+        109,
+        123,
+        179,
+        232,
+        287,
+        366,
+        369,
+        385,
+        392,
+        399,
+        404,
+        411,
+        446,
+        458,
+        470,
+        482,
+        484,
+        498,
+        510,
+        512,
+        595,
+        650,
+        653,
+        655,
+        708,
+        715,
+        724,
+        733,
+        742,
+        754,
+        878,
+        909,
+        940,
+        972,
+        986,
+        1023
+      ],
+      "entries": [
+        {
+          "id": 0,
+          "byteOffset": 82,
+          "size": 9,
+          "text": "처음부터"
+        },
+        {
+          "id": 1,
+          "byteOffset": 91,
+          "size": 9,
+          "text": "불러오기"
+        },
+        {
+          "id": 2,
+          "byteOffset": 100,
+          "size": 9,
+          "text": "다시하기"
+        },
+        {
+          "id": 3,
+          "byteOffset": 109,
+          "size": 14,
+          "text": "컬렉션 리스트"
+        },
+        {
+          "id": 4,
+          "byteOffset": 123,
+          "size": 56,
+          "text": "저장 데이터와 컬렉션을 모두;초기화하고 새로 시작합니다."
+        },
+        {
+          "id": 5,
+          "byteOffset": 179,
+          "size": 53,
+          "text": "저장한 데이터를 불러옵니다.;이대로 진행하시겠습니까?"
+        },
+        {
+          "id": 6,
+          "byteOffset": 232,
+          "size": 55,
+          "text": "컬렉션 리스트를 유지하면서;게임을 처음부터 시작합니다."
+        },
+        {
+          "id": 7,
+          "byteOffset": 287,
+          "size": 79,
+          "text": "다시하기로 게임을 시작하면;첫 맵이 자동 저장됩니다.;이대로 재시작하시겠습니까?"
+        },
+        {
+          "id": 8,
+          "byteOffset": 366,
+          "size": 3,
+          "text": "층"
+        },
+        {
+          "id": 9,
+          "byteOffset": 369,
+          "size": 16,
+          "text": "삭제되었습니다."
+        },
+        {
+          "id": 10,
+          "byteOffset": 385,
+          "size": 7,
+          "text": "양수연"
+        },
+        {
+          "id": 11,
+          "byteOffset": 392,
+          "size": 7,
+          "text": "류태현"
+        },
+        {
+          "id": 12,
+          "byteOffset": 399,
+          "size": 5,
+          "text": "통합"
+        },
+        {
+          "id": 13,
+          "byteOffset": 404,
+          "size": 7,
+          "text": "달성도"
+        },
+        {
+          "id": 14,
+          "byteOffset": 411,
+          "size": 35,
+          "text": "확인할 컬렉션 항목을;선택하십시오."
+        },
+        {
+          "id": 15,
+          "byteOffset": 446,
+          "size": 12,
+          "text": "엔딩 리스트"
+        },
+        {
+          "id": 16,
+          "byteOffset": 458,
+          "size": 12,
+          "text": "캐릭터 파일"
+        },
+        {
+          "id": 17,
+          "byteOffset": 470,
+          "size": 12,
+          "text": "키워드 파일"
+        },
+        {
+          "id": 18,
+          "byteOffset": 482,
+          "size": 2,
+          "text": "%"
+        },
+        {
+          "id": 19,
+          "byteOffset": 484,
+          "size": 14,
+          "text": "미입수 키워드"
+        },
+        {
+          "id": 20,
+          "byteOffset": 498,
+          "size": 12,
+          "text": "미입수 엔딩"
+        },
+        {
+          "id": 21,
+          "byteOffset": 510,
+          "size": 2,
+          "text": "/"
+        },
+        {
+          "id": 22,
+          "byteOffset": 512,
+          "size": 83,
+          "text": "일렉트로닉아츠코리아(유);TEL 02-559-8787;www.eamobile.co.kr;support@eamobile.co.kr"
+        },
+        {
+          "id": 23,
+          "byteOffset": 595,
+          "size": 55,
+          "text": "네트워크 접속시 통화료가;부과됩니다.;접속하시겠습니까?"
+        },
+        {
+          "id": 24,
+          "byteOffset": 650,
+          "size": 3,
+          "text": "위"
+        },
+        {
+          "id": 25,
+          "byteOffset": 653,
+          "size": 2,
+          "text": "-"
+        },
+        {
+          "id": 26,
+          "byteOffset": 655,
+          "size": 53,
+          "text": "네트워크 접속에 실패했습니다.;다시 접속하시겠습니까?"
+        },
+        {
+          "id": 27,
+          "byteOffset": 708,
+          "size": 7,
+          "text": "미해결"
+        },
+        {
+          "id": 28,
+          "byteOffset": 715,
+          "size": 9,
+          "text": "커뮤니티"
+        },
+        {
+          "id": 29,
+          "byteOffset": 724,
+          "size": 9,
+          "text": "껨존가기"
+        },
+        {
+          "id": 30,
+          "byteOffset": 733,
+          "size": 9,
+          "text": "선물하기"
+        },
+        {
+          "id": 31,
+          "byteOffset": 742,
+          "size": 12,
+          "text": "아이템 입수"
+        },
+        {
+          "id": 32,
+          "byteOffset": 754,
+          "size": 124,
+          "text": "SMS 수신동의를 하시면 이벤트 등 유용한 정보를 받으실 수 있습니다. SMS를 받으시겠습니까?;(선택시 약간의 통화료가 부과됩니다)"
+        },
+        {
+          "id": 33,
+          "byteOffset": 878,
+          "size": 31,
+          "text": "SMS 수신동의가 완료되었습니다."
+        },
+        {
+          "id": 34,
+          "byteOffset": 909,
+          "size": 31,
+          "text": "SMS 수신동의가 거부되었습니다."
+        },
+        {
+          "id": 35,
+          "byteOffset": 940,
+          "size": 32,
+          "text": "네트워크 접속에 실패하였습니다."
+        },
+        {
+          "id": 36,
+          "byteOffset": 972,
+          "size": 14,
+          "text": "저장했습니다."
+        },
+        {
+          "id": 37,
+          "byteOffset": 986,
+          "size": 37,
+          "text": "게임을 종료합니다.;종료하시겠습니까?"
+        },
+        {
+          "id": 38,
+          "byteOffset": 1023,
+          "size": 85,
+          "text": "정보료 상한알 또는 선불 잔액이 부족하여 구매하실 수 없습니다.;다시 접속하시겠습니까?"
+        }
+      ],
+      "recordIndex": 1106,
+      "hash": "3fe21bcd",
+      "sha256": "849ddb22f8259f35d8b05ab699820a49e2f08c89e57b78a057fff0ce9c5aeb3c"
+    },
+    "t/T_S": {
+      "size": 493,
+      "count": 1,
+      "offsets": [
+        6
+      ],
+      "entries": [
+        {
+          "id": 0,
+          "byteOffset": 6,
+          "size": 487,
+          "text": "|STAFF&;;;|Director&;진승호;;;|Project Manager&;우은지;;;;;;|Game Design&;진승호;;;|Program&;우은지;;;|Art&;장순영;이희상;;;|Art Support&;송유진;이인화;;;|BGM/SE Composer&;문정규;이정철;심선;;;;;;|QA/QC&;김도윤;모그장;EAMK QA Team;;;;;;|Marketing&;김준형;EAMK Marketing Team;;;;;;|Title Logo Design&;신혜미;;;;;;|Special Thanks&;하정재;김규민;김현정;노재욱;박정윤;신지영;이가영;이택기;정목화;;;EAMK all team;;;S.Woong;BF;;;;;;;;;;;;Agatha Christie;John Dickson Carr;S.S.Van Dine;;;;;;;;"
+        }
+      ],
+      "recordIndex": 1108,
+      "hash": "104d524e",
+      "sha256": "c3abb9889e8a4cc42ed9e2ff90b32064775df70355ade2a7662b42de6552aba7"
+    },
+    "t/T_SYS": {
+      "size": 184,
+      "count": 20,
+      "offsets": [
+        44,
+        47,
+        54,
+        61,
+        68,
+        75,
+        80,
+        87,
+        92,
+        99,
+        114,
+        117,
+        121,
+        126,
+        131,
+        138,
+        147,
+        150,
+        154,
+        168
+      ],
+      "entries": [
+        {
+          "id": 0,
+          "byteOffset": 44,
+          "size": 3,
+          "text": "예"
+        },
+        {
+          "id": 1,
+          "byteOffset": 47,
+          "size": 7,
+          "text": "아니오"
+        },
+        {
+          "id": 2,
+          "byteOffset": 54,
+          "size": 7,
+          "text": "사운드"
+        },
+        {
+          "id": 3,
+          "byteOffset": 61,
+          "size": 7,
+          "text": "배경음"
+        },
+        {
+          "id": 4,
+          "byteOffset": 68,
+          "size": 7,
+          "text": "효과음"
+        },
+        {
+          "id": 5,
+          "byteOffset": 75,
+          "size": 5,
+          "text": "속도"
+        },
+        {
+          "id": 6,
+          "byteOffset": 80,
+          "size": 7,
+          "text": "맵효과"
+        },
+        {
+          "id": 7,
+          "byteOffset": 87,
+          "size": 5,
+          "text": "진동"
+        },
+        {
+          "id": 8,
+          "byteOffset": 92,
+          "size": 7,
+          "text": "텍스트"
+        },
+        {
+          "id": 9,
+          "byteOffset": 99,
+          "size": 15,
+          "text": "게임데이터관리"
+        },
+        {
+          "id": 10,
+          "byteOffset": 114,
+          "size": 3,
+          "text": "ON"
+        },
+        {
+          "id": 11,
+          "byteOffset": 117,
+          "size": 4,
+          "text": "OFF"
+        },
+        {
+          "id": 12,
+          "byteOffset": 121,
+          "size": 5,
+          "text": "기본"
+        },
+        {
+          "id": 13,
+          "byteOffset": 126,
+          "size": 5,
+          "text": "단어"
+        },
+        {
+          "id": 14,
+          "byteOffset": 131,
+          "size": 7,
+          "text": "저장중"
+        },
+        {
+          "id": 15,
+          "byteOffset": 138,
+          "size": 9,
+          "text": "저장완료"
+        },
+        {
+          "id": 16,
+          "byteOffset": 147,
+          "size": 3,
+          "text": "OK"
+        },
+        {
+          "id": 17,
+          "byteOffset": 150,
+          "size": 4,
+          "text": "*예"
+        },
+        {
+          "id": 18,
+          "byteOffset": 154,
+          "size": 14,
+          "text": "콜렉션 저장중"
+        },
+        {
+          "id": 19,
+          "byteOffset": 168,
+          "size": 16,
+          "text": "콜렉션 저장완료"
+        }
+      ],
+      "recordIndex": 1110,
+      "hash": "58eb299a",
+      "sha256": "16c118254f8a0741e3714da86f67e38ea30b342f4821886d75379cd1e274f16c"
+    }
+  },
+  "excluded": {
+    "t/T_MINI": "minigame popup cards (minigames.json)",
+    "t/T_SKT": "server save/load + connection prompts (content.json textBanks only)",
+    "t/T844": "HNF composition tail (font.json + font-glyphs)"
+  }
+}

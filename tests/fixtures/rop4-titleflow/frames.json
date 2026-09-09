@@ -1,0 +1,241 @@
+{
+  "format": "roomofprey4-titleflow-frames-v1",
+  "createFrame": "GameImpl::CreateFrame @0x97f88 (cmp #0x1e @0x97fa8, table @0x97fb4, default @0x98770)",
+  "verbs": [
+    {
+      "verb": 1,
+      "method": "BaseFrame::ChangeFrame",
+      "addr": "0x49a38",
+      "semantics": "REPLACE stack with CreateFrame(sub)"
+    },
+    {
+      "verb": 2,
+      "method": "BaseFrame::CallFrame",
+      "addr": "0x4a728",
+      "semantics": "PUSH CreateFrame(sub) as modal child"
+    },
+    {
+      "verb": 3,
+      "method": "BaseFrame::ReturnFrame",
+      "addr": "0x4a138",
+      "semantics": "POP to parent (sub ignored)"
+    },
+    {
+      "verb": 4,
+      "method": "BaseFrame::TopState",
+      "addr": "0x49f98",
+      "semantics": "POP-TO-ROOT (sub ignored)"
+    },
+    {
+      "verb": 5,
+      "method": "BaseFrame::SetSecondState",
+      "addr": "0x49aac",
+      "semantics": "SIBLING-REPLACE with CreateFrame(sub)"
+    }
+  ],
+  "dispatch": "GameImpl::framemgr_proc @0x987a0 (ldrsb [+5] @0x987a0, ldrb [+6] @0x987ac, addls @0x987c8)",
+  "frames": [
+    {
+      "id": 0,
+      "class": "MenuFrame",
+      "ctor": "0xac710",
+      "uiScene": "12_MAIN",
+      "note": "title main menu"
+    },
+    {
+      "id": 1,
+      "class": "TitleFrame",
+      "ctor": "0xce40c",
+      "uiScene": "25_TITLE",
+      "note": "splash/title"
+    },
+    {
+      "id": 2,
+      "class": "GameFrame",
+      "ctor": "0x9784c",
+      "uiScene": "0_COMMON",
+      "note": "in-game HUD shell"
+    },
+    {
+      "id": 3,
+      "class": "Inventory",
+      "ctor": "0xa39b4",
+      "uiScene": "3_INVENTORY"
+    },
+    {
+      "id": 4,
+      "class": "CharMenu",
+      "ctor": "0x50fdc",
+      "uiScene": "4_COLLEC_PRO01",
+      "note": "collection hub entry"
+    },
+    {
+      "id": 5,
+      "class": "ProfileBase",
+      "ctor": "0xc4874",
+      "uiScene": "5_COLLEC_PRO02"
+    },
+    {
+      "id": 6,
+      "class": "CollectDetail",
+      "ctor": "0x54e88",
+      "uiScene": "6_COLLEC_DTAIL"
+    },
+    {
+      "id": 7,
+      "class": "Keyword",
+      "ctor": "0xa6f70",
+      "uiScene": "7_COLLEC_KEY"
+    },
+    {
+      "id": 8,
+      "class": "ColEnd",
+      "ctor": "0xd511c",
+      "uiScene": "8_COLLEC_END",
+      "note": "ending gallery (NOT gameover overlay)"
+    },
+    {
+      "id": 9,
+      "class": "Mission",
+      "ctor": "0x53288",
+      "uiScene": "9_COLLEC_MISS"
+    },
+    {
+      "id": 10,
+      "class": "GameStart",
+      "ctor": "0x9ac98",
+      "uiScene": "13_GAMESTART",
+      "note": "new/continue/gift/delete menu"
+    },
+    {
+      "id": 11,
+      "class": "NewLoad",
+      "ctor": "0xbaf10",
+      "uiScene": "14_NEW_LOAD",
+      "note": "shared stub with 12; mode in [NewLoad+0xa2] 0xb=new 0xc=load"
+    },
+    {
+      "id": 12,
+      "class": "NewLoad",
+      "ctor": "0xbaf10",
+      "uiScene": "14_NEW_LOAD",
+      "note": "shared stub 0x98578 (slot 0x97fe4)"
+    },
+    {
+      "id": 13,
+      "class": "QuickSave",
+      "ctor": "0xc62d0",
+      "uiScene": "0_COMMON",
+      "note": "quicksave modal"
+    },
+    {
+      "id": 14,
+      "class": "Timeline",
+      "ctor": "0xccba4",
+      "uiScene": "10_GITA_TIMELINE"
+    },
+    {
+      "id": 15,
+      "class": "MiniMap",
+      "ctor": "0xb49b8",
+      "uiScene": "11_GITA_MINIMAP"
+    },
+    {
+      "id": 16,
+      "class": "CostumePageBase",
+      "ctor": "0x59208",
+      "uiScene": "17_COSTUME01"
+    },
+    {
+      "id": 17,
+      "class": "CostumePageList",
+      "ctor": "0x5e100",
+      "uiScene": "18_COSTUME02"
+    },
+    {
+      "id": 18,
+      "class": "CostumePageIndividually",
+      "ctor": "0x5cb8c",
+      "uiScene": "19_COSTUME03"
+    },
+    {
+      "id": 19,
+      "class": "CostumePageBuy",
+      "ctor": "0x5b41c",
+      "uiScene": "20_COSTUME04",
+      "note": "EXCLUDED live-service"
+    },
+    {
+      "id": 20,
+      "class": "BuyCollection",
+      "ctor": "0x4e070",
+      "uiScene": null,
+      "note": "EXCLUDED; shared stub 0x98424 (slots 0x98004-0c)"
+    },
+    {
+      "id": 21,
+      "class": "BuyCollection",
+      "ctor": "0x4e070",
+      "uiScene": null,
+      "note": "EXCLUDED; shared stub"
+    },
+    {
+      "id": 22,
+      "class": "BuyCollection",
+      "ctor": "0x4e070",
+      "uiScene": null,
+      "note": "EXCLUDED; episode shop via GoEpisode"
+    },
+    {
+      "id": 23,
+      "class": "Community",
+      "ctor": "0x576f8",
+      "uiScene": "22_COMMUNITY",
+      "note": "EXCLUDED"
+    },
+    {
+      "id": 24,
+      "class": "Contact",
+      "ctor": "0x58290",
+      "uiScene": "21_HELP_CONTACT",
+      "note": "EXCLUDED"
+    },
+    {
+      "id": 25,
+      "class": "Help",
+      "ctor": "0x9f8f8",
+      "uiScene": "21_HELP_CONTACT"
+    },
+    {
+      "id": 26,
+      "class": "MiniGamePage",
+      "ctor": "0xb40c8",
+      "uiScene": "23_MINIGAME"
+    },
+    {
+      "id": 27,
+      "class": "Option",
+      "ctor": "0xbff30",
+      "uiScene": "15_OPTION"
+    },
+    {
+      "id": 28,
+      "class": "SelSaveSlotFrame",
+      "ctor": "0xc8ff0",
+      "uiScene": "16_SAVE SLOT_KEY"
+    },
+    {
+      "id": 29,
+      "class": "Redeem",
+      "ctor": "0xc8028",
+      "uiScene": "26_REDEEM",
+      "note": "EXCLUDED"
+    },
+    {
+      "id": 30,
+      "class": "PopupFrame",
+      "ctor": "0xc37c8",
+      "uiScene": "0_COMMON"
+    }
+  ]
+}

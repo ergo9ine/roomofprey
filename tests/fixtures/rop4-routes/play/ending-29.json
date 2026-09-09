@@ -1,0 +1,105 @@
+{
+  "ending": 29,
+  "source": "ending-29.json",
+  "status": "GUARD-HELD",
+  "corpusStatus": "VERIFIED-STATIC",
+  "steps": [
+    {
+      "at": "title",
+      "act": "newgame",
+      "target": {
+        "control": "newgame"
+      },
+      "expect": {
+        "scene": "boot scene (163)"
+      },
+      "evidence": "title shell NEW GAME button; from-title walk not derived (see unresolved)"
+    },
+    {
+      "at": "scene:131",
+      "act": "tap",
+      "target": {
+        "site": "scene:131",
+        "kind": "door",
+        "index": 1,
+        "evtIdx": 9,
+        "cursorType": 1
+      },
+      "expect": {
+        "scene": 132
+      },
+      "evidence": "door1/colAni4 evt 9 -> cond9 -> op80 132 (s131 F6 op80->132 @12); guard cursorTypeEq(1); op80 transition @0x8b32c -> ChangeLoadRes @0x96944 -> Scene::LoadScene @0xab4bc"
+    },
+    {
+      "at": "scene:132",
+      "act": "item-use",
+      "target": {
+        "item": 97,
+        "source": "op48 SetItemScript s132 F10@40 / F11@40"
+      },
+      "expect": {
+        "armed": "item 97 in bag + item cursor"
+      },
+      "evidence": "item 97 granted by op48 (@0x886d0 -> Item::SetNotifyItem @0xa3fe4, parks itemPopup); the player must pick it up then equip it (selectItem4 arm) before the arrival tap"
+    },
+    {
+      "at": "scene:132",
+      "act": "tap",
+      "target": {
+        "site": "scene:132",
+        "wantCond": 11,
+        "armed": 97
+      },
+      "expect": {
+        "blocked": "GATE-HELD (routes F17 not F22)"
+      },
+      "evidence": "cond 11 IS a real tap cell (zone13 @(79,91) / colAni5 @(98,100), evt 11) -> tap trigger 2: DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010 -> getToken(cond bank +0x18) @0x9fa74 -> doEvent @0x9fc94; but gate useItemEq(97)+defaultSwTriple(219:3=987) unmet -> cond 11 routes F17 (wrong chunk; replayEnding(29,{satisfy:false})=WRONG-CHUNK F[17]) not the site F22"
+    },
+    {
+      "at": "wait:scene:132/F22",
+      "act": "advance",
+      "target": {
+        "runFunc": 22,
+        "site": "F22@75"
+      },
+      "expect": {
+        "ending": 29,
+        "endBit": 1
+      },
+      "evidence": "op111 SetSwitchEndOn @0x93020 -> @0x92f7c (auto-quicksave tail) at F22@75 raw 6f1d; only reached once item 97 is used at evt 11 AND switch 987 is set"
+    }
+  ],
+  "guards": [
+    {
+      "kind": "item",
+      "id": "97",
+      "satisfiedBy": "pick up item 97 (op48 in s132 F10@40/F11@40) then arm it (item cursor) and use it at the evt-11 hotspot",
+      "evidence": "useItemEq cond 14; op48 @0x886d0 / Item::Store @0xa3b74; selectItem4 @0x93790+@0x5f4d8"
+    },
+    {
+      "kind": "switch",
+      "id": "987 (s16le 219:3)",
+      "satisfiedBy": "op112 writers s132 F20@14 / F27@14 / F34@14 / F45@81, reached via conds 11/12/13/17 tap cells (evt 11 zone13, evt 12 zone14 @(117,119), evt 13 zone5 @(226,93), evt 17 zone4 @(279,105)); writer arms do not fire on a fresh bank",
+      "evidence": "op112 SetSwitchEvent @0x8b4c8; defaultSwTriple cond 3 @0x88d4c"
+    }
+  ],
+  "terminal": {
+    "site": {
+      "bank": "scene",
+      "scene": 132,
+      "asset": 304,
+      "funcChunk": 22,
+      "byteOffset": 75,
+      "rawHex": "6f1d"
+    },
+    "presentation": "quicksave",
+    "returnBy": "state"
+  },
+  "alternatives": [],
+  "unresolved": [
+    "arrival has a genuine tap cell (evt 11) but the cond-11 gate (useItemEq[97] + defaultSwTriple[987]) holds it shut: measured dispatchEvent(2,11) on a fresh bank routes F17, not the site F22.",
+    "switch 987 op112 writers (F20/F27/F34/F45) are reached via tap conds but their writer arms do not fire on a fresh bank; the progression that opens them is not derived.",
+    "item 97 must be obtained (op48 in-scene) AND equipped AND used as an item-use tap at evt 11 - a multi-action combo not drivable as a single tap; the equip menu verb path is not part of the derived sequence.",
+    "title -> 131 -> 132 on-foot chain not derived (boot 163 has no placement edges)."
+  ]
+}

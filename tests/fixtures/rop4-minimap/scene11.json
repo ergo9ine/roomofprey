@@ -1,0 +1,221 @@
+{
+ "format": "roomofprey4-minimap-scene11-v1",
+ "record": "df1882_0",
+ "recordIndex": 980,
+ "recordSize": 19718,
+ "sceneIndex": 11,
+ "sceneName": "11_GITA_MINIMAP",
+ "rectRule": "X = baseX + dx + wp*400/100, Y = baseY + dy + hp*240/100, W/H = frame w/h (controls.js LAYOUT_STRUCT_ROP4)",
+ "comps": [
+  {
+   "i": 0,
+   "label": "01_m_bg",
+   "at": "0x2e5a",
+   "x": -49,
+   "y": -119,
+   "wp": 100,
+   "hp": 50,
+   "art": 8,
+   "act": 0,
+   "frames": [
+    {
+     "dx": 0,
+     "dy": 0,
+     "w": 0,
+     "h": 0
+    }
+   ],
+   "rects": [
+    {
+     "x": 351,
+     "y": 1,
+     "w": 0,
+     "h": 0
+    }
+   ]
+  },
+  {
+   "i": 1,
+   "label": "01_m_hand",
+   "at": "0x2e75",
+   "x": -39,
+   "y": -116,
+   "wp": 100,
+   "hp": 50,
+   "art": 9,
+   "act": 0,
+   "frames": [],
+   "rects": []
+  },
+  {
+   "i": 2,
+   "label": "01_m_chang",
+   "at": "0x2e8a",
+   "x": -26,
+   "y": -88,
+   "wp": 100,
+   "hp": 50,
+   "art": 10,
+   "act": 0,
+   "frames": [],
+   "rects": []
+  },
+  {
+   "i": 3,
+   "label": "01_m_inven",
+   "at": "0x2ea0",
+   "x": -32,
+   "y": -60,
+   "wp": 100,
+   "hp": 50,
+   "art": 11,
+   "act": 0,
+   "frames": [],
+   "rects": []
+  },
+  {
+   "i": 4,
+   "label": "01_m_collect",
+   "at": "0x2eb6",
+   "x": -34,
+   "y": -17,
+   "wp": 100,
+   "hp": 50,
+   "art": 12,
+   "act": 0,
+   "frames": [],
+   "rects": []
+  },
+  {
+   "i": 5,
+   "label": "01_m_time",
+   "at": "0x2ece",
+   "x": -31,
+   "y": 59,
+   "wp": 100,
+   "hp": 50,
+   "art": 13,
+   "act": 0,
+   "frames": [],
+   "rects": []
+  },
+  {
+   "i": 6,
+   "label": "01_m_map",
+   "at": "0x2ee3",
+   "x": -33,
+   "y": 23,
+   "wp": 100,
+   "hp": 50,
+   "art": 14,
+   "act": 0,
+   "frames": [],
+   "rects": []
+  },
+  {
+   "i": 7,
+   "label": "01_m_menu",
+   "at": "0x2ef7",
+   "x": -34,
+   "y": 102,
+   "wp": 100,
+   "hp": 50,
+   "art": 15,
+   "act": 0,
+   "frames": [],
+   "rects": []
+  },
+  {
+   "i": 8,
+   "label": "06_map_bg",
+   "at": "0x2f0c",
+   "x": -131,
+   "y": -119,
+   "wp": 50,
+   "hp": 50,
+   "art": 91,
+   "act": 0,
+   "frames": [],
+   "rects": []
+  },
+  {
+   "i": 9,
+   "label": "06_map_line",
+   "at": "0x2f21",
+   "x": -111,
+   "y": -84,
+   "wp": 50,
+   "hp": 50,
+   "art": 93,
+   "act": 0,
+   "frames": [],
+   "rects": []
+  },
+  {
+   "i": 10,
+   "label": "06_map_chain",
+   "at": "0x2f38",
+   "x": -170,
+   "y": -245,
+   "wp": 50,
+   "hp": 50,
+   "art": 92,
+   "act": 0,
+   "frames": [],
+   "rects": []
+  },
+  {
+   "i": 11,
+   "label": "06_map_floor",
+   "at": "0x2f50",
+   "x": -111,
+   "y": -61,
+   "wp": 50,
+   "hp": 50,
+   "art": 94,
+   "act": 0,
+   "frames": [],
+   "rects": []
+  },
+  {
+   "i": 12,
+   "label": "00_c_close",
+   "at": "0x2f68",
+   "x": 118,
+   "y": -117,
+   "wp": 50,
+   "hp": 50,
+   "art": 2,
+   "act": 0,
+   "frames": [
+    {
+     "dx": -8,
+     "dy": -3,
+     "w": 28,
+     "h": 30
+    }
+   ],
+   "rects": [
+    {
+     "x": 310,
+     "y": 0,
+     "w": 28,
+     "h": 30
+    }
+   ]
+  },
+  {
+   "i": 13,
+   "label": "03_i_btn_back",
+   "at": "0x2f86",
+   "x": 0,
+   "y": 0,
+   "wp": 0,
+   "hp": 0,
+   "art": 54,
+   "act": 0,
+   "frames": [],
+   "rects": []
+  }
+ ]
+}

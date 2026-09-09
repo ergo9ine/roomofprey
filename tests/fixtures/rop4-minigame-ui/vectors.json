@@ -1,0 +1,45 @@
+{
+  "provenance": "frozen drive vectors for tests/rop4-minigame-ui.test.js (no images, board state only)",
+  "blockWin": {
+    "gameIdx": 0,
+    "row": [2, 0, 5, 1, 6, 3, 4, 7, 8],
+    "winEvt": 21,
+    "loseEvt": 22,
+    "moves": [
+      { "a": 2, "b": 0 },
+      { "a": 2, "b": 1 },
+      { "a": 1, "b": 1 },
+      { "a": 1, "b": 0 },
+      { "a": 0, "b": 0 },
+      { "a": 0, "b": 1 },
+      { "a": 0, "b": 2 },
+      { "a": 1, "b": 2 },
+      { "a": 2, "b": 2 }
+    ],
+    "note": "shortest win path (9/20 budget) found by BFS over moveTile from tests/fixtures/rop4-minigames/blockpuzzle-patterns.json rows[0]; terminal press latches resolve(true) -> d8"
+  },
+  "blockLoss": {
+    "gameIdx": 0,
+    "row": [2, 0, 5, 1, 6, 3, 4, 7, 8],
+    "winEvt": 21,
+    "loseEvt": 22,
+    "movesOverride": 1,
+    "burn": { "a": 1, "b": 1 },
+    "note": "one legal non-solving press exhausts the budget -> FSM3 + resolve(false) -> d9"
+  },
+  "vmRoundTrip": {
+    "mapId": 740,
+    "op34": { "gameIdx": 7, "strTok": 7, "d8": 8, "d9": 9, "funcHex": "2207070809" },
+    "winMarker": { "chunk": 8, "funcHex": "2401", "menuByte": 1 },
+    "loseMarker": { "chunk": 9, "funcHex": "2400", "menuByte": 0 },
+    "keypadAnswer": "TWOTEN",
+    "note": "gameIdx 7 answers TWOTEN deterministically (no RNG); F8/F9 mark via op36 menu byte so the test asserts which chunk the verdict continued into"
+  },
+  "qteRoundTrip": {
+    "mapId": 741,
+    "op38": { "x": 60, "y": 50, "kind": 4, "aux": 1, "da": 12, "db": 13, "funcHex": "263c3204010c0d" },
+    "winMarker": { "chunk": 12, "funcHex": "2401", "menuByte": 1 },
+    "loseMarker": { "chunk": 13, "funcHex": "2400", "menuByte": 0 },
+    "note": "win (tap) -> da=12 -> F12; timeout -> db=13 -> F13; trigger 0xFF both arms"
+  }
+}

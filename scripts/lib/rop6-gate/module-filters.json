@@ -1,0 +1,14 @@
+{
+  "schema": "rop6-gate-module-filters/1",
+  "note": "Per-module filters for auto-discovered tests/headless/rop6-*-cases.mjs modules (the ones lanes.json does not name). A string entry is the --filter regex and must select EVERY case of the module (the gate refuses a silent subset); an object { filter, partial: true, why } may narrow. A discovered module with no entry runs with \"default\" (every case).",
+  "default": ".",
+  "modules": {
+    "rop6-am-cases.mjs": "rop6-",
+    "rop6-cc-cases.mjs": "rop6-",
+    "rop6-ce-cases.mjs": "rop6-",
+    "rop6-cf-cases.mjs": "rop6-",
+    "rop6-ci-cases.mjs": "rop6-",
+    "rop6-dc-cases.mjs": "rop6-",
+    "rop6-tm-cases.mjs": "rop6-"
+  }
+}

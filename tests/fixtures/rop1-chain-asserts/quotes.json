@@ -1,0 +1,235 @@
+{
+ "chains": [
+  {
+   "asserts": [
+    "assert.ok(terminal.endingSightings.length > 0, 'fe0: visible ending0 text sighted during drain')",
+    "terminal.endingSightings.some((s) => s.includes(ENDING0_TEXT))",
+    "const terminalCheck = isTimeoutTerminalSnap(terminal.snap)",
+    "assert.equal(terminalUi.canvasVisible, true, 'fe0: native canvas actually visible at GO0')",
+    "assert.deepEqual(terminalUi.buttons, [], 'fe0: zero manual offers at the native GO0 terminal')",
+    "assert.ok(terminalUi.inspectorFull.includes('\"mapId\": 19'), 'fe0: inspector shows map 19')",
+    "assert.ok(terminalUi.inspectorFull.includes('\"wait\": \"gameover\"'), 'fe0: inspector shows gameover wait')",
+    "assert.equal(transition.ok, true, `fe0: ending0 bit0 newly set, others preserved"
+   ],
+   "bank": "bit0 newly set, others preserved (isEnding0ProfileTransition)",
+   "ending": 0,
+   "file": "tests/headless/fresh-ending0-route.mjs",
+   "lane": "fresh-ending0-timeout-native",
+   "map": 19,
+   "pending": {
+    "id": 0,
+    "type": "gameover"
+   },
+   "text": "ENDING0_TEXT = '엔딩0 [타임 오버]' (M19 string61, F29 gameover kind 0, E110 set, timer stopped)"
+  },
+  {
+   "asserts": [
+    "assert.ok(terminal.endingSightings.length > 0, `${label}: visible ending1 text sighted during drain`)",
+    "assert.equal(terminal.snap.mapId, 109, `${label}: terminal on map 109`)",
+    "assert.deepEqual(terminalUi.pending, { type: 'gameover', id: 1 }, `${label}: terminal pending request`)",
+    "assert.equal(terminalUi.identity.kind, 1, `${label}: terminal identity kind 1`)",
+    "assert.equal(terminalUi.identity.mapId, 109, `${label}: terminal identity on map 109`)",
+    "assert.equal(storeAfter.value?.endings?.[0], 2,",
+    "assert.ok(terminalUi.inspectorFull.includes('\"mapId\": 109'), `${label}: inspector shows map 109`)",
+    "assert.ok(terminalUi.inspectorFull.includes('\"wait\": \"gameover\"'), `${label}: inspector shows gameover wait`)",
+    "terminal.endingSightings.some((s) => s.includes('엔딩1 [종극]'))  // exact-text gate; the length-only weak spot is CLOSED",
+    "const readback = driven.terminal.sighting;  // exact sighted line; the generic gameover-wait envelope is GONE"
+   ],
+   "bank": "endings.0 is 2 (mask 2, byte 0)",
+   "ending": 1,
+   "file": "tests/headless/fresh-ending1-driver.mjs",
+   "lane": "fresh-ending1-native",
+   "map": 109,
+   "pending": {
+    "id": 1,
+    "type": "gameover"
+   },
+   "text": "ENDING1_TEXT = '엔딩1 [종극]' (map 109 text 31); exact-text gate present since the weak-spot fix"
+  },
+  {
+   "asserts": [
+    "assert.deepEqual(storeMid.value?.endings, [2, 0, 0], 'chain: intermediate profile is [2,0,0]')",
+    "terminal.endingSightings.some((s) => s.includes(ENDING2_TEXT))",
+    "assert.equal(terminal.snap.mapId, 110, 'chain: terminal on map 110')",
+    "assert.deepEqual(terminal.snap.pendingRequest, { type: 'gameover', id: 3 }, 'chain: terminal pending gameover 3')",
+    "assert.equal(terminalUi.canvasVisible, true, 'chain: native canvas actually visible')",
+    "assert.deepEqual(terminalUi.buttons, [], 'chain: no retired manual offer visible')",
+    "assert.ok(terminalUi.inspectorFull.includes('\"mapId\": 110'), 'chain: inspector shows map 110')",
+    "assert.ok(terminalUi.inspectorFull.includes('\"wait\": \"gameover\"'), 'chain: inspector shows gameover wait')",
+    "assert.deepEqual(storeAfter.value?.endings, [6, 0, 0],"
+   ],
+   "bank": "[2,0,0] -> [6,0,0] (mask 4, byte 0)",
+   "ending": 2,
+   "file": "tests/headless/fresh-ending2-route.mjs",
+   "lane": "fresh-chain-ending2-native",
+   "map": 110,
+   "pending": {
+    "id": 3,
+    "type": "gameover"
+   },
+   "text": "ENDING2_TEXT = '엔딩2 [시작되는 악몽]' (map110/F1 opcode38[37])"
+  },
+  {
+   "asserts": [
+    "assert.deepEqual(storeMid.value?.endings, [2, 0, 0], 'ending3: intermediate profile is [2,0,0]')",
+    "terminal.endingSightings.some((s) => s.includes(ENDING3_TEXT))",
+    "assert.equal(terminal.snap.mapId, 107, 'ending3: terminal on map 107')",
+    "assert.deepEqual(terminal.snap.pendingRequest, { type: 'gameover', id: 3 }, 'ending3: terminal pending gameover 3')",
+    "assert.equal(terminalUi.canvasVisible, true, 'ending3: native canvas actually visible')",
+    "assert.deepEqual(terminalUi.buttons, [], 'ending3: no retired manual offer visible')",
+    "assert.ok(terminalUi.inspectorFull.includes('\"mapId\": 107'), 'ending3: inspector shows map 107')",
+    "assert.ok(terminalUi.inspectorFull.includes('\"wait\": \"gameover\"'), 'ending3: inspector shows gameover wait')",
+    "assert.deepEqual(storeAfter.value?.endings, [10, 0, 0],"
+   ],
+   "bank": "[2,0,0] -> [10,0,0] (mask 8, byte 0)",
+   "ending": 3,
+   "file": "tests/headless/fresh-ending3-route.mjs",
+   "lane": "fresh-chain-ending3-native",
+   "map": 107,
+   "pending": {
+    "id": 3,
+    "type": "gameover"
+   },
+   "text": "ENDING3_TEXT = '엔딩3 [남겨진 자]' (M107/F0 op54[3], GO kind 3)"
+  },
+  {
+   "asserts": [
+    "assert.deepEqual(storeMid.value?.endings, [2, 0, 0], 'ending5: intermediate profile is [2,0,0]')",
+    "terminal.endingSightings.some((s) => s.includes(ENDING5_TEXT))",
+    "assert.equal(terminal.snap.mapId, ENDING5_TERMINAL.mapId, 'ending5: terminal on map 108')",
+    "assert.deepEqual(terminal.snap.pendingRequest, { type: 'gameover', id: 3 }, 'ending5: terminal pending gameover 3')",
+    "assert.equal(terminalUi.canvasVisible, true, 'ending5: native canvas actually visible')",
+    "assert.deepEqual(terminalUi.buttons, [], 'ending5: no retired manual offer visible')",
+    "assert.ok(terminalUi.inspectorFull.includes('\"mapId\": 108'), 'ending5: inspector shows map 108')",
+    "assert.ok(terminalUi.inspectorFull.includes('\"wait\": \"gameover\"'), 'ending5: inspector shows gameover wait')",
+    "assert.deepEqual(storeAfter.value?.endings, [34, 0, 0],"
+   ],
+   "bank": "[2,0,0] -> [34,0,0] (mask 32, byte 0)",
+   "ending": 5,
+   "file": "tests/headless/fresh-ending5-route.mjs",
+   "lane": "fresh-chain-ending5-native",
+   "map": 108,
+   "pending": {
+    "id": 3,
+    "type": "gameover"
+   },
+   "text": "ENDING5_TEXT = '엔딩5 [시체들의 방]' (M108/F2 op54[5], GO kind 3)"
+  },
+  {
+   "asserts": [
+    "assert.ok(terminal.endingSightings.length > 0, 'fe8: visible ending8 text sighted during drain')",
+    "terminal.endingSightings.some((s) => s.includes(ENDING8_TEXT))",
+    "const terminalCheck = isEnding8TimeoutTerminalSnap(terminal.snap);",
+    "assert.equal(terminalUi.canvasVisible, true, 'fe8: native canvas actually visible at GO0')",
+    "assert.deepEqual(terminalUi.buttons, [], 'fe8: zero manual offers at the native GO0 terminal')",
+    "assert.ok(terminalUi.inspectorFull.includes('\"mapId\": 21'), 'fe8: inspector shows map 21')",
+    "assert.ok(terminalUi.inspectorFull.includes('\"wait\": \"gameover\"'), 'fe8: inspector shows gameover wait')",
+    "assert.equal(transition.ok, true, `fe8: ending8 bit newly set, others preserved"
+   ],
+   "bank": "ending8 bit newly set, others preserved (byte 1, mask 1)",
+   "ending": 8,
+   "file": "tests/headless/fresh-ending8-route.mjs",
+   "lane": "fresh-ending8-timeout-native",
+   "map": 21,
+   "pending": {
+    "id": 0,
+    "type": "gameover"
+   },
+   "text": "ENDING8_TEXT = '엔딩8 [백일몽]' (M21 timeout, gameover kind 0)"
+  },
+  {
+   "asserts": [
+    "assert.deepEqual(storeMid.value?.endings, [2, 0, 0], 'ending14: intermediate profile is [2,0,0]')",
+    "exact ${ENDING14_TEXT} sighted",
+    "assert.equal(terminal.snap.mapId, ENDING14_TERMINAL_MAP, 'ending14: terminal on map 31')",
+    "assert.deepEqual(terminal.snap.pendingRequest, { type: 'gameover', id: 3 }, 'ending14: terminal pending gameover 3')",
+    "isEnding14TerminalReady(terminalUi)",
+    "assert.ok(terminalUi.inspectorFull.includes('\"mapId\": 31'), 'ending14: inspector shows map 31')",
+    "assert.ok(terminalUi.inspectorFull.includes('\"wait\": \"gameover\"'), 'ending14: inspector shows gameover wait')",
+    "assert.deepEqual(storeAfter.value?.endings, [2, 64, 0],",
+    "fresh-ending14-title-destination"
+   ],
+   "bank": "[2,0,0] -> [2,64,0] (mask 64, byte 1), exact v1 envelope, options[5] preserved",
+   "ending": 14,
+   "file": "tests/headless/fresh-ending14-route.mjs",
+   "lane": "fresh-chain-ending14-native",
+   "map": 31,
+   "pending": {
+    "id": 3,
+    "type": "gameover"
+   },
+   "text": "ENDING14_TEXT = '엔딩14 [전기구이]'"
+  },
+  {
+   "asserts": [
+    "assert.deepEqual(storeMid.value?.endings, [...ENDING15_PROFILE_BEFORE], 'ending15: intermediate profile is [2,0,0]')",
+    "exact ${ENDING15_TEXT} sighted",
+    "assert.equal(terminal.snap.mapId, ENDING15_TERMINAL_MAP, 'ending15: terminal on map 33')",
+    "assert.deepEqual(terminal.snap.pendingRequest, { type: 'gameover', id: 3 }, 'ending15: terminal pending gameover 3')",
+    "isEnding15TerminalReady(terminalUi)",
+    "assert.ok(terminalUi.inspectorFull.includes('\"mapId\": 33'), 'ending15: inspector shows map 33')",
+    "assert.ok(terminalUi.inspectorFull.includes('\"wait\": \"gameover\"'), 'ending15: inspector shows gameover wait')",
+    "assert.deepEqual(storeAfter.value?.endings, [...ENDING15_PROFILE_AFTER],",
+    "fresh-ending15-title-destination"
+   ],
+   "bank": "[2,0,0] -> [2,128,0] (mask 128, byte 1), exact v1 envelope, options[5] preserved",
+   "ending": 15,
+   "file": "tests/headless/fresh-ending15-route.mjs",
+   "lane": "fresh-chain-ending15-native",
+   "map": 33,
+   "pending": {
+    "id": 3,
+    "type": "gameover"
+   },
+   "text": "ENDING15_TEXT = '엔딩15 [오판의 결말]'"
+  },
+  {
+   "asserts": [
+    "assert.deepEqual(storeMid.value?.endings, [...ENDING16_PROFILE_BEFORE], 'ending16: intermediate profile is [2,0,0]')",
+    "exact ${ENDING16_TEXT} sighted",
+    "assert.equal(gameover.snap.mapId, ENDING16_TERMINAL_MAP, 'ending16: terminal on map 33')",
+    "assert.deepEqual(gameover.snap.pendingRequest, { type: 'gameover', id: 2 }, 'ending16: terminal pending gameover 2')",
+    "assert.deepEqual(terminalUi.pending, { type: 'gameover', id: 2 }, 'ending16: terminal pending request')",
+    "assert.ok(terminalUi.inspectorFull.includes('\"mapId\": 33'), 'ending16: inspector shows map 33')",
+    "assert.ok(terminalUi.inspectorFull.includes('\"wait\": \"gameover\"'), 'ending16: inspector shows gameover wait')",
+    "assert.deepEqual(storeAfter.value?.endings, [...ENDING16_PROFILE_AFTER],"
+   ],
+   "bank": "[2,0,0] -> [2,0,1] (byte 2, mask 1), exact v1 envelope, options[5] preserved",
+   "ending": 16,
+   "file": "tests/headless/fresh-ending16-route.mjs",
+   "lane": "fresh-chain-ending16-native",
+   "map": 33,
+   "pending": {
+    "id": 2,
+    "type": "gameover"
+   },
+   "text": "ENDING16_TEXT = '엔딩16 [눈부신 하늘]' (kind-2 credits terminal)"
+  },
+  {
+   "asserts": [
+    "exact ${ENDING17_TEXT} sighted",
+    "assert.equal(gameover.snap.mapId, ENDING17_TERMINAL_MAP, 'ending17: terminal on map 50')",
+    "assert.deepEqual(gameover.snap.pendingRequest, { type: 'gameover', id: 3 }, 'ending17: terminal pending gameover 3')",
+    "assert.deepEqual(terminalUi.pending, { type: 'gameover', id: 3 }, 'ending17: terminal pending request')",
+    "assert.ok(terminalUi.inspectorFull.includes('\"mapId\": 50'), 'ending17: inspector shows map 50')",
+    "assert.ok(terminalUi.inspectorFull.includes('\"wait\": \"gameover\"'), 'ending17: inspector shows gameover wait')",
+    "assert.deepEqual(storeAfter.value?.endings, [...ENDING17_PROFILE_AFTER],"
+   ],
+   "bank": "[2,0,0] -> [2,0,2] (byte 2, mask 2), exact v1 envelope, options[5] preserved",
+   "ending": 17,
+   "file": "tests/headless/fresh-ending17-route.mjs",
+   "lane": "fresh-chain-ending17-native",
+   "map": 50,
+   "pending": {
+    "id": 3,
+    "type": "gameover"
+   },
+   "text": "ENDING17_TEXT = '엔딩17 [까만 방]' (316-step route, longest chain)"
+  }
+ ],
+ "runnerSemantics": {
+  "observedEndingsLive": "const observedEndingsLive = unionSorted([provenEndings]); — union of per-case proven only (scripts/qa-headless.mjs:3457)",
+  "passDefinition": "status PASS = run() returned without throwing (plus bounded cleanup); evidence validated AFTER, never flips PASS (scripts/qa-headless.mjs:2115-2150 then 2177-2191)",
+  "requireEnding": "pack-1 frozen lanes do NOT pass --require-ending; sole pack-1 mention is a comment on the ending8 lane (tests/headless/cases.mjs:2671, optional `--require-ending 8`); cert criterion is status PASS + drift [] (tests/fixtures/certifications/certified.json pack1.certifiableCriterion)"
+ }
+}

@@ -1,0 +1,186 @@
+{
+  "format": "roomofprey-minigames-v1",
+  "schemaVersion": 1,
+  "source": {
+    "file": "0473-73187309.bin",
+    "recordIndex": 473,
+    "name": "t/_T_M_TOUCH",
+    "size": 448,
+    "sha256": "b147dc1b15da0aa9c85f395d43a0d8f45dfd189f0d8829b4519b24fc75bae736",
+    "hash": "73187309",
+    "count": 20
+  },
+  "entries": [
+    {
+      "id": 0,
+      "byteOffset": 44,
+      "size": 33,
+      "text": "약한 벽을 망치로 부수고 탈출하라"
+    },
+    {
+      "id": 1,
+      "byteOffset": 77,
+      "size": 21,
+      "text": "화면터치:이동,부수기"
+    },
+    {
+      "id": 2,
+      "byteOffset": 98,
+      "size": 14,
+      "text": "문을 발견했다"
+    },
+    {
+      "id": 3,
+      "byteOffset": 112,
+      "size": 1,
+      "text": ""
+    },
+    {
+      "id": 4,
+      "byteOffset": 113,
+      "size": 40,
+      "text": "뜨거운 김을 쐬어 숨겨진 문자들을 찾아라"
+    },
+    {
+      "id": 5,
+      "byteOffset": 153,
+      "size": 21,
+      "text": "화면터치:이동,김쐬기"
+    },
+    {
+      "id": 6,
+      "byteOffset": 174,
+      "size": 21,
+      "text": "의문의 문자를 얻었다"
+    },
+    {
+      "id": 7,
+      "byteOffset": 195,
+      "size": 1,
+      "text": ""
+    },
+    {
+      "id": 8,
+      "byteOffset": 196,
+      "size": 32,
+      "text": "흩어진 블럭을 순서대로 배열하라"
+    },
+    {
+      "id": 9,
+      "byteOffset": 228,
+      "size": 28,
+      "text": "화면터치:블럭이동;확인:완료"
+    },
+    {
+      "id": 10,
+      "byteOffset": 256,
+      "size": 10,
+      "text": "배경 완성"
+    },
+    {
+      "id": 11,
+      "byteOffset": 266,
+      "size": 10,
+      "text": "배열 실패"
+    },
+    {
+      "id": 12,
+      "byteOffset": 276,
+      "size": 31,
+      "text": "문장 안에 숨겨진 힌트를 찾아라"
+    },
+    {
+      "id": 13,
+      "byteOffset": 307,
+      "size": 40,
+      "text": "네모선택:커서바꿈;화면터치:슬레이트이동"
+    },
+    {
+      "id": 14,
+      "byteOffset": 347,
+      "size": 1,
+      "text": ""
+    },
+    {
+      "id": 15,
+      "byteOffset": 348,
+      "size": 1,
+      "text": ""
+    },
+    {
+      "id": 16,
+      "byteOffset": 349,
+      "size": 33,
+      "text": "세자리 숫자로 된 암호를 입력하라"
+    },
+    {
+      "id": 17,
+      "byteOffset": 382,
+      "size": 44,
+      "text": "화살표터치:번호변경;숫자터치:선택;확인:완료"
+    },
+    {
+      "id": 18,
+      "byteOffset": 426,
+      "size": 12,
+      "text": "도어락 해제"
+    },
+    {
+      "id": 19,
+      "byteOffset": 438,
+      "size": 10,
+      "text": "입력 실패"
+    }
+  ],
+  "families": {
+    "0": {
+      "base": 0,
+      "instruction": 0,
+      "control": 1,
+      "success": 2,
+      "failure": 3
+    },
+    "1": {
+      "base": 4,
+      "instruction": 4,
+      "control": 5,
+      "success": 6,
+      "failure": 7
+    },
+    "2": {
+      "base": 8,
+      "instruction": 8,
+      "control": 9,
+      "success": 10,
+      "failure": 11
+    },
+    "3": {
+      "base": 12,
+      "instruction": 12,
+      "control": 13,
+      "success": 14,
+      "failure": 15
+    },
+    "4": {
+      "base": 16,
+      "instruction": 16,
+      "control": 17,
+      "success": 18,
+      "failure": 19
+    },
+    "5": {
+      "base": 16,
+      "instruction": 16,
+      "control": 17,
+      "success": 18,
+      "failure": 19
+    },
+    "6": {
+      "base": 16,
+      "instruction": 16,
+      "control": 17,
+      "success": 18,
+      "failure": 19
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "_note": "Byte-exact spots for RoP4 MXFont faces (records 1683/1684). Hex is lowercase, raw file order.",
+  "faceSize": 10518,
+  "sheet": { "kind": "gbmB", "bpp": 8, "flag": 0, "w": 100, "h": 100, "paletteCount": 255, "headerBytes": 8, "stride": 100, "pixelBytes": 10000, "transparentIndex": -1 },
+  "secondary": {
+    "record": 1683,
+    "asset": "0x693",
+    "header8": "88ff64006400ff00",
+    "palette": { "idx0": "0000", "idx1": "ffff", "idx2": "9145", "idx3": "5166", "idx254": "0000" },
+    "pixelRow0First32": "acacacacacacacacacacacacacacacacacacacacacacacacacacacacacacacac",
+    "pixelOffset518First4": "acacacac",
+    "pixelLast8": "acacacacacacacac",
+    "metrics": { "mode": 100, "dimA": 0, "dimB": 255, "dimC": 0, "dimD": 0, "count": 0 }
+  },
+  "primary": {
+    "record": 1684,
+    "asset": "0x694",
+    "header8": "88ff64006400ff00",
+    "palette": { "idx0": "0000", "idx1": "ffff", "idx2": "4228", "idx3": "1062", "idx254": "0841" },
+    "pixelRow0First32": "0202020202020202020202020202020202020202020202020202020202020202",
+    "pixelOffset518First4": "02020202",
+    "pixelLast8": "0202020202020202",
+    "metrics": { "mode": 100, "dimA": 0, "dimB": 255, "dimC": 0, "dimD": 0, "count": 0 }
+  }
+}

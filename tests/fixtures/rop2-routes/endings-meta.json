@@ -1,0 +1,2464 @@
+{
+ "note": "Vendored per-ending spec metadata (trimmed from .analysis/rop2/spec-endings/endings.json: the native-spec sites the search targeted + display/bank metadata). Static native-spec evidence, never VM output.",
+ "endings": [
+  {
+   "id": 0,
+   "title": "위험한 선구안",
+   "route": "류태현 루트",
+   "subtitle": "앞선 행동이 부른 비극",
+   "kind": "death (op15): GameFrame_loadGameOver (single fixed gameover presentation; ending title drawn from d/DI_5 via [interp+0x45e])",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 0,
+    "mask": 1,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C0 room-entry/idle scan (cursor zones + switch gates)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 5,
+     "room": 5,
+     "funcChunk": 3,
+     "byteOffset": 130,
+     "arg": 0,
+     "refs": [
+      {
+       "scene": 5,
+       "condChunk": 0,
+       "offset": 87,
+       "dominatingPredicates": [
+        [
+         "eventZone7B",
+         [
+          "0xbc",
+          "0x0",
+          "0x59",
+          "0x0",
+          "0x12",
+          "0x15",
+          "0x9"
+         ]
+        ],
+        [
+         "eventZone7B",
+         [
+          "0x72",
+          "0x0",
+          "0xa7",
+          "0x0",
+          "0x19",
+          "0x1b",
+          "0xa"
+         ]
+        ],
+        [
+         "defaultSwTriple",
+         [
+          "0x46",
+          "0x0",
+          "0x35",
+          "0x0",
+          "0xff",
+          "0xff"
+         ]
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "scene": 51,
+     "room": 21,
+     "funcChunk": 4,
+     "byteOffset": 142,
+     "arg": 0,
+     "refs": [
+      {
+       "scene": 51,
+       "condChunk": 0,
+       "offset": 139,
+       "dominatingPredicates": [
+        [
+         "eventZone7B",
+         [
+          "0x81",
+          "0x0",
+          "0x2a",
+          "0x0",
+          "0x2a",
+          "0x15",
+          "0xa"
+         ]
+        ],
+        [
+         "eventZone7B",
+         [
+          "0xdf",
+          "0x0",
+          "0x2b",
+          "0x0",
+          "0x13",
+          "0x53",
+          "0xc"
+         ]
+        ],
+        [
+         "defaultSwTriple",
+         [
+          "0x34",
+          "0x0",
+          "0xff",
+          "0xff",
+          "0xff",
+          "0xff"
+         ]
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 1,
+   "title": "무모한 탈출",
+   "route": "류태현 루트",
+   "subtitle": "스스로 불러온 위험",
+   "kind": "death (op15): GameFrame_loadGameOver (single fixed gameover presentation; ending title drawn from d/DI_5 via [interp+0x45e])",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 0,
+    "mask": 2,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C15 (script event id; no door/sprite record - dispatched by zone/select/minigame handler)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 8,
+     "room": 0,
+     "funcChunk": 15,
+     "byteOffset": 99,
+     "arg": 1,
+     "refs": [
+      {
+       "scene": 8,
+       "condChunk": 15,
+       "offset": 6,
+       "dominatingPredicates": [
+        [
+         "selectSwitchEq",
+         [
+          "0xe"
+         ]
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 2,
+   "title": "속죄의 세례",
+   "route": "양수연 루트",
+   "subtitle": "속죄를 구하는 세례",
+   "kind": "death (op15): GameFrame_loadGameOver (single fixed gameover presentation; ending title drawn from d/DI_5 via [interp+0x45e])",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 0,
+    "mask": 4,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C15 (script event id; no door/sprite record - dispatched by zone/select/minigame handler)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 19,
+     "room": 8,
+     "funcChunk": 31,
+     "byteOffset": 68,
+     "arg": 2,
+     "refs": [
+      {
+       "scene": 19,
+       "condChunk": 15,
+       "offset": 6,
+       "dominatingPredicates": [
+        [
+         "selectSwitchEq",
+         [
+          "0x12"
+         ]
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 3,
+   "title": "마지막 호흡",
+   "route": "양수연 루트",
+   "subtitle": "끝나버린 시간",
+   "kind": "death (op15) TIME-GAMEOVER variant: freeGameOver id-in-[3,9] -> initTimeGameOver (clear NPC 7..0x13, door 7..9, event 0x58..0xB9 + 0x33..0x40 banks) + LoadFrame_setLoadWhat(4,0xf)",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 0,
+    "mask": 8,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C13 timer-expiry dispatch (no door/sprite uses id 13 in this room)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 16,
+     "room": 7,
+     "funcChunk": 20,
+     "byteOffset": 63,
+     "arg": 3,
+     "refs": [
+      {
+       "scene": 16,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 17,
+     "room": 7,
+     "funcChunk": 19,
+     "byteOffset": 63,
+     "arg": 3,
+     "refs": [
+      {
+       "scene": 17,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 18,
+     "room": 7,
+     "funcChunk": 17,
+     "byteOffset": 63,
+     "arg": 3,
+     "refs": [
+      {
+       "scene": 18,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 20,
+     "room": 8,
+     "funcChunk": 19,
+     "byteOffset": 63,
+     "arg": 3,
+     "refs": [
+      {
+       "scene": 20,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 21,
+     "room": 8,
+     "funcChunk": 16,
+     "byteOffset": 63,
+     "arg": 3,
+     "refs": [
+      {
+       "scene": 21,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 22,
+     "room": 8,
+     "funcChunk": 13,
+     "byteOffset": 63,
+     "arg": 3,
+     "refs": [
+      {
+       "scene": 22,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 24,
+     "room": 9,
+     "funcChunk": 40,
+     "byteOffset": 63,
+     "arg": 3,
+     "refs": [
+      {
+       "scene": 24,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 25,
+     "room": 9,
+     "funcChunk": 37,
+     "byteOffset": 63,
+     "arg": 3,
+     "refs": [
+      {
+       "scene": 25,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 26,
+     "room": 9,
+     "funcChunk": 35,
+     "byteOffset": 63,
+     "arg": 3,
+     "refs": [
+      {
+       "scene": 26,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 4,
+   "title": "화염",
+   "route": "모든 루트",
+   "subtitle": "끝나버린 시간",
+   "kind": "death (op15) TIME-GAMEOVER variant: freeGameOver id-in-[3,9] -> initTimeGameOver (clear NPC 7..0x13, door 7..9, event 0x58..0xB9 + 0x33..0x40 banks) + LoadFrame_setLoadWhat(4,0xf)",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 0,
+    "mask": 16,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C13 timer-expiry dispatch (no door/sprite uses id 13 in this room)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 27,
+     "room": 10,
+     "funcChunk": 14,
+     "byteOffset": 67,
+     "arg": 4,
+     "refs": [
+      {
+       "scene": 27,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 28,
+     "room": 10,
+     "funcChunk": 13,
+     "byteOffset": 67,
+     "arg": 4,
+     "refs": [
+      {
+       "scene": 28,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 29,
+     "room": 11,
+     "funcChunk": 25,
+     "byteOffset": 67,
+     "arg": 4,
+     "refs": [
+      {
+       "scene": 29,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 30,
+     "room": 11,
+     "funcChunk": 26,
+     "byteOffset": 67,
+     "arg": 4,
+     "refs": [
+      {
+       "scene": 30,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 37,
+     "room": 10,
+     "funcChunk": 8,
+     "byteOffset": 75,
+     "arg": 4,
+     "refs": [
+      {
+       "scene": 37,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 38,
+     "room": 11,
+     "funcChunk": 17,
+     "byteOffset": 75,
+     "arg": 4,
+     "refs": [
+      {
+       "scene": 38,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 5,
+   "title": "심연으로",
+   "route": "양수연 루트",
+   "subtitle": "끝없이 가라앉아 가다",
+   "kind": "death (op15) TIME-GAMEOVER variant: freeGameOver id-in-[3,9] -> initTimeGameOver (clear NPC 7..0x13, door 7..9, event 0x58..0xB9 + 0x33..0x40 banks) + LoadFrame_setLoadWhat(4,0xf)",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 0,
+    "mask": 32,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C0 room-entry/idle scan (cursor zones + switch gates)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 27,
+     "room": 10,
+     "funcChunk": 10,
+     "byteOffset": 99,
+     "arg": 5,
+     "refs": [
+      {
+       "scene": 27,
+       "condChunk": 0,
+       "offset": 61,
+       "dominatingPredicates": [
+        [
+         "eventZone7B",
+         [
+          "0x70",
+          "0x0",
+          "0x57",
+          "0x0",
+          "0x30",
+          "0x3e",
+          "0x4"
+         ]
+        ],
+        [
+         "eventZone7B",
+         [
+          "0xc6",
+          "0x0",
+          "0x62",
+          "0x0",
+          "0x2f",
+          "0x40",
+          "0x4"
+         ]
+        ],
+        [
+         "defaultSwTriple",
+         [
+          "0x3b",
+          "0x0",
+          "0xff",
+          "0xff",
+          "0xff",
+          "0xff"
+         ]
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "scene": 28,
+     "room": 10,
+     "funcChunk": 9,
+     "byteOffset": 99,
+     "arg": 5,
+     "refs": [
+      {
+       "scene": 28,
+       "condChunk": 0,
+       "offset": 70,
+       "dominatingPredicates": [
+        [
+         "eventZone7B",
+         [
+          "0x70",
+          "0x0",
+          "0x57",
+          "0x0",
+          "0x30",
+          "0x3e",
+          "0x4"
+         ]
+        ],
+        [
+         "eventZone7B",
+         [
+          "0xc6",
+          "0x0",
+          "0x62",
+          "0x0",
+          "0x2f",
+          "0x40",
+          "0x4"
+         ]
+        ],
+        [
+         "defaultSwTriple",
+         [
+          "0x3b",
+          "0x0",
+          "0xff",
+          "0xff",
+          "0xff",
+          "0xff"
+         ]
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 6,
+   "title": "현실의 지옥",
+   "route": "류태현 루트",
+   "subtitle": "끝나버린 시간",
+   "kind": "death (op15) TIME-GAMEOVER variant: freeGameOver id-in-[3,9] -> initTimeGameOver (clear NPC 7..0x13, door 7..9, event 0x58..0xB9 + 0x33..0x40 banks) + LoadFrame_setLoadWhat(4,0xf)",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 0,
+    "mask": 64,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C13 timer-expiry dispatch (no door/sprite uses id 13 in this room)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 31,
+     "room": 7,
+     "funcChunk": 33,
+     "byteOffset": 64,
+     "arg": 6,
+     "refs": [
+      {
+       "scene": 31,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 32,
+     "room": 7,
+     "funcChunk": 27,
+     "byteOffset": 64,
+     "arg": 6,
+     "refs": [
+      {
+       "scene": 32,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 33,
+     "room": 8,
+     "funcChunk": 17,
+     "byteOffset": 64,
+     "arg": 6,
+     "refs": [
+      {
+       "scene": 33,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 34,
+     "room": 8,
+     "funcChunk": 15,
+     "byteOffset": 64,
+     "arg": 6,
+     "refs": [
+      {
+       "scene": 34,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 35,
+     "room": 9,
+     "funcChunk": 28,
+     "byteOffset": 64,
+     "arg": 6,
+     "refs": [
+      {
+       "scene": 35,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 36,
+     "room": 9,
+     "funcChunk": 27,
+     "byteOffset": 64,
+     "arg": 6,
+     "refs": [
+      {
+       "scene": 36,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 39,
+     "room": 12,
+     "funcChunk": 26,
+     "byteOffset": 64,
+     "arg": 6,
+     "refs": [
+      {
+       "scene": 39,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 40,
+     "room": 12,
+     "funcChunk": 31,
+     "byteOffset": 64,
+     "arg": 6,
+     "refs": [
+      {
+       "scene": 40,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 41,
+     "room": 13,
+     "funcChunk": 40,
+     "byteOffset": 64,
+     "arg": 6,
+     "refs": [
+      {
+       "scene": 41,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 42,
+     "room": 13,
+     "funcChunk": 42,
+     "byteOffset": 64,
+     "arg": 6,
+     "refs": [
+      {
+       "scene": 42,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 44,
+     "room": 15,
+     "funcChunk": 32,
+     "byteOffset": 64,
+     "arg": 6,
+     "refs": [
+      {
+       "scene": 44,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 45,
+     "room": 15,
+     "funcChunk": 30,
+     "byteOffset": 64,
+     "arg": 6,
+     "refs": [
+      {
+       "scene": 45,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 7,
+   "title": "엘리베이터 액션",
+   "route": "류태현 루트",
+   "subtitle": "급박한 상황에서 내린 오판",
+   "kind": "death (op15) TIME-GAMEOVER variant: freeGameOver id-in-[3,9] -> initTimeGameOver (clear NPC 7..0x13, door 7..9, event 0x58..0xB9 + 0x33..0x40 banks) + LoadFrame_setLoadWhat(4,0xf)",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 0,
+    "mask": 128,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C14 (script event id; no door/sprite record - dispatched by zone/select/minigame handler)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 38,
+     "room": 11,
+     "funcChunk": 14,
+     "byteOffset": 112,
+     "arg": 7,
+     "refs": [
+      {
+       "scene": 38,
+       "condChunk": 14,
+       "offset": 6,
+       "dominatingPredicates": [
+        [
+         "selectSwitchEq",
+         [
+          "0x14"
+         ]
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 8,
+   "title": "전기구이",
+   "route": "류태현 루트",
+   "subtitle": "부주의함이 부른 참사",
+   "kind": "death (op15) TIME-GAMEOVER variant: freeGameOver id-in-[3,9] -> initTimeGameOver (clear NPC 7..0x13, door 7..9, event 0x58..0xB9 + 0x33..0x40 banks) + LoadFrame_setLoadWhat(4,0xf)",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 1,
+    "mask": 1,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C5 = room event 5 (sprite in room table)",
+    "C7 (script event id; no door/sprite record - dispatched by zone/select/minigame handler)",
+    "C8 = room event 8 (sprite in room table)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 39,
+     "room": 12,
+     "funcChunk": 11,
+     "byteOffset": 77,
+     "arg": 8,
+     "refs": [
+      {
+       "scene": 39,
+       "condChunk": 5,
+       "offset": 39,
+       "dominatingPredicates": [
+        [
+         "defaultSwTriple",
+         [
+          "0x8c",
+          "0x0",
+          "0xff",
+          "0xff",
+          "0xff",
+          "0xff"
+         ]
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "scene": 40,
+     "room": 12,
+     "funcChunk": 16,
+     "byteOffset": 77,
+     "arg": 8,
+     "refs": [
+      {
+       "scene": 40,
+       "condChunk": 5,
+       "offset": 39,
+       "dominatingPredicates": [
+        [
+         "defaultSwTriple",
+         [
+          "0x8c",
+          "0x0",
+          "0xff",
+          "0xff",
+          "0xff",
+          "0xff"
+         ]
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "scene": 41,
+     "room": 13,
+     "funcChunk": 22,
+     "byteOffset": 74,
+     "arg": 8,
+     "refs": [
+      {
+       "scene": 41,
+       "condChunk": 7,
+       "offset": 24,
+       "dominatingPredicates": [
+        [
+         "cursorTypeEq",
+         [
+          "0x31"
+         ]
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "scene": 42,
+     "room": 13,
+     "funcChunk": 24,
+     "byteOffset": 74,
+     "arg": 8,
+     "refs": [
+      {
+       "scene": 42,
+       "condChunk": 7,
+       "offset": 24,
+       "dominatingPredicates": [
+        [
+         "cursorTypeEq",
+         [
+          "0x31"
+         ]
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "scene": 44,
+     "room": 15,
+     "funcChunk": 10,
+     "byteOffset": 76,
+     "arg": 8,
+     "refs": [
+      {
+       "scene": 44,
+       "condChunk": 8,
+       "offset": 40,
+       "dominatingPredicates": [
+        [
+         "defaultSwTriple",
+         [
+          "0x95",
+          "0x0",
+          "0x98",
+          "0x0",
+          "0x9b",
+          "0x0"
+         ]
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "scene": 45,
+     "room": 15,
+     "funcChunk": 9,
+     "byteOffset": 76,
+     "arg": 8,
+     "refs": [
+      {
+       "scene": 45,
+       "condChunk": 8,
+       "offset": 26,
+       "dominatingPredicates": [
+        [
+         "defaultSwTriple",
+         [
+          "0x9f",
+          "0x0",
+          "0xa2",
+          "0x0",
+          "0xa5",
+          "0x0"
+         ]
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 9,
+   "title": "기나긴 추락",
+   "route": "류태현 루트",
+   "subtitle": "절묘하지 못한 타이밍",
+   "kind": "death (op15) TIME-GAMEOVER variant: freeGameOver id-in-[3,9] -> initTimeGameOver (clear NPC 7..0x13, door 7..9, event 0x58..0xB9 + 0x33..0x40 banks) + LoadFrame_setLoadWhat(4,0xf)",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 1,
+    "mask": 2,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C0 room-entry/idle scan (cursor zones + switch gates)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 41,
+     "room": 13,
+     "funcChunk": 36,
+     "byteOffset": 95,
+     "arg": 9,
+     "refs": [
+      {
+       "scene": 41,
+       "condChunk": 0,
+       "offset": 67,
+       "dominatingPredicates": [
+        [
+         "eventZone7B",
+         [
+          "0x87",
+          "0x0",
+          "0x78",
+          "0x0",
+          "0x13",
+          "0x1a",
+          "0x6"
+         ]
+        ],
+        [
+         "eventZone7B",
+         [
+          "0x5c",
+          "0x0",
+          "0x41",
+          "0x0",
+          "0x26",
+          "0x1c",
+          "0x9"
+         ]
+        ],
+        [
+         "defaultSwTriple",
+         [
+          "0x38",
+          "0x0",
+          "0xff",
+          "0xff",
+          "0xff",
+          "0xff"
+         ]
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "scene": 42,
+     "room": 13,
+     "funcChunk": 38,
+     "byteOffset": 95,
+     "arg": 9,
+     "refs": [
+      {
+       "scene": 42,
+       "condChunk": 0,
+       "offset": 58,
+       "dominatingPredicates": [
+        [
+         "eventZone7B",
+         [
+          "0x87",
+          "0x0",
+          "0x78",
+          "0x0",
+          "0x13",
+          "0x1a",
+          "0x6"
+         ]
+        ],
+        [
+         "eventZone7B",
+         [
+          "0x5c",
+          "0x0",
+          "0x41",
+          "0x0",
+          "0x26",
+          "0x1c",
+          "0x9"
+         ]
+        ],
+        [
+         "defaultSwTriple",
+         [
+          "0x38",
+          "0x0",
+          "0xff",
+          "0xff",
+          "0xff",
+          "0xff"
+         ]
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 10,
+   "title": "짧은 후회",
+   "route": "류태현 루트",
+   "subtitle": "무른 생각이 죽음을 부르다",
+   "kind": "death (op15): GameFrame_loadGameOver (single fixed gameover presentation; ending title drawn from d/DI_5 via [interp+0x45e])",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 1,
+    "mask": 4,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C21 = room event 21 (sprite in room table)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 57,
+     "room": 18,
+     "funcChunk": 23,
+     "byteOffset": 101,
+     "arg": 10,
+     "refs": [
+      {
+       "scene": 57,
+       "condChunk": 21,
+       "offset": 6,
+       "dominatingPredicates": [
+        [
+         "selectSwitchEq",
+         [
+          "0x21"
+         ]
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 11,
+   "title": "패닉의 끝",
+   "route": "류태현 루트",
+   "subtitle": "패닉 상태",
+   "kind": "death (op15): GameFrame_loadGameOver (single fixed gameover presentation; ending title drawn from d/DI_5 via [interp+0x45e])",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 1,
+    "mask": 8,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C1 (script event id; no door/sprite record - dispatched by zone/select/minigame handler)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 85,
+     "room": 24,
+     "funcChunk": 3,
+     "byteOffset": 129,
+     "arg": 11,
+     "refs": [
+      {
+       "scene": 85,
+       "condChunk": 1,
+       "offset": 9,
+       "dominatingPredicates": [
+        [
+         "selectSwitchEq",
+         [
+          "0x27"
+         ]
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 12,
+   "title": "미궁",
+   "route": "통합 루트",
+   "subtitle": "배드 엔딩",
+   "kind": "gallery-unlock (op70): no GameOver; staffRoll+map-switch in same function, setSwitchEndOn + QuikSave_OnMsgOpen(1) prompt",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 1,
+    "mask": 16,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C1 (script event id; no door/sprite record - dispatched by zone/select/minigame handler)"
+   ],
+   "gameoverSites": [],
+   "unlockSite": [
+    {
+     "scene": 120,
+     "room": 40,
+     "funcChunk": 1,
+     "byteOffset": 12,
+     "arg": 12,
+     "refs": [
+      {
+       "scene": 120,
+       "condChunk": 1,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "title": "그게나야 2009",
+   "route": "통합 루트",
+   "subtitle": "이세상에 비호감 하나있지 두비두바 ",
+   "kind": "death (op15): GameFrame_loadGameOver (single fixed gameover presentation; ending title drawn from d/DI_5 via [interp+0x45e])",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 1,
+    "mask": 32,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C14 (script event id; no door/sprite record - dispatched by zone/select/minigame handler)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 71,
+     "room": 30,
+     "funcChunk": 23,
+     "byteOffset": 229,
+     "arg": 13,
+     "refs": [
+      {
+       "scene": 71,
+       "condChunk": 14,
+       "offset": 13,
+       "dominatingPredicates": [
+        [
+         "selectSwitchEq",
+         [
+          "0x2a"
+         ]
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 14,
+   "title": "무감각한 세계",
+   "route": "통합 루트",
+   "subtitle": "절묘하지 못한 타이밍(2)",
+   "kind": "death (op15): GameFrame_loadGameOver (single fixed gameover presentation; ending title drawn from d/DI_5 via [interp+0x45e])",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 1,
+    "mask": 64,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C0 room-entry/idle scan (cursor zones + switch gates)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 92,
+     "room": 37,
+     "funcChunk": 26,
+     "byteOffset": 41,
+     "arg": 14,
+     "refs": [
+      {
+       "scene": 92,
+       "condChunk": 0,
+       "offset": 80,
+       "dominatingPredicates": [
+        [
+         "eventZone7B",
+         [
+          "0xa4",
+          "0x0",
+          "0xad",
+          "0x0",
+          "0x15",
+          "0x21",
+          "0xf"
+         ]
+        ],
+        [
+         "eventZone7B",
+         [
+          "0xc8",
+          "0x0",
+          "0x93",
+          "0x0",
+          "0x3c",
+          "0x3f",
+          "0x10"
+         ]
+        ],
+        [
+         "defaultSwTriple",
+         [
+          "0x3e",
+          "0x0",
+          "0xff",
+          "0xff",
+          "0xff",
+          "0xff"
+         ]
+        ]
+       ]
+      }
+     ]
+    },
+    {
+     "scene": 118,
+     "room": 37,
+     "funcChunk": 14,
+     "byteOffset": 41,
+     "arg": 14,
+     "refs": [
+      {
+       "scene": 118,
+       "condChunk": 0,
+       "offset": 80,
+       "dominatingPredicates": [
+        [
+         "eventZone7B",
+         [
+          "0xa4",
+          "0x0",
+          "0xad",
+          "0x0",
+          "0x15",
+          "0x21",
+          "0xf"
+         ]
+        ],
+        [
+         "eventZone7B",
+         [
+          "0xc8",
+          "0x0",
+          "0x93",
+          "0x0",
+          "0x3c",
+          "0x3f",
+          "0x10"
+         ]
+        ],
+        [
+         "defaultSwTriple",
+         [
+          "0x3e",
+          "0x0",
+          "0xff",
+          "0xff",
+          "0xff",
+          "0xff"
+         ]
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 15,
+   "title": "농락",
+   "route": "통합 루트",
+   "subtitle": "치명적인 감언이설",
+   "kind": "death (op15): GameFrame_loadGameOver (single fixed gameover presentation; ending title drawn from d/DI_5 via [interp+0x45e])",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 1,
+    "mask": 128,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C13 timer-expiry dispatch (no door/sprite uses id 13 in this room)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 92,
+     "room": 37,
+     "funcChunk": 28,
+     "byteOffset": 96,
+     "arg": 15,
+     "refs": [
+      {
+       "scene": 92,
+       "condChunk": 13,
+       "offset": 6,
+       "dominatingPredicates": [
+        [
+         "selectSwitchEq",
+         [
+          "0x1a"
+         ]
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 16,
+   "title": "화염(2)",
+   "route": "통합 루트",
+   "subtitle": "잘못된 칩 연결",
+   "kind": "death (op15): GameFrame_loadGameOver (single fixed gameover presentation; ending title drawn from d/DI_5 via [interp+0x45e])",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 2,
+    "mask": 1,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C17 (script event id; no door/sprite record - dispatched by zone/select/minigame handler)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 93,
+     "room": 38,
+     "funcChunk": 29,
+     "byteOffset": 66,
+     "arg": 16,
+     "refs": [
+      {
+       "scene": 93,
+       "condChunk": 17,
+       "offset": 19,
+       "dominatingPredicates": [
+        [
+         "selectSwitchEq",
+         [
+          "0x1c"
+         ]
+        ],
+        [
+         "defaultSwTriple",
+         [
+          "0x3c",
+          "0x1",
+          "0xff",
+          "0xff",
+          "0xff",
+          "0xff"
+         ]
+        ]
+       ]
+      },
+      {
+       "scene": 93,
+       "condChunk": 17,
+       "offset": 29,
+       "dominatingPredicates": [
+        [
+         "selectSwitchEq",
+         [
+          "0x1c"
+         ]
+        ],
+        [
+         "defaultSwTriple",
+         [
+          "0x42",
+          "0x1",
+          "0xff",
+          "0xff",
+          "0xff",
+          "0xff"
+         ]
+        ]
+       ]
+      },
+      {
+       "scene": 93,
+       "condChunk": 17,
+       "offset": 39,
+       "dominatingPredicates": [
+        [
+         "selectSwitchEq",
+         [
+          "0x1c"
+         ]
+        ],
+        [
+         "defaultSwTriple",
+         [
+          "0x43",
+          "0x1",
+          "0xff",
+          "0xff",
+          "0xff",
+          "0xff"
+         ]
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 17,
+   "title": "화염(3)",
+   "route": "통합 루트",
+   "subtitle": "잘못된 버튼 선택",
+   "kind": "death (op15): GameFrame_loadGameOver (single fixed gameover presentation; ending title drawn from d/DI_5 via [interp+0x45e])",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 2,
+    "mask": 2,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C8 (script event id; no door/sprite record - dispatched by zone/select/minigame handler)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 108,
+     "room": 43,
+     "funcChunk": 9,
+     "byteOffset": 75,
+     "arg": 17,
+     "refs": [
+      {
+       "scene": 108,
+       "condChunk": 8,
+       "offset": 7,
+       "dominatingPredicates": [
+        [
+         "selectSwitchEq",
+         [
+          "0x1e"
+         ]
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 18,
+   "title": "산산조각",
+   "route": "통합 루트",
+   "subtitle": "중심을 잃어버린 남자",
+   "kind": "death (op15): GameFrame_loadGameOver (single fixed gameover presentation; ending title drawn from d/DI_5 via [interp+0x45e])",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 2,
+    "mask": 4,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C0 room-entry/idle scan (cursor zones + switch gates)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 89,
+     "room": 34,
+     "funcChunk": 25,
+     "byteOffset": 36,
+     "arg": 18,
+     "refs": [
+      {
+       "scene": 89,
+       "condChunk": 0,
+       "offset": 73,
+       "dominatingPredicates": [
+        [
+         "eventZone7B",
+         [
+          "0x48",
+          "0x0",
+          "0x63",
+          "0x0",
+          "0x7",
+          "0xe",
+          "0x7"
+         ]
+        ],
+        [
+         "eventZone7B",
+         [
+          "0x78",
+          "0x0",
+          "0x4a",
+          "0x0",
+          "0x14",
+          "0x7",
+          "0x10"
+         ]
+        ],
+        [
+         "defaultSwTriple",
+         [
+          "0x40",
+          "0x0",
+          "0xff",
+          "0xff",
+          "0xff",
+          "0xff"
+         ]
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 19,
+   "title": "전기구이(2)",
+   "route": "통합 루트",
+   "subtitle": "바쁠수록 돌아가라",
+   "kind": "death (op15): GameFrame_loadGameOver (single fixed gameover presentation; ending title drawn from d/DI_5 via [interp+0x45e]); RECOVERED SITE - hidden behind the single known func-walk defect chunk (SCR_M_90 F53); see confidence note; P1/P6 must runtime-confirm",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 2,
+    "mask": 8,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C3 = room event 3 (sprite in room table)",
+    "C4 = room event 4 (sprite in room table)",
+    "C6 = room event 6 (sprite in room table)",
+    "C7 = room event 7 (sprite in room table)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 90,
+     "room": 35,
+     "funcChunk": 53,
+     "byteOffset": 118,
+     "arg": 19,
+     "refs": [
+      {
+       "scene": 90,
+       "condChunk": 3,
+       "offset": 40,
+       "dominatingPredicates": []
+      },
+      {
+       "scene": 90,
+       "condChunk": 4,
+       "offset": 36,
+       "dominatingPredicates": []
+      },
+      {
+       "scene": 90,
+       "condChunk": 6,
+       "offset": 36,
+       "dominatingPredicates": []
+      },
+      {
+       "scene": 90,
+       "condChunk": 7,
+       "offset": 36,
+       "dominatingPredicates": []
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 20,
+   "title": "비정한 방아쇠",
+   "route": "통합 루트",
+   "subtitle": "불청객의 방문",
+   "kind": "death (op15): GameFrame_loadGameOver (single fixed gameover presentation; ending title drawn from d/DI_5 via [interp+0x45e])",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 2,
+    "mask": 16,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C1 (script event id; no door/sprite record - dispatched by zone/select/minigame handler)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 96,
+     "room": 32,
+     "funcChunk": 2,
+     "byteOffset": 149,
+     "arg": 20,
+     "refs": [
+      {
+       "scene": 96,
+       "condChunk": 1,
+       "offset": 9,
+       "dominatingPredicates": [
+        [
+         "selectSwitchEq",
+         [
+          "0x2c"
+         ]
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 21,
+   "title": "실족",
+   "route": "통합 루트",
+   "subtitle": "불안한 길을 선택하다",
+   "kind": "death (op15): GameFrame_loadGameOver (single fixed gameover presentation; ending title drawn from d/DI_5 via [interp+0x45e])",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 2,
+    "mask": 32,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C0 room-entry/idle scan (cursor zones + switch gates)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 111,
+     "room": 34,
+     "funcChunk": 0,
+     "byteOffset": 42,
+     "arg": 21,
+     "refs": [
+      {
+       "scene": 111,
+       "condChunk": 0,
+       "offset": 46,
+       "dominatingPredicates": [
+        [
+         "eventZone7B",
+         [
+          "0x6",
+          "0x1",
+          "0x56",
+          "0x0",
+          "0x25",
+          "0x4f",
+          "0x6"
+         ]
+        ],
+        [
+         "eventZone7B",
+         [
+          "0x48",
+          "0x0",
+          "0x63",
+          "0x0",
+          "0x7",
+          "0xe",
+          "0x7"
+         ]
+        ],
+        [
+         "eventZone7B",
+         [
+          "0x78",
+          "0x0",
+          "0x4a",
+          "0x0",
+          "0x14",
+          "0x7",
+          "0x10"
+         ]
+        ]
+       ]
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 22,
+   "title": "영원한 수면",
+   "route": "통합 루트",
+   "subtitle": "너무 늦었다",
+   "kind": "death (op15): GameFrame_loadGameOver (single fixed gameover presentation; ending title drawn from d/DI_5 via [interp+0x45e])",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 2,
+    "mask": 64,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C12 (companion scene-reset/continue chunk; verify dispatch owner)",
+    "C13 timer-expiry dispatch (no door/sprite uses id 13 in this room)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 94,
+     "room": 39,
+     "funcChunk": 10,
+     "byteOffset": 41,
+     "arg": 22,
+     "refs": [
+      {
+       "scene": 94,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 109,
+     "room": 39,
+     "funcChunk": 21,
+     "byteOffset": 41,
+     "arg": 22,
+     "refs": [
+      {
+       "scene": 109,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 110,
+     "room": 37,
+     "funcChunk": 3,
+     "byteOffset": 41,
+     "arg": 22,
+     "refs": [
+      {
+       "scene": 110,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 111,
+     "room": 34,
+     "funcChunk": 1,
+     "byteOffset": 41,
+     "arg": 22,
+     "refs": [
+      {
+       "scene": 111,
+       "condChunk": 12,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 112,
+     "room": 36,
+     "funcChunk": 3,
+     "byteOffset": 41,
+     "arg": 22,
+     "refs": [
+      {
+       "scene": 112,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 113,
+     "room": 24,
+     "funcChunk": 3,
+     "byteOffset": 41,
+     "arg": 22,
+     "refs": [
+      {
+       "scene": 113,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 114,
+     "room": 23,
+     "funcChunk": 3,
+     "byteOffset": 41,
+     "arg": 22,
+     "refs": [
+      {
+       "scene": 114,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 115,
+     "room": 19,
+     "funcChunk": 11,
+     "byteOffset": 41,
+     "arg": 22,
+     "refs": [
+      {
+       "scene": 115,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 23,
+   "title": "진상이라는 허상",
+   "route": "통합 루트",
+   "subtitle": "노멀 엔딩",
+   "kind": "gallery-unlock (op70): no GameOver; staffRoll+map-switch in same function, setSwitchEndOn + QuikSave_OnMsgOpen(1) prompt",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 2,
+    "mask": 128,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C1 (script event id; no door/sprite record - dispatched by zone/select/minigame handler)",
+    "C2 (script event id; no door/sprite record - dispatched by zone/select/minigame handler)"
+   ],
+   "gameoverSites": [],
+   "unlockSite": [
+    {
+     "scene": 116,
+     "room": 41,
+     "funcChunk": 1,
+     "byteOffset": 51,
+     "arg": 23,
+     "refs": [
+      {
+       "scene": 116,
+       "condChunk": 1,
+       "offset": 0,
+       "dominatingPredicates": []
+      },
+      {
+       "scene": 116,
+       "condChunk": 2,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 24,
+   "title": "추리 실패",
+   "route": "통합 루트",
+   "subtitle": "추리 실패",
+   "kind": "death (op15): GameFrame_loadGameOver (single fixed gameover presentation; ending title drawn from d/DI_5 via [interp+0x45e])",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 3,
+    "mask": 1,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C10 (script event id; no door/sprite record - dispatched by zone/select/minigame handler)",
+    "C15 (script event id; no door/sprite record - dispatched by zone/select/minigame handler)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 95,
+     "room": 40,
+     "funcChunk": 2,
+     "byteOffset": 57,
+     "arg": 24,
+     "refs": [
+      {
+       "scene": 95,
+       "condChunk": 15,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 122,
+     "room": 40,
+     "funcChunk": 0,
+     "byteOffset": 57,
+     "arg": 24,
+     "refs": [
+      {
+       "scene": 122,
+       "condChunk": 10,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 25,
+   "title": "상처 자국",
+   "route": "통합 루트",
+   "subtitle": "트루 엔딩",
+   "kind": "gallery-unlock (op70): no GameOver; staffRoll+map-switch in same function, setSwitchEndOn + QuikSave_OnMsgOpen(1) prompt; setSwitchEndOn special case also GameData_setClearCnt(1) (new-cycle flag)",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 3,
+    "mask": 2,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C0 room-entry/idle scan (cursor zones + switch gates)"
+   ],
+   "gameoverSites": [],
+   "unlockSite": [
+    {
+     "scene": 125,
+     "room": 42,
+     "funcChunk": 0,
+     "byteOffset": 296,
+     "arg": 25,
+     "refs": [
+      {
+       "scene": 125,
+       "condChunk": 0,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 26,
+   "title": "또 하나의 진상",
+   "route": "통합 루트",
+   "subtitle": "히든 엔딩",
+   "kind": "gallery-unlock (op70): no GameOver; staffRoll+map-switch in same function, setSwitchEndOn + QuikSave_OnMsgOpen(1) prompt",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 3,
+    "mask": 4,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C1 (script event id; no door/sprite record - dispatched by zone/select/minigame handler)"
+   ],
+   "gameoverSites": [],
+   "unlockSite": [
+    {
+     "scene": 155,
+     "room": 41,
+     "funcChunk": 1,
+     "byteOffset": 51,
+     "arg": 26,
+     "refs": [
+      {
+       "scene": 155,
+       "condChunk": 1,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 27,
+   "title": "혼비백산",
+   "route": "특전 루트",
+   "subtitle": "붙잡히다",
+   "kind": "death (op15): GameFrame_loadGameOver (single fixed gameover presentation; ending title drawn from d/DI_5 via [interp+0x45e])",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 3,
+    "mask": 8,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C13 timer-expiry dispatch (no door/sprite uses id 13 in this room)"
+   ],
+   "gameoverSites": [
+    {
+     "scene": 126,
+     "room": 44,
+     "funcChunk": 13,
+     "byteOffset": 50,
+     "arg": 27,
+     "refs": [
+      {
+       "scene": 126,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 127,
+     "room": 44,
+     "funcChunk": 5,
+     "byteOffset": 50,
+     "arg": 27,
+     "refs": [
+      {
+       "scene": 127,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 128,
+     "room": 44,
+     "funcChunk": 5,
+     "byteOffset": 50,
+     "arg": 27,
+     "refs": [
+      {
+       "scene": 128,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 129,
+     "room": 44,
+     "funcChunk": 5,
+     "byteOffset": 50,
+     "arg": 27,
+     "refs": [
+      {
+       "scene": 129,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 130,
+     "room": 44,
+     "funcChunk": 7,
+     "byteOffset": 50,
+     "arg": 27,
+     "refs": [
+      {
+       "scene": 130,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 131,
+     "room": 44,
+     "funcChunk": 5,
+     "byteOffset": 50,
+     "arg": 27,
+     "refs": [
+      {
+       "scene": 131,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 132,
+     "room": 44,
+     "funcChunk": 4,
+     "byteOffset": 50,
+     "arg": 27,
+     "refs": [
+      {
+       "scene": 132,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 133,
+     "room": 44,
+     "funcChunk": 5,
+     "byteOffset": 50,
+     "arg": 27,
+     "refs": [
+      {
+       "scene": 133,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 134,
+     "room": 44,
+     "funcChunk": 5,
+     "byteOffset": 50,
+     "arg": 27,
+     "refs": [
+      {
+       "scene": 134,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 135,
+     "room": 44,
+     "funcChunk": 6,
+     "byteOffset": 50,
+     "arg": 27,
+     "refs": [
+      {
+       "scene": 135,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 136,
+     "room": 44,
+     "funcChunk": 5,
+     "byteOffset": 50,
+     "arg": 27,
+     "refs": [
+      {
+       "scene": 136,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 137,
+     "room": 44,
+     "funcChunk": 6,
+     "byteOffset": 50,
+     "arg": 27,
+     "refs": [
+      {
+       "scene": 137,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 138,
+     "room": 44,
+     "funcChunk": 4,
+     "byteOffset": 50,
+     "arg": 27,
+     "refs": [
+      {
+       "scene": 138,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 139,
+     "room": 44,
+     "funcChunk": 6,
+     "byteOffset": 50,
+     "arg": 27,
+     "refs": [
+      {
+       "scene": 139,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    },
+    {
+     "scene": 140,
+     "room": 44,
+     "funcChunk": 4,
+     "byteOffset": 50,
+     "arg": 27,
+     "refs": [
+      {
+       "scene": 140,
+       "condChunk": 13,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    }
+   ],
+   "unlockSite": "embedded-in-op15 (unlock executed inside GameOver handler)"
+  },
+  {
+   "id": 28,
+   "title": "무간지옥",
+   "route": "특전 루트",
+   "subtitle": "끝나지 않는 악몽",
+   "kind": "gallery-unlock (op70): no GameOver; staffRoll+map-switch in same function, setSwitchEndOn + QuikSave_OnMsgOpen(1) prompt",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 3,
+    "mask": 16,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C1 (script event id; no door/sprite record - dispatched by zone/select/minigame handler)"
+   ],
+   "gameoverSites": [],
+   "unlockSite": [
+    {
+     "scene": 149,
+     "room": 5,
+     "funcChunk": 1,
+     "byteOffset": 12,
+     "arg": 28,
+     "refs": [
+      {
+       "scene": 149,
+       "condChunk": 1,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 29,
+   "title": "하룻밤의 꿈",
+   "route": "특전 루트",
+   "subtitle": "짧은 꿈",
+   "kind": "gallery-unlock (op70): no GameOver; staffRoll+map-switch in same function, setSwitchEndOn + QuikSave_OnMsgOpen(1) prompt",
+   "bankBit": {
+    "bankBytes": 4,
+    "lsbFirst": true,
+    "byte": 3,
+    "mask": 32,
+    "addressing": "byte=id>>3 bit=id&7 (GameData_setSwitchEndOn/getSwitchEnd)"
+   },
+   "triggerEvent": [
+    "C2 (script event id; no door/sprite record - dispatched by zone/select/minigame handler)"
+   ],
+   "gameoverSites": [],
+   "unlockSite": [
+    {
+     "scene": 153,
+     "room": 45,
+     "funcChunk": 1,
+     "byteOffset": 71,
+     "arg": 29,
+     "refs": [
+      {
+       "scene": 153,
+       "condChunk": 2,
+       "offset": 0,
+       "dominatingPredicates": []
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,875 @@
+{
+ "note": "op80 corpus census: every func-chunk op80 site in B-band scenes + C-band banks; rule asset=172+v (add r0,r8,#0xac @0xab508), no bound check in ChangeLoadRes @0x96944 / LoadScene @0xab4bc",
+ "total": 554,
+ "range": [
+  1,
+  310
+ ],
+ "distinct": 291,
+ "overSites": 251,
+ "overDistinct": [
+  {
+   "target": 172,
+   "asset": 344,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 173,
+   "asset": 345,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 174,
+   "asset": 346,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 175,
+   "asset": 347,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 176,
+   "asset": 348,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 177,
+   "asset": 349,
+   "sites": 9,
+   "bankOp80": 8,
+   "assetPresent": true
+  },
+  {
+   "target": 178,
+   "asset": 350,
+   "sites": 1,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 179,
+   "asset": 351,
+   "sites": 2,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 180,
+   "asset": 352,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 181,
+   "asset": 353,
+   "sites": 1,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 182,
+   "asset": 354,
+   "sites": 2,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 183,
+   "asset": 355,
+   "sites": 2,
+   "bankOp80": 3,
+   "assetPresent": true
+  },
+  {
+   "target": 184,
+   "asset": 356,
+   "sites": 3,
+   "bankOp80": 3,
+   "assetPresent": true
+  },
+  {
+   "target": 185,
+   "asset": 357,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 186,
+   "asset": 358,
+   "sites": 12,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 187,
+   "asset": 359,
+   "sites": 1,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 188,
+   "asset": 360,
+   "sites": 10,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 189,
+   "asset": 361,
+   "sites": 2,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 190,
+   "asset": 362,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 191,
+   "asset": 363,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 192,
+   "asset": 364,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 193,
+   "asset": 365,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 194,
+   "asset": 366,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 195,
+   "asset": 367,
+   "sites": 1,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 198,
+   "asset": 370,
+   "sites": 1,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 199,
+   "asset": 371,
+   "sites": 3,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 200,
+   "asset": 372,
+   "sites": 3,
+   "bankOp80": 6,
+   "assetPresent": true
+  },
+  {
+   "target": 201,
+   "asset": 373,
+   "sites": 7,
+   "bankOp80": 3,
+   "assetPresent": true
+  },
+  {
+   "target": 202,
+   "asset": 374,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 203,
+   "asset": 375,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 205,
+   "asset": 377,
+   "sites": 2,
+   "bankOp80": 4,
+   "assetPresent": true
+  },
+  {
+   "target": 207,
+   "asset": 379,
+   "sites": 1,
+   "bankOp80": 3,
+   "assetPresent": true
+  },
+  {
+   "target": 208,
+   "asset": 380,
+   "sites": 3,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 209,
+   "asset": 381,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 211,
+   "asset": 383,
+   "sites": 3,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 212,
+   "asset": 384,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 213,
+   "asset": 385,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 214,
+   "asset": 386,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 215,
+   "asset": 387,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 216,
+   "asset": 388,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 217,
+   "asset": 389,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 218,
+   "asset": 390,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 219,
+   "asset": 391,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 220,
+   "asset": 392,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 221,
+   "asset": 393,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 222,
+   "asset": 394,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 223,
+   "asset": 395,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 224,
+   "asset": 396,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 225,
+   "asset": 397,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 226,
+   "asset": 398,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 227,
+   "asset": 399,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 228,
+   "asset": 400,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 229,
+   "asset": 401,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 230,
+   "asset": 402,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 231,
+   "asset": 403,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 232,
+   "asset": 404,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 233,
+   "asset": 405,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 234,
+   "asset": 406,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 235,
+   "asset": 407,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 236,
+   "asset": 408,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 237,
+   "asset": 409,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 238,
+   "asset": 410,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 239,
+   "asset": 411,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 240,
+   "asset": 412,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 241,
+   "asset": 413,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 242,
+   "asset": 414,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 243,
+   "asset": 415,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 244,
+   "asset": 416,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 245,
+   "asset": 417,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 246,
+   "asset": 418,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 247,
+   "asset": 419,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 248,
+   "asset": 420,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 249,
+   "asset": 421,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 250,
+   "asset": 422,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 251,
+   "asset": 423,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 252,
+   "asset": 424,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 253,
+   "asset": 425,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 254,
+   "asset": 426,
+   "sites": 2,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 255,
+   "asset": 427,
+   "sites": 1,
+   "bankOp80": 2,
+   "assetPresent": true
+  },
+  {
+   "target": 256,
+   "asset": 428,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 257,
+   "asset": 429,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 258,
+   "asset": 430,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 259,
+   "asset": 431,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 260,
+   "asset": 432,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 261,
+   "asset": 433,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 262,
+   "asset": 434,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 263,
+   "asset": 435,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 266,
+   "asset": 438,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 267,
+   "asset": 439,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 268,
+   "asset": 440,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 269,
+   "asset": 441,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 270,
+   "asset": 442,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 271,
+   "asset": 443,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 272,
+   "asset": 444,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 273,
+   "asset": 445,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 274,
+   "asset": 446,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 275,
+   "asset": 447,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 276,
+   "asset": 448,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 277,
+   "asset": 449,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 278,
+   "asset": 450,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 279,
+   "asset": 451,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 280,
+   "asset": 452,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 281,
+   "asset": 453,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 282,
+   "asset": 454,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 283,
+   "asset": 455,
+   "sites": 2,
+   "bankOp80": 0,
+   "assetPresent": true
+  },
+  {
+   "target": 284,
+   "asset": 456,
+   "sites": 1,
+   "bankOp80": 0,
+   "assetPresent": true
+  },
+  {
+   "target": 285,
+   "asset": 457,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 286,
+   "asset": 458,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 287,
+   "asset": 459,
+   "sites": 1,
+   "bankOp80": 0,
+   "assetPresent": true
+  },
+  {
+   "target": 288,
+   "asset": 460,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 289,
+   "asset": 461,
+   "sites": 1,
+   "bankOp80": 0,
+   "assetPresent": true
+  },
+  {
+   "target": 290,
+   "asset": 462,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 291,
+   "asset": 463,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 292,
+   "asset": 464,
+   "sites": 1,
+   "bankOp80": 0,
+   "assetPresent": true
+  },
+  {
+   "target": 293,
+   "asset": 465,
+   "sites": 1,
+   "bankOp80": 1,
+   "assetPresent": true
+  },
+  {
+   "target": 294,
+   "asset": 466,
+   "sites": 11,
+   "bankOp80": 5,
+   "assetPresent": true
+  },
+  {
+   "target": 295,
+   "asset": 467,
+   "sites": 4,
+   "bankOp80": 5,
+   "assetPresent": true
+  },
+  {
+   "target": 296,
+   "asset": 468,
+   "sites": 4,
+   "bankOp80": 11,
+   "assetPresent": true
+  },
+  {
+   "target": 297,
+   "asset": 469,
+   "sites": 4,
+   "bankOp80": 9,
+   "assetPresent": true
+  },
+  {
+   "target": 298,
+   "asset": 470,
+   "sites": 4,
+   "bankOp80": 5,
+   "assetPresent": true
+  },
+  {
+   "target": 303,
+   "asset": 475,
+   "sites": 7,
+   "bankOp80": 0,
+   "assetPresent": true
+  },
+  {
+   "target": 309,
+   "asset": 481,
+   "sites": 1,
+   "bankOp80": 0,
+   "assetPresent": true
+  },
+  {
+   "target": 310,
+   "asset": 482,
+   "sites": 1,
+   "bankOp80": 0,
+   "assetPresent": true
+  }
+ ],
+ "cbandMissing": [],
+ "vmGuard": "0..310 (vm-rop4.js op80 case @0x8b32c halts outside)"
+}

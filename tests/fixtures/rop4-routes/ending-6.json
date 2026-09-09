@@ -1,0 +1,46 @@
+{
+ "ending": 6,
+ "status": "VERIFIED-STATIC",
+ "site": {
+  "bank": "scene",
+  "scene": 23,
+  "asset": 195,
+  "funcChunk": 1,
+  "byteOffset": 21,
+  "rawHex": "6f06"
+ },
+ "gate": {
+  "condChunk": 1,
+  "refOffset": 6
+ },
+ "guardClass": "unconditional",
+ "satisfiedBy": [],
+ "arrival": {
+  "verb": "tap",
+  "evidence": "scene 23 cond 1 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+ },
+ "steps": [
+  {
+   "enter": 23,
+   "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint",
+   "reachPath": "QTE verdict cascade s8 -> s19 -> s23 (trigger-0xFF verdict paths tail into @0x88eb8)"
+  },
+  {
+   "dispatch": 1,
+   "via": "tap",
+   "bank": "scene:23",
+   "gate": [],
+   "gateNote": "gate holds vacuously (empty dominating preds)"
+  },
+  {
+   "run": 1,
+   "op": 111,
+   "ending": 6,
+   "byteOffset": 21,
+   "rawHex": "6f06",
+   "note": "op111[6] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F1@21"
+  }
+ ],
+ "alternatives": 0,
+ "provenance": "static derivation from scenario bytes only (derive.mjs); no VM, no session"
+}

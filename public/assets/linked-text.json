@@ -1,0 +1,128 @@
+{
+  "format": "roomofprey-linked-text-v1",
+  "schemaVersion": 1,
+  "sources": {
+    "load": {
+      "file": "0470-19fd7746.bin",
+      "recordIndex": 470,
+      "name": "t/_T_L",
+      "size": 171,
+      "sha256": "4073d38d5adf497af596469700d4e85d43a666acef3311376ce8be194c568bd0",
+      "headerOffset": 3799714,
+      "payloadOffset": 3799722,
+      "count": 9
+    },
+    "credits": {
+      "file": "0476-19fd774d.bin",
+      "recordIndex": 476,
+      "name": "t/_T_S",
+      "size": 353,
+      "sha256": "677bbe226dbea6fd8afa607111687735bafccd7e8e2f64ec7ea9ee8134f237c4",
+      "headerOffset": 3802746,
+      "payloadOffset": 3802754,
+      "count": 2
+    }
+  },
+  "banks": {
+    "load": {
+      "bank": "t/_T_L",
+      "size": 171,
+      "count": 9,
+      "offsets": [
+        22,
+        47,
+        80,
+        83,
+        90,
+        98,
+        142,
+        151,
+        164
+      ],
+      "entries": [
+        {
+          "id": 0,
+          "byteOffset": 22,
+          "size": 25,
+          "text": "신규 데이터를 작성합니다"
+        },
+        {
+          "id": 1,
+          "byteOffset": 47,
+          "size": 33,
+          "text": "데이터를 불러 게임을 시작합니다."
+        },
+        {
+          "id": 2,
+          "byteOffset": 80,
+          "size": 3,
+          "text": "OK"
+        },
+        {
+          "id": 3,
+          "byteOffset": 83,
+          "size": 7,
+          "text": "CANCEL"
+        },
+        {
+          "id": 4,
+          "byteOffset": 90,
+          "size": 8,
+          "text": "no data"
+        },
+        {
+          "id": 5,
+          "byteOffset": 98,
+          "size": 44,
+          "text": "이전 데이터는 삭제됩니다 새로 하시겠습니까?"
+        },
+        {
+          "id": 6,
+          "byteOffset": 142,
+          "size": 9,
+          "text": "이어하기"
+        },
+        {
+          "id": 7,
+          "byteOffset": 151,
+          "size": 13,
+          "text": "2회차 재도전"
+        },
+        {
+          "id": 8,
+          "byteOffset": 164,
+          "size": 7,
+          "text": "??????"
+        }
+      ]
+    },
+    "credits": {
+      "bank": "t/_T_S",
+      "size": 353,
+      "count": 2,
+      "offsets": [
+        8,
+        345
+      ],
+      "entries": [
+        {
+          "id": 0,
+          "byteOffset": 8,
+          "size": 337,
+          "text": "Cast;류태현;하무열;허강민;여승아;임선호;김주환;정은영;윤지애;박다희;최두환;;;Credit;;Project Manager;우은지;;;Game Design;진승호;;;최강 Program;우은지;정혜선;;;Art;이희상;장순영;;;Sound;문정규;;;QA;김도윤;송인규;전수환;조용성;채승재;;;Special Thanks;송유진(ART);신혜미(ART);EA모바일코리아 스튜디오;EA모바일코리아 마케팅팀;;;;;...and You"
+        },
+        {
+          "id": 1,
+          "byteOffset": 345,
+          "size": 8,
+          "text": "THE END"
+        }
+      ]
+    }
+  },
+  "diagnostics": {
+    "decoder": "TextDecoder('euc-kr', fatal) (WHATWG euc-kr = windows-949/CP949)",
+    "framing": "[u16LE totalSize][u16LE count][u16LE offsets[count]] NUL-terminated strings, exact EOF",
+    "allBytesConsumed": true
+  }
+}

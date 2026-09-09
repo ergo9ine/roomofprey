@@ -1,0 +1,38 @@
+{
+ "binary_sha256": "292825e159251b23598ae2b76326b798a9760453956a7f69600c3e6eb8323eb3",
+ "double": [
+  {
+   "name": "mt/IMG_M_03",
+   "file": "0817-1e10a120.bin",
+   "recordSha256": "d643b913247206f6b548cd41142b867b0a26565334090b58e499d4ced998ec0b",
+   "kind": 8,
+   "count": 55,
+   "srcW": 223,
+   "w": 446,
+   "h": 280,
+   "indexSha256": "af70ca69fdfe872ab77c2b80ec95a7797dd9d001a1044d321244b95e58aac579"
+  },
+  {
+   "name": "mt/IMG_M_13",
+   "file": "0827-1e10a141.bin",
+   "recordSha256": "047f6e3521efd42ebc2218e3fcfd26141837e6260aeee38570654541d5215f14",
+   "kind": 8,
+   "count": 159,
+   "srcW": 223,
+   "w": 446,
+   "h": 280,
+   "indexSha256": "4850b3dd068c6a977f0ddaebbdc76d7c229114534501375ce32d0bde298e3a21"
+  },
+  {
+   "name": "mt/IMG_M_48",
+   "file": "0862-1e10a1a9.bin",
+   "recordSha256": "a5c810c1a8cb0478304da402a6d4459c22501f3ef44e080e948c0da7d007dfa5",
+   "kind": 8,
+   "count": 55,
+   "srcW": 223,
+   "w": 446,
+   "h": 280,
+   "indexSha256": "40ae9c6a03ff4ca544bd68ca80e172fb58aef067471a03149ec0ebed904e218a"
+  }
+ ]
+}

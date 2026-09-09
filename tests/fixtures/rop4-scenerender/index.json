@@ -1,0 +1,40 @@
+{
+  "format": "roomofprey4-scenerender-index-v1",
+  "rooms": [
+    {
+      "name": "scene0-map26-empty",
+      "sceneId": 0,
+      "map": 26,
+      "calls": 1,
+      "note": "empty room: no doors/zones/objects; twin-shared map 26 (7 scenes)"
+    },
+    {
+      "name": "scene25-map23-maxcolani",
+      "sceneId": 25,
+      "map": 23,
+      "calls": 49,
+      "note": "max colAni load: 21 colAni + 13 ncolAni + 5 doors + 9 zones"
+    },
+    {
+      "name": "scene1-map0-doors-zones",
+      "sceneId": 1,
+      "map": 0,
+      "calls": 23,
+      "note": "doors+zones + full tails: 1 door + 12 zones + 6 colAni + 2 ncolAni + 1 par"
+    },
+    {
+      "name": "unref-map8-spare",
+      "sceneId": null,
+      "map": 8,
+      "calls": 11,
+      "note": "unreferenced spare room (one of 40 no scene loads); bg host-supplied df484_0, no scene binds map 8"
+    },
+    {
+      "name": "sys-map164-imageheavy",
+      "sceneId": null,
+      "map": 164,
+      "calls": 20,
+      "note": "unreferenced system room: n2=9/c3=9 par, 10 colAni ALL Y>240, corpus-only evtIdx 0; bg host-supplied df524_0"
+    }
+  ]
+}

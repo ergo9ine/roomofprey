@@ -1,0 +1,91 @@
+{
+  "format": "roomofprey4-titleflow-boot-v1",
+  "steps": [
+    {
+      "order": 0,
+      "action": "GameImpl::dynamic_ctor @0x98b50",
+      "transition": {
+        "frame": 1,
+        "sub": 1
+      },
+      "addr": "0x98b94",
+      "note": "loads df1882_0 (mov r0,#0x75a @0x98c90) + UIData::load @0xcee3c; init_pointers @0x98db0 zeroes cells"
+    },
+    {
+      "order": 1,
+      "action": "framemgr BaseFrame::ChangeFrame(1) @0x49a38",
+      "screen": "TitleFrame",
+      "note": "CreateFrame(1) @0x97f88; 25_TITLE 1 comp"
+    },
+    {
+      "order": 2,
+      "action": "TitleFrame splash (Touch_Proc @0xcdb34; SetNextState @0xcd69c)",
+      "transition": {
+        "frame": 1,
+        "sub": 0
+      },
+      "addr": "0xcd844",
+      "note": "mov r0,#1; mov r1,#0 @0xcd838-40"
+    },
+    {
+      "order": 3,
+      "action": "framemgr BaseFrame::ChangeFrame(0)",
+      "screen": "MenuFrame",
+      "note": "CreateFrame(0); 12_MAIN 7-entry bg"
+    },
+    {
+      "order": 4,
+      "action": "MenuFrame entry 0",
+      "transition": {
+        "frame": 1,
+        "sub": 10
+      },
+      "addr": "0xac0f8",
+      "screen": "GameStart"
+    },
+    {
+      "order": 5,
+      "action": "GameStart button (MoveSceneCheck @0x99910)",
+      "transitions": [
+        {
+          "frame": 2,
+          "sub": 11
+        },
+        {
+          "frame": 2,
+          "sub": 12
+        },
+        {
+          "frame": 2,
+          "sub": 26
+        }
+      ],
+      "addrs": [
+        "0x999f8",
+        "0x999d4",
+        "0x999b0"
+      ],
+      "screen": "NewLoad"
+    },
+    {
+      "order": 6,
+      "action": "NewLoad slot (NL_UseSlot @0xb9ad4)",
+      "transition": {
+        "frame": 1,
+        "sub": 2
+      },
+      "addrs": [
+        "0x9b9b5c",
+        "0xba110"
+      ],
+      "screen": "GameFrame",
+      "note": "new (LoadDataType(0) init) and load paths converge"
+    },
+    {
+      "order": 7,
+      "action": "GameFrame SetGFState @0x96d00 -> ChangeLoadRes @0x96944 reads op80 cell",
+      "transition": "scene 0 entry",
+      "note": "buy-gate C0 -> scene 48 (F1) or scene 163 (F0)"
+    }
+  ]
+}

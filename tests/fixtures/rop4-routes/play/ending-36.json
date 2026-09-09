@@ -1,0 +1,95 @@
+{
+  "ending": 36,
+  "source": "ending-36.json",
+  "status": "GUARD-HELD",
+  "corpusStatus": "VERIFIED-STATIC",
+  "steps": [
+    {
+      "at": "title",
+      "act": "newgame",
+      "target": { "control": "newgame" },
+      "expect": { "scene": 0 },
+      "evidence": "boot funnel as ending 30"
+    },
+    {
+      "at": "scene:48",
+      "act": "tap",
+      "target": { "site": "scene:48", "wantCond": 5, "producingCell": "NONE" },
+      "expect": { "blocked": "NO-PRODUCER" },
+      "evidence": "blocking guard G-HUB (map 26 zero rows, no dynamic supplier on scene 48)"
+    },
+    {
+      "at": "bank:377",
+      "act": "select",
+      "target": { "site": "bank:377", "arm": "return visit (keyword 196 set): C0 -> F1 -> op35[4] -> C4 -> F7 select group 32", "answer": "row 1 (latches 129)" },
+      "expect": { "queuedFunc": 6 },
+      "evidence": "C1 arm [selectSwitchEq(32,1)] -> F6 = op118[32,1,0] + dialogues + op35[5]@53 -> C5: [contextFlag()]F4 | [BARE]F2 (contextFlag default 0 -> F2)"
+    },
+    {
+      "at": "bank:377",
+      "act": "qte",
+      "target": { "site": "bank:377 F2", "op": 38, "operands": [50, 50, 4, 0, 2, 3], "verdict": "WIN (win event 2 -> C2 -> F4 -> op80[285]@600 -> bank 457)" },
+      "expect": { "scene": 457 },
+      "evidence": "the QTE is real input (host verdict lane, resolveQte). Its LOSE leg (db=3) goes to ending 35's bank 455 instead — choice-dependent, both proven."
+    },
+    {
+      "at": "bank:457",
+      "act": "walk",
+      "target": { "site": "bank:457", "arm": "entry C0 [BARE] -> F0 -> dialogues + op80[286]@336 -> bank 458" },
+      "expect": { "scene": 458 },
+      "evidence": "single-cond entry-auto hop (measured)"
+    },
+    {
+      "at": "bank:458",
+      "act": "walk",
+      "target": { "site": "bank:458", "arm": "entry C0 [BARE] -> F0 -> dialogues + op114[1,198,1]@69 (keyword 198) + op80[284]@490 -> bank 456" },
+      "expect": { "scene": 456 },
+      "evidence": "single-cond entry-auto hop (measured)"
+    },
+    {
+      "at": "bank:456",
+      "act": "advance",
+      "target": { "site": "bank:456 F0", "run": "dialogue run + op43 credits @599 + op35[1]@716", "hold": "credits roll", "chain": "C1 [BARE] -> F1 -> op115[17] + op111[36]@22" },
+      "expect": { "ending": 36, "endBit": 1, "scene": 456 },
+      "evidence": "VM proof: tests/rop4-play-routes-E4.test.js case 'E36' (loadMap(456) boundary -> entry C0 -> F0 auto -> credits park -> resolveCredits (FreeStaff @0x7ff90) -> op35[1] handoff -> C1 bare -> F1 -> ending effect id 36 + profile bit 1)"
+    }
+  ],
+  "guards": [
+    {
+      "kind": "switch",
+      "id": "buyItems[1] slot 2 + G-HUB (48 C5 dispatcher)",
+      "satisfiedBy": "NOT-SATISFIABLE in-port (see ending-30 guards)",
+      "evidence": "cond-0 @0x8bbc4; roots.md §1 method"
+    },
+    {
+      "kind": "keyword",
+      "id": "keyword 196 (377 re-entry select arm)",
+      "satisfiedBy": "377 first visit F0 op114[1,196,1]@448 (see ending-35 guards)",
+      "evidence": "single writer corpus-wide"
+    },
+    {
+      "kind": "switch",
+      "id": "select switch 129 = (32<<2)+1",
+      "satisfiedBy": "the REAL bar-1 answer on 377's return select",
+      "evidence": "cond-10 @0x8bd78; SetSelectOkKey @0x85990"
+    }
+  ],
+  "terminal": {
+    "site": {
+      "bank": "system",
+      "scene": null,
+      "asset": 456,
+      "funcChunk": 1,
+      "byteOffset": 22,
+      "rawHex": "6f24"
+    },
+    "presentation": "credits",
+    "returnBy": "state"
+  },
+  "alternatives": [
+    "377 C5 arm0 [contextFlag()] -> F4 also reaches op80[285] directly (skips the select + QTE) — contextFlag's writer is unaudited (cond 4 @0x8bc78), so the driven path is the select+QTE leg"
+  ],
+  "unresolved": [
+    "the 372/373-side walk INTO 377 (ending-35 step 3 carries the door/puzzle enumeration; no dispatcher risk beyond G-HUB — 374/375 are single-cond auto-hops)"
+  ]
+}

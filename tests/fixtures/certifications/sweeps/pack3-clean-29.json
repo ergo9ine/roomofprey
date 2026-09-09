@@ -1,0 +1,238 @@
+{
+ "frozenKind": "certification-evidence/v1",
+ "runId": "run-20260918-042205-ma79s",
+ "sourceRunDir": ".analysis/qa/run-20260918-042205-ma79s",
+ "game": 3,
+ "filter": "rop3-",
+ "gitHead": "745f69589ad682415287f80ccfeacf9d6f7e0fff",
+ "status": "PASS",
+ "counts": {
+  "total": 29,
+  "pass": 29,
+  "fail": 0,
+  "skipped": 0
+ },
+ "drift": [],
+ "plannedIds": [
+  "rop3-boot-first-room",
+  "rop3-boot-title-native",
+  "rop3-newgame-first-room",
+  "rop3-vm-opening-idle",
+  "rop3-first-room-sprites",
+  "rop3-dialogue-glyphs",
+  "rop3-title-bgm",
+  "rop3-mobile-touch-newgame",
+  "rop3-mobile-softkey-menu-skip",
+  "rop3-save-continue-inventory",
+  "rop3-world-tap-object-event",
+  "rop3-world-tap-banner-gate",
+  "rop3-world-tap-door-transition",
+  "rop3-world-tap-edge-cross",
+  "rop3-shell-hud-six-zones",
+  "rop3-shell-credits-wait",
+  "rop3-shell2-menu-tabs-paper",
+  "rop3-shell2-menu-leaves",
+  "rop3-shell2-hud-leaves",
+  "rop3-shell2-collection",
+  "rop3-shell2-gameover-art",
+  "rop3-shell2-pump-resync",
+  "rop3-surface-title-main-start",
+  "rop3-minigame-corpus-scan",
+  "rop3-minigame-slot7-reached",
+  "rop3-minigame-slot7-played",
+  "rop3-battle-lifecycle",
+  "rop3-minigame-slot0-gate-live",
+  "rop3-minigame-blockers"
+ ],
+ "completedIds": [
+  "rop3-boot-first-room",
+  "rop3-boot-title-native",
+  "rop3-newgame-first-room",
+  "rop3-vm-opening-idle",
+  "rop3-first-room-sprites",
+  "rop3-dialogue-glyphs",
+  "rop3-title-bgm",
+  "rop3-mobile-touch-newgame",
+  "rop3-mobile-softkey-menu-skip",
+  "rop3-save-continue-inventory",
+  "rop3-world-tap-object-event",
+  "rop3-world-tap-banner-gate",
+  "rop3-world-tap-door-transition",
+  "rop3-world-tap-edge-cross",
+  "rop3-shell-hud-six-zones",
+  "rop3-shell-credits-wait",
+  "rop3-shell2-menu-tabs-paper",
+  "rop3-shell2-menu-leaves",
+  "rop3-shell2-hud-leaves",
+  "rop3-shell2-collection",
+  "rop3-shell2-gameover-art",
+  "rop3-shell2-pump-resync",
+  "rop3-surface-title-main-start",
+  "rop3-minigame-corpus-scan",
+  "rop3-minigame-slot7-reached",
+  "rop3-minigame-slot7-played",
+  "rop3-battle-lifecycle",
+  "rop3-minigame-slot0-gate-live",
+  "rop3-minigame-blockers"
+ ],
+ "missingIds": [],
+ "cases": [
+  {
+   "id": "rop3-boot-first-room",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-boot-title-native",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-newgame-first-room",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-vm-opening-idle",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-first-room-sprites",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-dialogue-glyphs",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-title-bgm",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-mobile-touch-newgame",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-mobile-softkey-menu-skip",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-save-continue-inventory",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-world-tap-object-event",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-world-tap-banner-gate",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-world-tap-door-transition",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-world-tap-edge-cross",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-shell-hud-six-zones",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-shell-credits-wait",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-shell2-menu-tabs-paper",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-shell2-menu-leaves",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-shell2-hud-leaves",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-shell2-collection",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-shell2-gameover-art",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-shell2-pump-resync",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-surface-title-main-start",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-minigame-corpus-scan",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-minigame-slot7-reached",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-minigame-slot7-played",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-battle-lifecycle",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-minigame-slot0-gate-live",
+   "status": "PASS",
+   "layer": "browser-live"
+  },
+  {
+   "id": "rop3-minigame-blockers",
+   "status": "PASS",
+   "layer": "browser-live"
+  }
+ ],
+ "failures": [],
+ "sha256OriginalReport": "14fbdd62a7a51e78452c9d5fad2276788b61d6607213cbe755ef1d9c52647313",
+ "originalBytes": 451716,
+ "stripped": [
+  "fingerprints.before/after (~980 file-hash entries each, ~300KB): per-commit file hashes, churn every commit, irrelevant to PASS/drift claim",
+  "per-case bulky logs: eventsTail, details, coverage maps, console/page error dumps, requestFailures, expectedMediaCancellations",
+  "gitignored artifact pointers: eventsPath/observationsPath/storagePath/terminalInspectorPath + entire artifacts/ dirs (66-73 PNG screenshots per run, MBs) committed nowhere",
+  "machine/ephemeral values: chrome.executable absolute Windows path, baseUrl ephemeral port, elapsedMs/start/end timings, workersUsed, maxObservedActiveCases",
+  "timings/warnings/caseBudgets/mediaPolicy dumps: not part of the certification criterion"
+ ],
+ "certifying": true,
+ "note": "POST-OVERLAY clean sweep: 29/29 with drift [] at a head containing the new src/render/rop3/room.js seam (2/36 -> 36/36, container iao/MGR_AO). Supersedes the earlier 29/29, which predated pack 3 having any overlay render path at all. NOTE: a green sweep does NOT prove the overlay ART appeared — no case asserts an overlay is drawn."
+}

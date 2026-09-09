@@ -1,0 +1,109 @@
+{
+ "ending": 17,
+ "status": "VERIFIED-STATIC",
+ "site": {
+  "bank": "scene",
+  "scene": 79,
+  "asset": 251,
+  "funcChunk": 5,
+  "byteOffset": 153,
+  "rawHex": "6f11"
+ },
+ "gate": {
+  "condChunk": 24,
+  "refOffset": 11
+ },
+ "guardClass": "satisfiable",
+ "satisfiedBy": [
+  "select answer (switch 11 row 0)"
+ ],
+ "arrival": {
+  "verb": "tap",
+  "evidence": "scene 79 cond 24 is a runnable chunk (events4 H1: evtIdx IS the cond index; tap trigger 2 via DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010); placement inventory for non-op80 chunks is A-band data (2349 resolving placements corpus-wide per the locked tally) — the dispatch, not the individual placement row, is what this corpus pins"
+ },
+ "steps": [
+  {
+   "enter": 79,
+   "note": "loader-frame scene entry (loadMap facade); the scene itself is walkable per the reach2 fixpoint",
+   "entryHop": {
+    "func": 0,
+    "target": 78,
+    "opOffset": 229,
+    "sets": [
+     734,
+     142
+    ],
+    "note": "fresh-bank entry queues F0, which sets event switches 734, 142 then chunk-final op80(78,0)@F0@229: a drained bare enter always lands in 78, so the route returns script-side instead"
+   }
+  },
+  {
+   "returnTo": 79,
+   "from": 78,
+   "returnDispatch": 8,
+   "returnRun": 10,
+   "returnArm": 4,
+   "via": "tap",
+   "bank": "scene:78",
+   "gate": [
+    {
+     "code": 3,
+     "name": "defaultSwTriple",
+     "operands": [
+      221,
+      2,
+      255,
+      255,
+      255,
+      255
+     ]
+    }
+   ],
+   "gateNote": "return satisfied by: event-switch progression (switches 733)",
+   "preconditions": [
+    "cursor mode 1 arm closed on the post-hop bank (live-pinned: the return dispatch queues F10)",
+    "event switch 149 clear on the post-hop bank (fresh-zero, no writer on the first-visit path)",
+    "event switch 146 clear on the post-hop bank (fresh-zero, no writer on the first-visit path)",
+    "event switch 735 clear on the post-hop bank (fresh-zero, no writer on the first-visit path)"
+   ],
+   "evidence": "scripted return 78 -> 79 inventoried in graph.json (cond 8 -> F10, kinds door/colAni); arm picked byte-side: lowest arm whose func ends chunk-final op80(79) with no first-visit-writer shadow and no site re-entry divert"
+  },
+  {
+   "reenter": 79,
+   "via": "entry",
+   "condChunk": 0,
+   "runFunc": 1,
+   "selectAnswer": {
+    "switch": 11,
+    "row": 0
+   },
+   "chain35": 24,
+   "note": "second entry takes the gated cond-0 arm -> F1; its op107 group-11 select answered row 0 latches the gate arm, chunk-final op35[24] chains into the gate dispatch below (no separate tap needed)"
+  },
+  {
+   "dispatch": 24,
+   "via": "tap",
+   "bank": "scene:79",
+   "gate": [
+    {
+     "code": 10,
+     "name": "selectSwitchEq",
+     "operands": [
+      11,
+      0
+     ]
+    }
+   ],
+   "gateNote": "gate satisfied by: select answer (switch 11 row 0)"
+  },
+  {
+   "run": 5,
+   "op": 111,
+   "ending": 17,
+   "byteOffset": 153,
+   "rawHex": "6f11",
+   "note": "op111[17] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F5@153"
+  }
+ ],
+ "alternatives": 0,
+ "provenance": "static derivation from scenario bytes only (derive.mjs); no VM, no session"
+}

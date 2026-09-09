@@ -1,0 +1,111 @@
+{
+  "_note": "Native anchors for the pack-4 save seam audit (tests/rop4-save-faithful.test.js). Every entry is a claim about the NATIVE record layout from tests/fixtures/rop4-save/layout.json (re-decoded libroomofprey4.arm32, capstone 5.0.7), never about the port's own writer. The port checkpoint is authoritative only where it matches these widths.",
+  "records": {
+    "slotevent": { "size": 5439, "sizeHex": "0x153F", "write": "@0x8e870", "read": "@0x8d600" },
+    "dgame": { "size": 5506, "sizeHex": "0x1582", "write": "@0x8eb30", "read": "@0x8d90c" },
+    "common": { "size": 106, "sizeHex": "0x6A", "write": "@0x8e26c", "read": "@0x8d4a4" },
+    "option": { "size": 13, "sizeHex": "0xD", "write": "@0x8e398", "read": "@0x8e4f8" },
+    "cash": { "size": 38, "sizeHex": "0x26", "write": "@0x8e5e4", "read": "@0x8e6c4" },
+    "item": { "size": 32, "sizeHex": "0x20", "write": "@0x8e7f0", "read": "@0x8f6a0" }
+  },
+  "lanes": {
+    "situB": {
+      "gd": "0x376",
+      "packing": "1-bit LSB-first",
+      "nativeWidth": 23,
+      "nativeWidthHex": "0x17",
+      "slotevent": { "off": 2, "len": 23, "save": "@0x8e908", "load": "@0x8d6b8" },
+      "dgame": { "off": 262, "len": 23, "save": "@0x8ed34", "load": "@0x8db5c" },
+      "wireKey": "situBBytes",
+      "tableKey": "situBBytes4",
+      "liveBank": "game.situBBytes4"
+    },
+    "situA": {
+      "gd": "0x36E",
+      "packing": "1-bit LSB-first",
+      "nativeWidth": 8,
+      "dgame": { "off": 254, "len": 8, "save": "@0x8ed18", "load": "@0x8db40" },
+      "wireKey": "situBytes4"
+    },
+    "event": {
+      "gd": "0x5D",
+      "packing": "1-bit LSB-first",
+      "nativeWidth": 163,
+      "nativeWidthHex": "0xA3",
+      "dgame": { "off": 91, "len": 163, "save": "@0x8ed00", "load": "@0x8db28" },
+      "wireKey": "eventBytes"
+    },
+    "param": {
+      "gd": "0x2FA",
+      "packing": "s8 cells, NO bit packing",
+      "nativeWidth": 15,
+      "dgame": { "off": 70, "len": 15, "save": "@0x8eca8", "load": "@0x8dad4" },
+      "slotevent": { "off": 5041, "len": 15, "save": "@0x8ea20", "load": "@0x8d7d4" },
+      "wireKey": "paramBytes4"
+    },
+    "charMain": {
+      "gd": "0x2",
+      "packing": "2-bit MSB-first",
+      "nativeWidth": 3,
+      "dgame": { "off": 85, "len": 3, "save": "@0x8ecd4", "load": "@0x8daf0" },
+      "wireKey": "charBytes4"
+    },
+    "charMirror": {
+      "gd": "0x50",
+      "packing": "2-bit MSB-first",
+      "nativeWidth": 3,
+      "common": { "off": 16, "len": 3, "save": "@0x8e2f4", "load": "@0x8d55c" },
+      "wireKey": "charMirrorBytes4"
+    },
+    "keyword": {
+      "gd": "0x10B",
+      "packing": "2-bit MSB-first",
+      "nativeWidth": 51,
+      "nativeWidthHex": "0x33",
+      "common": { "off": 42, "len": 51, "save": "@0x8e320", "load": "@0x8d598" },
+      "wireKey": "keywordBytes4"
+    },
+    "profile": {
+      "gd": "0x2CE",
+      "packing": "2-bit MSB-first, 90 ids",
+      "nativeWidth": 23,
+      "nativeWidthHex": "0x17",
+      "common": { "off": 19, "len": 23, "save": "@0x8e308", "load": "@0x8d580" },
+      "wireKey": "profileBytes4"
+    },
+    "ending": {
+      "gd": "0x100",
+      "packing": "2-bit MSB-first, maxId 39",
+      "nativeWidth": 11,
+      "common": { "off": 1, "len": 11, "save": "@0x8e2c4", "load": "@0x8d530" },
+      "wireKey": "endings"
+    },
+    "menuTail": {
+      "gd": "0x1878..0x187B",
+      "packing": "normalized 0/1 bytes",
+      "nativeWidth": 4,
+      "dgame": { "off": 5501, "len": 4, "save": "@0x8ee9c", "load": "@0x8dd0c" },
+      "wireKey": "menuBytes"
+    },
+    "saveFlag": {
+      "gd": "0x187E",
+      "packing": "single byte (op113)",
+      "nativeWidth": 1,
+      "dgame": { "off": 60, "len": 1, "save": "@0x8ec84", "load": "@0x8da98" },
+      "wireKey": "saveByte4"
+    },
+    "passChar": {
+      "gd": "0x16B8",
+      "packing": "plain s16 block, 165 cells, NO bit packing",
+      "nativeWidth": 330,
+      "nativeWidthHex": "0x14A",
+      "dgame": { "off": 5130, "len": 330, "save": "@0x8ee2c", "load": "@0x8dc64" },
+      "wireKey": "passChar4"
+    }
+  },
+  "runOnly": {
+    "select": { "gd": "0x309", "note": "no record lane anywhere; port bank selectBytes4 excluded" },
+    "buy": { "gd": "0x1845/0x1846/0x1847/0x1802", "note": "cash file only (0x26), never SlotEvent/DGame/Common" },
+    "context": { "gd": "0x1855", "note": "no record lane" }
+  }
+}

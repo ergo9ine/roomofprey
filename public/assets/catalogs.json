@@ -1,0 +1,2368 @@
+{
+  "format": "roomofprey-catalogs-v1",
+  "schemaVersion": 1,
+  "sources": {
+    "0": {
+      "file": "0008-004d506c.bin",
+      "recordIndex": 8,
+      "name": "i/RDI0",
+      "size": 2497,
+      "sha256": "3e26fe25e4ab0dacf4cfa774927cfce04aad5a8bf140d4cf7d51e8cf67e80ebd",
+      "headerOffset": 4858,
+      "payloadOffset": 4866,
+      "rows": 71,
+      "hash": "004d506c"
+    },
+    "1": {
+      "file": "0009-004d506d.bin",
+      "recordIndex": 9,
+      "name": "i/RDI1",
+      "size": 2173,
+      "sha256": "5ff127a46d63adb52718af2a43eebbce12819ab74851839d3ed3f3518e3cb527",
+      "headerOffset": 7363,
+      "payloadOffset": 7371,
+      "rows": 18,
+      "hash": "004d506d"
+    },
+    "2": {
+      "file": "0010-004d506e.bin",
+      "recordIndex": 10,
+      "name": "i/RDI2",
+      "size": 72,
+      "sha256": "43d60a03a095a500c73d43fc459d473da10fad0618054939708ee632affacb33",
+      "headerOffset": 9544,
+      "payloadOffset": 9552,
+      "rows": 12,
+      "hash": "004d506e"
+    },
+    "3": {
+      "file": "0011-004d506f.bin",
+      "recordIndex": 11,
+      "name": "i/RDI3",
+      "size": 60,
+      "sha256": "66ce6790f5ee479fc6e3a2bde3caa4dc8ed1daa88b771cf7353ce76542ae5c9c",
+      "headerOffset": 9624,
+      "payloadOffset": 9632,
+      "rows": 12,
+      "hash": "004d506f"
+    },
+    "4": {
+      "file": "0012-004d5070.bin",
+      "recordIndex": 12,
+      "name": "i/RDI4",
+      "size": 267,
+      "sha256": "46ffa09ba17ed6769173804c34f25d7dcd74902e92588f9732c92bdd74eaeac8",
+      "headerOffset": 9692,
+      "payloadOffset": 9700,
+      "rows": 11,
+      "hash": "004d5070"
+    },
+    "5": {
+      "file": "0013-004d5071.bin",
+      "recordIndex": 13,
+      "name": "i/RDI5",
+      "size": 1091,
+      "sha256": "f18044a97880d11c23f6eeef796864959b867e6ccc801d3845928a19dbc73217",
+      "headerOffset": 9967,
+      "payloadOffset": 9975,
+      "rows": 25,
+      "hash": "004d5071"
+    },
+    "6": {
+      "recordIndex": 15,
+      "name": "i/RDI6_touch",
+      "file": "0015-a6846914.bin",
+      "size": 12742,
+      "sha256": "6327f44e6b7c7e62e602529cc51aa2a953befff42e2789a940095a77c027a9f5",
+      "headerOffset": 23808,
+      "payloadOffset": 23816,
+      "hash": "a6846914",
+      "alternate": {
+        "recordIndex": 14,
+        "name": "i/RDI6",
+        "file": "0014-004d5072.bin",
+        "size": 12734,
+        "sha256": "2bb30d1176d1c2d399a13ff527052007c2de4fd13389b172be1ba631a19cb34b",
+        "headerOffset": 11066,
+        "payloadOffset": 11074,
+        "hash": "004d5072"
+      }
+    },
+    "rtgm": {
+      "file": "0466-19f65342.bin",
+      "recordIndex": 466,
+      "name": "t/RTGM",
+      "size": 487,
+      "sha256": "f969a15f1bf55a176a3fb4b9e3bb0bbe4ad4311fc3db4b135e8966eb84643624",
+      "headerOffset": 3795564,
+      "payloadOffset": 3795572,
+      "count": 34,
+      "hash": "19f65342"
+    }
+  },
+  "groups": {
+    "0": {
+      "groupId": 0,
+      "source": "i/RDI0",
+      "rowCount": 71,
+      "rows": [
+        {
+          "id": 0,
+          "byteOffset": 0,
+          "size": 22,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "핀",
+          "dsc": "작은 알루미늄 핀"
+        },
+        {
+          "id": 1,
+          "byteOffset": 24,
+          "size": 31,
+          "mixIdx": 0,
+          "disAsmIdx": -1,
+          "name": "라이터",
+          "dsc": "일반적인 1회용 라이터"
+        },
+        {
+          "id": 2,
+          "byteOffset": 57,
+          "size": 30,
+          "mixIdx": 0,
+          "disAsmIdx": -1,
+          "name": "초",
+          "dsc": "심지 대신 쪽지가 든 양초"
+        },
+        {
+          "id": 3,
+          "byteOffset": 89,
+          "size": 37,
+          "mixIdx": 1,
+          "disAsmIdx": -1,
+          "name": "녹은 초",
+          "dsc": "열을 가해 녹은 미끄러운 초"
+        },
+        {
+          "id": 4,
+          "byteOffset": 128,
+          "size": 31,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "쪽지",
+          "dsc": "[통곡]이라고 쓰여 있다."
+        },
+        {
+          "id": 5,
+          "byteOffset": 161,
+          "size": 23,
+          "mixIdx": 1,
+          "disAsmIdx": -1,
+          "name": "장갑",
+          "dsc": "노가다용 면장갑"
+        },
+        {
+          "id": 6,
+          "byteOffset": 186,
+          "size": 43,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "초바른 장갑",
+          "dsc": "녹인 초를 발라 미끄러운 장갑"
+        },
+        {
+          "id": 7,
+          "byteOffset": 231,
+          "size": 31,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "이빠진 톱",
+          "dsc": "오래되어 이빠진 톱"
+        },
+        {
+          "id": 8,
+          "byteOffset": 264,
+          "size": 40,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "유리 열쇠",
+          "dsc": "약해 보이는 유리재질의 열쇠"
+        },
+        {
+          "id": 9,
+          "byteOffset": 306,
+          "size": 35,
+          "mixIdx": 2,
+          "disAsmIdx": -1,
+          "name": "치약",
+          "dsc": "이를 닦기엔 너무 오래되었다"
+        },
+        {
+          "id": 10,
+          "byteOffset": 343,
+          "size": 35,
+          "mixIdx": 2,
+          "disAsmIdx": -1,
+          "name": "칫솔",
+          "dsc": "이를 닦기엔 너무 오래되었다"
+        },
+        {
+          "id": 11,
+          "byteOffset": 380,
+          "size": 45,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "치약바른 칫솔",
+          "dsc": "역시 이를 닦기엔 너무 낡았다"
+        },
+        {
+          "id": 12,
+          "byteOffset": 427,
+          "size": 35,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "스패너",
+          "dsc": "너트를 조이거나 푸는 공구"
+        },
+        {
+          "id": 13,
+          "byteOffset": 464,
+          "size": 35,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "커터칼",
+          "dsc": "칼날 교체식의 작은 커터칼"
+        },
+        {
+          "id": 14,
+          "byteOffset": 501,
+          "size": 27,
+          "mixIdx": -1,
+          "disAsmIdx": 0,
+          "name": "상자",
+          "dsc": "벽 안에서 나온 상자"
+        },
+        {
+          "id": 15,
+          "byteOffset": 530,
+          "size": 40,
+          "mixIdx": 3,
+          "disAsmIdx": -1,
+          "name": "쇠막대",
+          "dsc": "상자를 분해하자 나온 가는 막대"
+        },
+        {
+          "id": 16,
+          "byteOffset": 572,
+          "size": 37,
+          "mixIdx": 3,
+          "disAsmIdx": -1,
+          "name": "빈상자",
+          "dsc": "쇠막대를 분해하고 남은 상자"
+        },
+        {
+          "id": 17,
+          "byteOffset": 611,
+          "size": 38,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "안테나",
+          "dsc": "라디오에 붙어 있던 긴 안테나"
+        },
+        {
+          "id": 18,
+          "byteOffset": 651,
+          "size": 33,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "열쇠",
+          "dsc": "캐비닛 뒤에 끼어있던 열쇠"
+        },
+        {
+          "id": 19,
+          "byteOffset": 686,
+          "size": 36,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "짧은 쇠기둥",
+          "dsc": "가장 짧고 굵은 쇠기둥"
+        },
+        {
+          "id": 20,
+          "byteOffset": 724,
+          "size": 38,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "가는 쇠기둥",
+          "dsc": "짧고 가는 굵기의 쇠기둥"
+        },
+        {
+          "id": 21,
+          "byteOffset": 764,
+          "size": 33,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "쇠기둥1",
+          "dsc": "장식장에서 얻은 쇠기둥"
+        },
+        {
+          "id": 22,
+          "byteOffset": 799,
+          "size": 33,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "쇠기둥2",
+          "dsc": "장식장에서 얻은 쇠기둥"
+        },
+        {
+          "id": 23,
+          "byteOffset": 834,
+          "size": 41,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "긴 쇠기둥",
+          "dsc": "가장 길고 가는 굵기의 쇠기둥"
+        },
+        {
+          "id": 24,
+          "byteOffset": 877,
+          "size": 31,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "녹슨 열쇠",
+          "dsc": "군데군데 녹슨 열쇠"
+        },
+        {
+          "id": 25,
+          "byteOffset": 910,
+          "size": 27,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "열쇠",
+          "dsc": "천에 싸여 있던 열쇠"
+        },
+        {
+          "id": 26,
+          "byteOffset": 939,
+          "size": 36,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "벽조각",
+          "dsc": "구멍 옆에 떨어져 있던 조각"
+        },
+        {
+          "id": 27,
+          "byteOffset": 977,
+          "size": 27,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "철제 자",
+          "dsc": "날카로운 철제 자"
+        },
+        {
+          "id": 28,
+          "byteOffset": 1006,
+          "size": 38,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "흰 열쇠",
+          "dsc": "마네킹의 얼굴에서 나온 열쇠"
+        },
+        {
+          "id": 29,
+          "byteOffset": 1046,
+          "size": 31,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "망치",
+          "dsc": "찬장에서 나온 작은 망치"
+        },
+        {
+          "id": 30,
+          "byteOffset": 1079,
+          "size": 37,
+          "mixIdx": 4,
+          "disAsmIdx": -1,
+          "name": "헤어 드라이어",
+          "dsc": "평범한 헤어 드라이어"
+        },
+        {
+          "id": 31,
+          "byteOffset": 1118,
+          "size": 30,
+          "mixIdx": 4,
+          "disAsmIdx": -1,
+          "name": "연장선",
+          "dsc": "콘센트가 달린 연장선"
+        },
+        {
+          "id": 32,
+          "byteOffset": 1150,
+          "size": 41,
+          "mixIdx": -1,
+          "disAsmIdx": 1,
+          "name": "연결된 드라이어",
+          "dsc": "연장선을 꽂은 드라이어"
+        },
+        {
+          "id": 33,
+          "byteOffset": 1193,
+          "size": 35,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "거울조각",
+          "dsc": "깨져 나온 작은 거울조각"
+        },
+        {
+          "id": 34,
+          "byteOffset": 1230,
+          "size": 27,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "열쇠",
+          "dsc": "벽 안에서 나온 열쇠"
+        },
+        {
+          "id": 35,
+          "byteOffset": 1259,
+          "size": 35,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "종이조각",
+          "dsc": "이상한 문자가 쓰여 있다"
+        },
+        {
+          "id": 36,
+          "byteOffset": 1296,
+          "size": 48,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "프레임 블록",
+          "dsc": "안쪽에 짧은 기둥이 달린 작은 블록"
+        },
+        {
+          "id": 37,
+          "byteOffset": 1346,
+          "size": 41,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "아이의 사진",
+          "dsc": "[그 아이]의 사진이 든 액자"
+        },
+        {
+          "id": 38,
+          "byteOffset": 1389,
+          "size": 26,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "열쇠",
+          "dsc": "어항에서 꺼낸 열쇠"
+        },
+        {
+          "id": 39,
+          "byteOffset": 1417,
+          "size": 34,
+          "mixIdx": 5,
+          "disAsmIdx": -1,
+          "name": "손전등",
+          "dsc": "건전지가 없어 켤 수 없다"
+        },
+        {
+          "id": 40,
+          "byteOffset": 1453,
+          "size": 28,
+          "mixIdx": 115,
+          "disAsmIdx": -1,
+          "name": "건전지",
+          "dsc": "시계에서 뺀 건전지"
+        },
+        {
+          "id": 41,
+          "byteOffset": 1483,
+          "size": 34,
+          "mixIdx": -1,
+          "disAsmIdx": 2,
+          "name": "손전등",
+          "dsc": "건전지를 넣어 켤 수 있다"
+        },
+        {
+          "id": 42,
+          "byteOffset": 1519,
+          "size": 33,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "흉기",
+          "dsc": "예리한 빛의 날카로운 흉기"
+        },
+        {
+          "id": 43,
+          "byteOffset": 1554,
+          "size": 34,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "슬레이트판",
+          "dsc": "조각난 슬레이트 판들"
+        },
+        {
+          "id": 44,
+          "byteOffset": 1590,
+          "size": 31,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "의자",
+          "dsc": "굉장히 무거운 철제 의자"
+        },
+        {
+          "id": 45,
+          "byteOffset": 1623,
+          "size": 40,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "금속장대",
+          "dsc": "끝에 단자가 있는 튼튼한 장대"
+        },
+        {
+          "id": 46,
+          "byteOffset": 1665,
+          "size": 34,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "갈고리",
+          "dsc": "끝이 휜 가늘고 긴 갈고리"
+        },
+        {
+          "id": 47,
+          "byteOffset": 1701,
+          "size": 33,
+          "mixIdx": -1,
+          "disAsmIdx": 3,
+          "name": "비닐뭉치",
+          "dsc": "무언가를 싼 비닐 뭉치"
+        },
+        {
+          "id": 48,
+          "byteOffset": 1736,
+          "size": 37,
+          "mixIdx": 6,
+          "disAsmIdx": -1,
+          "name": "비닐",
+          "dsc": "리모콘을 꺼내고 남은 비닐뭉치"
+        },
+        {
+          "id": 49,
+          "byteOffset": 1775,
+          "size": 37,
+          "mixIdx": 11,
+          "disAsmIdx": -1,
+          "name": "리모콘",
+          "dsc": "건전지가 없어 작동 불가능함"
+        },
+        {
+          "id": 50,
+          "byteOffset": 1814,
+          "size": 37,
+          "mixIdx": -1,
+          "disAsmIdx": 4,
+          "name": "리모콘",
+          "dsc": "건전지를 넣어 작동 가능하다"
+        },
+        {
+          "id": 51,
+          "byteOffset": 1853,
+          "size": 34,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "열쇠",
+          "dsc": "서랍 안에서 나온 작은 열쇠"
+        },
+        {
+          "id": 52,
+          "byteOffset": 1889,
+          "size": 43,
+          "mixIdx": 6,
+          "disAsmIdx": -1,
+          "name": "드라이버",
+          "dsc": "손잡이 부분까지 금속인 드라이버"
+        },
+        {
+          "id": 53,
+          "byteOffset": 1934,
+          "size": 39,
+          "mixIdx": -1,
+          "disAsmIdx": 5,
+          "name": "드라이버",
+          "dsc": "손잡이를 비닐로 싼 드라이버"
+        },
+        {
+          "id": 54,
+          "byteOffset": 1975,
+          "size": 38,
+          "mixIdx": -1,
+          "disAsmIdx": 6,
+          "name": "박스",
+          "dsc": "배전반 상자에서 나온 작은 상자"
+        },
+        {
+          "id": 55,
+          "byteOffset": 2015,
+          "size": 45,
+          "mixIdx": 7,
+          "disAsmIdx": -1,
+          "name": "느슨한 칩",
+          "dsc": "군데군데 나사가 풀려 느슨해진 칩"
+        },
+        {
+          "id": 56,
+          "byteOffset": 2062,
+          "size": 25,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "칩",
+          "dsc": "박스 안에서 나온 칩"
+        },
+        {
+          "id": 57,
+          "byteOffset": 2089,
+          "size": 36,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "낡은 의자",
+          "dsc": "낡아서 부서질 듯한 의자"
+        },
+        {
+          "id": 58,
+          "byteOffset": 2127,
+          "size": 25,
+          "mixIdx": 8,
+          "disAsmIdx": -1,
+          "name": "칩",
+          "dsc": "다른 것의 절반 길이"
+        },
+        {
+          "id": 59,
+          "byteOffset": 2154,
+          "size": 25,
+          "mixIdx": 8,
+          "disAsmIdx": -1,
+          "name": "칩",
+          "dsc": "다른 것의 절반 길이"
+        },
+        {
+          "id": 60,
+          "byteOffset": 2181,
+          "size": 21,
+          "mixIdx": -1,
+          "disAsmIdx": 7,
+          "name": "칩",
+          "dsc": "단순해보이는 칩"
+        },
+        {
+          "id": 61,
+          "byteOffset": 2204,
+          "size": 25,
+          "mixIdx": -1,
+          "disAsmIdx": 8,
+          "name": "칩",
+          "dsc": "반반씩 색이 다른 칩"
+        },
+        {
+          "id": 62,
+          "byteOffset": 2231,
+          "size": 25,
+          "mixIdx": -1,
+          "disAsmIdx": 9,
+          "name": "칩",
+          "dsc": "반반씩 색이 다른 칩"
+        },
+        {
+          "id": 63,
+          "byteOffset": 2258,
+          "size": 22,
+          "mixIdx": 9,
+          "disAsmIdx": -1,
+          "name": "칩",
+          "dsc": "절반짜리 붉은 칩"
+        },
+        {
+          "id": 64,
+          "byteOffset": 2282,
+          "size": 22,
+          "mixIdx": 9,
+          "disAsmIdx": -1,
+          "name": "칩",
+          "dsc": "절반짜리 붉은 칩"
+        },
+        {
+          "id": 65,
+          "byteOffset": 2306,
+          "size": 22,
+          "mixIdx": 10,
+          "disAsmIdx": -1,
+          "name": "칩",
+          "dsc": "절반짜리 푸른 칩"
+        },
+        {
+          "id": 66,
+          "byteOffset": 2330,
+          "size": 22,
+          "mixIdx": 10,
+          "disAsmIdx": -1,
+          "name": "칩",
+          "dsc": "절반짜리 푸른 칩"
+        },
+        {
+          "id": 67,
+          "byteOffset": 2354,
+          "size": 38,
+          "mixIdx": -1,
+          "disAsmIdx": 10,
+          "name": "칩",
+          "dsc": "약간 파손된 칩. 붉은빛깔이 돈다."
+        },
+        {
+          "id": 68,
+          "byteOffset": 2394,
+          "size": 38,
+          "mixIdx": -1,
+          "disAsmIdx": 11,
+          "name": "칩",
+          "dsc": "약간 파손된 칩. 푸른빛깔이 돈다."
+        },
+        {
+          "id": 69,
+          "byteOffset": 2434,
+          "size": 33,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "갈색 열쇠",
+          "dsc": "갈색으로 빛나는 열쇠"
+        },
+        {
+          "id": 70,
+          "byteOffset": 2469,
+          "size": 26,
+          "mixIdx": -1,
+          "disAsmIdx": -1,
+          "name": "작은 열쇠",
+          "dsc": "조그마한 열쇠"
+        }
+      ]
+    },
+    "1": {
+      "groupId": 1,
+      "source": "i/RDI1",
+      "rowCount": 18,
+      "rows": [
+        {
+          "id": 0,
+          "byteOffset": 0,
+          "size": 128,
+          "title": "타임 오버",
+          "outline": "가스실에서의 최후",
+          "dsc": "}타임 오버&;가스실에서 너무 오랜 시간을 허비했다.;루트를 숙지하고 시작하면 기록을 단축시킬 수 있다."
+        },
+        {
+          "id": 1,
+          "byteOffset": 130,
+          "size": 129,
+          "title": "종극",
+          "outline": "범인의 시나리오",
+          "dsc": "}종극&;범인의 손 안에서 농락당하고 말았다.;두번째 도전부터는 새로운 가능성이 많으니 반드시 승리하도록 하자!"
+        },
+        {
+          "id": 2,
+          "byteOffset": 261,
+          "size": 135,
+          "title": "시작되는 악몽",
+          "outline": "곧 시작될 이야기",
+          "dsc": "}시작되는 악몽&;잠시 피할 수 있었지만 언젠가는 다시 시작될 악몽.;이것은 끝이 아닌 새로운 시작의 가능성."
+        },
+        {
+          "id": 3,
+          "byteOffset": 398,
+          "size": 127,
+          "title": "남겨진 자",
+          "outline": "무모한 용기",
+          "dsc": "}남겨진 자&;누구인지 몇 명인지 어떤 장치가 있는지도 모르는 장소에 홀로 남는 것은 극도로 위험한 행동이다."
+        },
+        {
+          "id": 4,
+          "byteOffset": 527,
+          "size": 117,
+          "title": "호기심의 최후",
+          "outline": "지킬 것은 무엇?",
+          "dsc": "}호기심의 최후&;홀을 지키려고 남은 불침번이다.;무작정 안쪽으로 들어간 자살행위의 결과."
+        },
+        {
+          "id": 5,
+          "byteOffset": 646,
+          "size": 125,
+          "title": "시체들의 방",
+          "outline": "잘못된 추리의 끝",
+          "dsc": "}시체들의 방&;범인은 누구인가?;선택한 사람과 선택한 시점이 맞지 않으면 끔찍한 최후를 맞게 된다."
+        },
+        {
+          "id": 6,
+          "byteOffset": 773,
+          "size": 101,
+          "title": "그게 나야",
+          "outline": "움바둠바두비두바",
+          "dsc": "}그게 나야&;이세상에 비호감 하나있지 두비두바 그게 나야 움바둠바 두비두바"
+        },
+        {
+          "id": 7,
+          "byteOffset": 876,
+          "size": 92,
+          "title": "불신의 끝",
+          "outline": "신뢰가 없는 팀웍",
+          "dsc": "}불신의 끝&;가장 신뢰해야 할 상대에게 믿음을 주지 못해선 안된다."
+        },
+        {
+          "id": 8,
+          "byteOffset": 970,
+          "size": 90,
+          "title": "백일몽",
+          "outline": "가스실에서의 최후2",
+          "dsc": "}백일몽&;지옥에서 꾸는 짧은 백일몽.;가질 수 없어 더욱 애잔하다."
+        },
+        {
+          "id": 9,
+          "byteOffset": 1062,
+          "size": 108,
+          "title": "불청객",
+          "outline": "기다리던 이의 분노",
+          "dsc": "}불청객&;회전방을 돌아 들어온 당신은 아무래도 범인이 기대하던 사람이 아닌가 보다."
+        },
+        {
+          "id": 10,
+          "byteOffset": 1172,
+          "size": 132,
+          "title": "오발탄",
+          "outline": "과실이 부른 비극",
+          "dsc": "}오발탄&;격양될수록 마음을 가라앉히고 냉정하게 생각해야 한다.;지켜야 할 사람을 상처입히는 격양된 감정의 끝."
+        },
+        {
+          "id": 11,
+          "byteOffset": 1306,
+          "size": 118,
+          "title": "어긋난 칼날",
+          "outline": "깨어진 팀웍",
+          "dsc": "}어긋난 칼날&;무슨 일이 벌어져도 이상할 게 없는 상황.;하지만 지켜야 할 것을 바로 보아야 한다."
+        },
+        {
+          "id": 12,
+          "byteOffset": 1426,
+          "size": 134,
+          "title": "때늦은 후회",
+          "outline": "헛된 시간낭비",
+          "dsc": "}때늦은 후회&;당신이 헛된 시간낭비를 하는 동안 조용히 죽어갔을 그녀.;최후의 순간 그녀는 무슨 생각을 했을까?"
+        },
+        {
+          "id": 13,
+          "byteOffset": 1562,
+          "size": 116,
+          "title": "추락",
+          "outline": "안전수칙 미준수",
+          "dsc": "}추락&;바닥의 험악한 철골들은 그냥 있는 게 아니었다.;좀 더 안정적인 상황을 확보할 필요가 있다."
+        },
+        {
+          "id": 14,
+          "byteOffset": 1680,
+          "size": 113,
+          "title": "전기구이",
+          "outline": "잘못된 선택",
+          "dsc": "}전기구이&;적합한 선택 역시 위기를 해쳐 나가는 능력.;결말을 앞에 두고 실수는 죽음을 부른다."
+        },
+        {
+          "id": 15,
+          "byteOffset": 1795,
+          "size": 140,
+          "title": "오판의 결말",
+          "outline": "신중치 못한 추리",
+          "dsc": "}오판의 결말&;범인마저 한심하게 여긴 당신의 추리.;싸늘하게 식어가는 당신의 눈에 보인 마지막으로 보인 사람은..?"
+        },
+        {
+          "id": 16,
+          "byteOffset": 1937,
+          "size": 125,
+          "title": "눈부신 하늘",
+          "outline": "쟁취해낸 끝",
+          "dsc": "}눈부신 하늘&;탈출에 성공한 당신의 앞에 펼쳐진 눈부시게 푸르른 하늘.;이것은 끝이자 또 다른 시작이다."
+        },
+        {
+          "id": 17,
+          "byteOffset": 2064,
+          "size": 107,
+          "title": "까만 방",
+          "outline": "여긴어디 나는누구",
+          "dsc": "}까만 방&;개발자가 폐인이라고 누가 그러던가요;개발자는 폐인이 아닙니다 막장이죠."
+        }
+      ]
+    },
+    "2": {
+      "groupId": 2,
+      "source": "i/RDI2",
+      "rowCount": 12,
+      "rows": [
+        {
+          "id": 0,
+          "byteOffset": 0,
+          "size": 4,
+          "in0": 1,
+          "in1": 2,
+          "result": 3,
+          "raw3": -1
+        },
+        {
+          "id": 1,
+          "byteOffset": 6,
+          "size": 4,
+          "in0": 3,
+          "in1": 5,
+          "result": 6,
+          "raw3": -1
+        },
+        {
+          "id": 2,
+          "byteOffset": 12,
+          "size": 4,
+          "in0": 9,
+          "in1": 10,
+          "result": 11,
+          "raw3": -1
+        },
+        {
+          "id": 3,
+          "byteOffset": 18,
+          "size": 4,
+          "in0": 15,
+          "in1": 16,
+          "result": 14,
+          "raw3": -1
+        },
+        {
+          "id": 4,
+          "byteOffset": 24,
+          "size": 4,
+          "in0": 30,
+          "in1": 31,
+          "result": 32,
+          "raw3": -1
+        },
+        {
+          "id": 5,
+          "byteOffset": 30,
+          "size": 4,
+          "in0": 39,
+          "in1": 40,
+          "result": 41,
+          "raw3": -1
+        },
+        {
+          "id": 6,
+          "byteOffset": 36,
+          "size": 4,
+          "in0": 48,
+          "in1": 52,
+          "result": 53,
+          "raw3": -1
+        },
+        {
+          "id": 7,
+          "byteOffset": 42,
+          "size": 4,
+          "in0": 52,
+          "in1": 55,
+          "result": 56,
+          "raw3": 52
+        },
+        {
+          "id": 8,
+          "byteOffset": 48,
+          "size": 4,
+          "in0": 58,
+          "in1": 59,
+          "result": 60,
+          "raw3": -1
+        },
+        {
+          "id": 9,
+          "byteOffset": 54,
+          "size": 4,
+          "in0": 63,
+          "in1": 64,
+          "result": 67,
+          "raw3": -1
+        },
+        {
+          "id": 10,
+          "byteOffset": 60,
+          "size": 4,
+          "in0": 65,
+          "in1": 66,
+          "result": 68,
+          "raw3": -1
+        },
+        {
+          "id": 11,
+          "byteOffset": 66,
+          "size": 4,
+          "in0": 49,
+          "in1": 40,
+          "result": 50,
+          "raw3": -1
+        }
+      ]
+    },
+    "3": {
+      "groupId": 3,
+      "source": "i/RDI3",
+      "rowCount": 12,
+      "rows": [
+        {
+          "id": 0,
+          "byteOffset": 0,
+          "size": 3,
+          "slot0": 15,
+          "slot1": 16,
+          "raw2": -1
+        },
+        {
+          "id": 1,
+          "byteOffset": 5,
+          "size": 3,
+          "slot0": 30,
+          "slot1": 31,
+          "raw2": -1
+        },
+        {
+          "id": 2,
+          "byteOffset": 10,
+          "size": 3,
+          "slot0": 39,
+          "slot1": 40,
+          "raw2": -1
+        },
+        {
+          "id": 3,
+          "byteOffset": 15,
+          "size": 3,
+          "slot0": 48,
+          "slot1": 49,
+          "raw2": -1
+        },
+        {
+          "id": 4,
+          "byteOffset": 20,
+          "size": 3,
+          "slot0": 49,
+          "slot1": 40,
+          "raw2": -1
+        },
+        {
+          "id": 5,
+          "byteOffset": 25,
+          "size": 3,
+          "slot0": 48,
+          "slot1": 52,
+          "raw2": -1
+        },
+        {
+          "id": 6,
+          "byteOffset": 30,
+          "size": 3,
+          "slot0": 56,
+          "slot1": -1,
+          "raw2": -1
+        },
+        {
+          "id": 7,
+          "byteOffset": 35,
+          "size": 3,
+          "slot0": 58,
+          "slot1": 59,
+          "raw2": -1
+        },
+        {
+          "id": 8,
+          "byteOffset": 40,
+          "size": 3,
+          "slot0": 63,
+          "slot1": 66,
+          "raw2": -1
+        },
+        {
+          "id": 9,
+          "byteOffset": 45,
+          "size": 3,
+          "slot0": 65,
+          "slot1": 64,
+          "raw2": -1
+        },
+        {
+          "id": 10,
+          "byteOffset": 50,
+          "size": 3,
+          "slot0": 63,
+          "slot1": 64,
+          "raw2": -1
+        },
+        {
+          "id": 11,
+          "byteOffset": 55,
+          "size": 3,
+          "slot0": 65,
+          "slot1": 66,
+          "raw2": -1
+        }
+      ]
+    },
+    "4": {
+      "groupId": 4,
+      "source": "i/RDI4",
+      "rowCount": 11,
+      "rows": [
+        {
+          "id": 0,
+          "byteOffset": 0,
+          "size": 24,
+          "sex": 1,
+          "height": 174,
+          "weight": 62,
+          "name": "류태현",
+          "job": "대학생",
+          "skill": "주인공"
+        },
+        {
+          "id": 1,
+          "byteOffset": 26,
+          "size": 24,
+          "sex": 1,
+          "height": 183,
+          "weight": 82,
+          "name": "김주환",
+          "job": "흥신소",
+          "skill": "흥신소"
+        },
+        {
+          "id": 2,
+          "byteOffset": 52,
+          "size": 28,
+          "sex": 1,
+          "height": 173,
+          "weight": 95,
+          "name": "임선호",
+          "job": "퇴역군인",
+          "skill": "퇴역군인"
+        },
+        {
+          "id": 3,
+          "byteOffset": 82,
+          "size": 20,
+          "sex": 0,
+          "height": 164,
+          "weight": 44,
+          "name": "박다희",
+          "job": "무직",
+          "skill": "무직"
+        },
+        {
+          "id": 4,
+          "byteOffset": 104,
+          "size": 20,
+          "sex": 0,
+          "height": 156,
+          "weight": 53,
+          "name": "정은영",
+          "job": "주부",
+          "skill": "주부"
+        },
+        {
+          "id": 5,
+          "byteOffset": 126,
+          "size": 24,
+          "sex": 0,
+          "height": 160,
+          "weight": 48,
+          "name": "여승아",
+          "job": "대학생",
+          "skill": "대학생"
+        },
+        {
+          "id": 6,
+          "byteOffset": 152,
+          "size": 24,
+          "sex": 0,
+          "height": 166,
+          "weight": 53,
+          "name": "윤지애",
+          "job": "정형의",
+          "skill": "정형의"
+        },
+        {
+          "id": 7,
+          "byteOffset": 178,
+          "size": 28,
+          "sex": 1,
+          "height": 178,
+          "weight": 62,
+          "name": "허강민",
+          "job": "대학원생",
+          "skill": "대학원생"
+        },
+        {
+          "id": 8,
+          "byteOffset": 208,
+          "size": 20,
+          "sex": 1,
+          "height": 180,
+          "weight": 72,
+          "name": "하무열",
+          "job": "형사",
+          "skill": "형사"
+        },
+        {
+          "id": 9,
+          "byteOffset": 230,
+          "size": 24,
+          "sex": 1,
+          "height": 174,
+          "weight": 62,
+          "name": "류태현",
+          "job": "대학생",
+          "skill": "주인공"
+        },
+        {
+          "id": 10,
+          "byteOffset": 256,
+          "size": 9,
+          "sex": 0,
+          "height": 0,
+          "weight": 0,
+          "name": "???",
+          "job": "",
+          "skill": ""
+        }
+      ]
+    },
+    "5": {
+      "groupId": 5,
+      "source": "i/RDI5",
+      "rowCount": 25,
+      "rows": [
+        {
+          "id": 0,
+          "byteOffset": 0,
+          "size": 42,
+          "profile": 1,
+          "dsc": "사투리 억양의 덩치 큰 남성. 흥신소 사장."
+        },
+        {
+          "id": 1,
+          "byteOffset": 44,
+          "size": 42,
+          "profile": 1,
+          "dsc": "혼자 문을 열고 들어갔다가 구타당해 사망."
+        },
+        {
+          "id": 2,
+          "byteOffset": 88,
+          "size": 39,
+          "profile": 2,
+          "dsc": "퇴역 군인. 넉살좋고 재주 많아 보인다."
+        },
+        {
+          "id": 3,
+          "byteOffset": 129,
+          "size": 44,
+          "profile": 2,
+          "dsc": "첫인상과 달리 무책임하고 비열한 면이 있다."
+        },
+        {
+          "id": 4,
+          "byteOffset": 175,
+          "size": 39,
+          "profile": 2,
+          "dsc": "가혹행위로 사병을 자살에 이르게 했다."
+        },
+        {
+          "id": 5,
+          "byteOffset": 216,
+          "size": 44,
+          "profile": 2,
+          "dsc": "이상한 느낌. 혼자 사라져 단독 행동을 시작."
+        },
+        {
+          "id": 6,
+          "byteOffset": 262,
+          "size": 40,
+          "profile": 3,
+          "dsc": "젊은 여성. 인공미와 자기중심적인 말투."
+        },
+        {
+          "id": 7,
+          "byteOffset": 304,
+          "size": 36,
+          "profile": 3,
+          "dsc": "어두운 방 안에서 목이 부러져 사망."
+        },
+        {
+          "id": 8,
+          "byteOffset": 342,
+          "size": 40,
+          "profile": 4,
+          "dsc": "신경질적인 여성. 상류층 느낌의 옷차림."
+        },
+        {
+          "id": 9,
+          "byteOffset": 384,
+          "size": 45,
+          "profile": 4,
+          "dsc": "왠지 낯익은 느낌이 든다. 어디서 만났었던가?"
+        },
+        {
+          "id": 10,
+          "byteOffset": 431,
+          "size": 46,
+          "profile": 4,
+          "dsc": "가끔씩 냉정한 발언. 점차 피폐해져 가고 있음."
+        },
+        {
+          "id": 11,
+          "byteOffset": 479,
+          "size": 48,
+          "profile": 4,
+          "dsc": "건설사주의 둘째딸. 매스컴에도 자주 오르내렸음."
+        },
+        {
+          "id": 12,
+          "byteOffset": 529,
+          "size": 41,
+          "profile": 4,
+          "dsc": "작은 방 안에서 내려온 천정에 깔려 사망."
+        },
+        {
+          "id": 13,
+          "byteOffset": 572,
+          "size": 40,
+          "profile": 5,
+          "dsc": "동행한 여자친구. 조용하고 온화한 성격."
+        },
+        {
+          "id": 14,
+          "byteOffset": 614,
+          "size": 37,
+          "profile": 5,
+          "dsc": "불안과 폐소 공포증에 시달리고 있음."
+        },
+        {
+          "id": 15,
+          "byteOffset": 653,
+          "size": 44,
+          "profile": 6,
+          "dsc": "정형외과 의사. 이지적이고 도회적인 이미지."
+        },
+        {
+          "id": 16,
+          "byteOffset": 699,
+          "size": 45,
+          "profile": 6,
+          "dsc": "지병이 있어 정기적으로 먹는 약이 있다고 함."
+        },
+        {
+          "id": 17,
+          "byteOffset": 746,
+          "size": 43,
+          "profile": 6,
+          "dsc": "알콜냄새 나는 방 안에서 목이 졸려 질식사."
+        },
+        {
+          "id": 18,
+          "byteOffset": 791,
+          "size": 38,
+          "profile": 6,
+          "dsc": "질식사. 알콜 중독자였을 가능성 있음."
+        },
+        {
+          "id": 19,
+          "byteOffset": 831,
+          "size": 35,
+          "profile": 7,
+          "dsc": "대학원생. 냉철한 이미지의 소유자."
+        },
+        {
+          "id": 20,
+          "byteOffset": 868,
+          "size": 44,
+          "profile": 7,
+          "dsc": "기계 공학을 전공. 기계들을 다루는 데 능함."
+        },
+        {
+          "id": 21,
+          "byteOffset": 914,
+          "size": 42,
+          "profile": 7,
+          "dsc": "주변 사람들을 너무 신뢰하지 말라고 충고."
+        },
+        {
+          "id": 22,
+          "byteOffset": 958,
+          "size": 41,
+          "profile": 7,
+          "dsc": "작은 방 안에서 내려온 천정에 깔려 사망."
+        },
+        {
+          "id": 23,
+          "byteOffset": 1001,
+          "size": 46,
+          "profile": 8,
+          "dsc": "성격 나빠 보이는 불청객 형사. 다리를 다쳤다."
+        },
+        {
+          "id": 24,
+          "byteOffset": 1049,
+          "size": 40,
+          "profile": 8,
+          "dsc": "의외로 따뜻하게 위로하는 면도 있는 듯."
+        }
+      ]
+    },
+    "6": {
+      "groupId": 6,
+      "source": "i/RDI6_touch",
+      "rowCount": 80,
+      "rows": [
+        {
+          "id": 0,
+          "byteOffset": 0,
+          "size": 167,
+          "category": 1,
+          "subject": "의문의 초대",
+          "dsc": "}의문의 초대;[5층 시작의 관]&;나와 승아의 [그 일]에 대해 비난하며 협박하는 편지가 왔었다. 가만히 있을 수 없었던 나와 승아는 해명을 위해 이 곳에 찾아왔다."
+        },
+        {
+          "id": 1,
+          "byteOffset": 169,
+          "size": 160,
+          "category": 1,
+          "subject": "각자의 사연",
+          "dsc": "}각자의 사연;[5층 시작의 관]&;떳떳하지 못한 일들에 대해 알고있다는 협박장을 받았다. 거기서 이곳으로 [초대]를 해 찾아왔다가 원인불명의 기절을 했다."
+        },
+        {
+          "id": 2,
+          "byteOffset": 331,
+          "size": 136,
+          "category": 2,
+          "subject": "키워드 파일",
+          "dsc": "}키워드 파일;[기능]&;진행 중 얻는 힌트들이 등록된다. b로 메뉴를 연 뒤 [키워드 파일] 항목에서 확인할 수 있다.;단축아이콘 g."
+        },
+        {
+          "id": 3,
+          "byteOffset": 469,
+          "size": 138,
+          "category": 2,
+          "subject": "인물 파일",
+          "dsc": "}인물 파일;[기능]&;인물 프로필이 등록 및 갱신된다. b로 메뉴를 연 뒤 [인물 파일] 항목으로 들어가서 확인할 수 있다.;단축아이콘 f"
+        },
+        {
+          "id": 4,
+          "byteOffset": 609,
+          "size": 168,
+          "category": 1,
+          "subject": "폐소공포증",
+          "dsc": "}폐소공포증;[5층 시작의 관]&;예전의 [그 일] 이후 나와 승아는 쉽게 낫지 않는 폐소공포증을 가지게 되었다. 이렇게 방 안에 갇힌 상태로 시간이 흐르면 큰일인데.."
+        },
+        {
+          "id": 5,
+          "byteOffset": 779,
+          "size": 183,
+          "category": 0,
+          "subject": "문을 열 방법",
+          "dsc": "}문을 열 방법;[5층 시작의 관]&;상자 안에서 얻은 핀으로 잠긴 문을 열 수 있을 듯 하다. 하지만 익숙하지 않은 사람이 하기는 힘들다. 잘 할만한 사람에게 부탁해보는 게 좋겠다."
+        },
+        {
+          "id": 6,
+          "byteOffset": 964,
+          "size": 211,
+          "category": 2,
+          "subject": "아이템 사용",
+          "dsc": "}아이템 사용;[기능]&;아이템을 사용한다. b로 메뉴를 연 뒤 인벤토리를 열어 아이템을 고른 뒤 사용을 선택한다.;커서를 되돌리려면 단축아이콘 d. 인벤토리의 아이템 순서대로 커서를 전환할때는 단축아이콘 e."
+        },
+        {
+          "id": 7,
+          "byteOffset": 1177,
+          "size": 186,
+          "category": 2,
+          "subject": "아이템 전달",
+          "dsc": "}아이템 전달;[기능]&;아이템을 다른 사람에게 전달해 사용하게 한다. 인벤토리에서 아이템을 선택 후 팝업에서 전달을 선택하면 나오는 캐릭터 목록에서 사용하게 할 캐릭터를 고른다."
+        },
+        {
+          "id": 8,
+          "byteOffset": 1365,
+          "size": 167,
+          "category": 2,
+          "subject": "미니맵 확인",
+          "dsc": "}미니맵 확인;[기능]&;게임 화면에서 a를 누르면 진행중인 층의 미니맵을 확인할 수 있다.;단 한번이라도 가 본 방만 표시되며 가 보지 못한 곳은 표시되지 않는다."
+        },
+        {
+          "id": 9,
+          "byteOffset": 1534,
+          "size": 161,
+          "category": 0,
+          "subject": "통곡의 의미",
+          "dsc": "}통곡의 의미;[5층 사무실]&;메모에서 발견한 [통곡]. 한의학에서 통곡은 인체의 가장 아래부분을 뜻한다. 방바닥의 이곳저곳이나 가려진 부분을 조사해보자."
+        },
+        {
+          "id": 10,
+          "byteOffset": 1697,
+          "size": 177,
+          "category": 0,
+          "subject": "장갑의 처리",
+          "dsc": "}장갑의 처리;[5층 사무실]&;장갑에 다른 처리를 하지 않으면 쇠뭉치를 움직이기 힘들 것 같다.;가진 물건 중에 장갑과 조합해 미끄럽거나 튼튼하게 만들어 줄만한 게 없을까?"
+        },
+        {
+          "id": 11,
+          "byteOffset": 1876,
+          "size": 164,
+          "category": 2,
+          "subject": "아이템 조합",
+          "dsc": "}아이템 조합;[기능]&;아이템끼리 조합하여 새로운 아이템을 만들어낸다. 인벤토리에서 아이템을 선택 후 팝업에서 조합을 선택하고 조합 대상 아이템을 고른다."
+        },
+        {
+          "id": 12,
+          "byteOffset": 2042,
+          "size": 153,
+          "category": 0,
+          "subject": "쇠뭉치의 이동",
+          "dsc": "}쇠뭉치의 이동;[5층 사무실]&;쇠뭉치 아래 장갑을 깔고 움직여보려 했지만 약간이라도 들지 않고서는 무리다.;보다 힘 센 사람에게 부탁해야겠다."
+        },
+        {
+          "id": 13,
+          "byteOffset": 2197,
+          "size": 139,
+          "category": 0,
+          "subject": "치약의 용도",
+          "dsc": "}치약의 용도;[5층 병실]&;선호씨의 말에 따르면 군대에서는 치약과 칫솔을 타일의 때를 벗기가나 광을 내는 데에도 사용한다고 한다."
+        },
+        {
+          "id": 14,
+          "byteOffset": 2338,
+          "size": 143,
+          "category": 0,
+          "subject": "낙서뒤 단어",
+          "dsc": "}낙서뒤 단어;[5층 병실]&;타일의 낙서를 지우자 [갈증 속에 길이 있다]는 메시지가 나타났다. 이 방에서 [갈증]과 관련된 것은 무엇일까?"
+        },
+        {
+          "id": 15,
+          "byteOffset": 2483,
+          "size": 144,
+          "category": 0,
+          "subject": "숨겨진 숫자",
+          "dsc": "}숨겨진 숫자;[5층 병실]&;세면대의 물을 빼자 바닥에 칼로 새긴듯한 숫자 4가 나타났다. 4라는 숫자가 이 방을 나가는 힌트임이 분명하다."
+        },
+        {
+          "id": 16,
+          "byteOffset": 2629,
+          "size": 182,
+          "category": 1,
+          "subject": "주환의 죽음",
+          "dsc": "}주환의 죽음;[5층 창고]&;병실에서 열린 문을 밀고 억지로 들어가려다 방안으로 끌려들어간 주환씨. 뒤늦게 문을 열고 들어가보니 얼굴을 알아볼 수 없게 가격당해 사망해 있었다."
+        },
+        {
+          "id": 17,
+          "byteOffset": 2813,
+          "size": 151,
+          "category": 1,
+          "subject": "주환이 온 이유",
+          "dsc": "}주환이 온 이유;[5층 창고]&;주환씨는 흥신소에서 여러가지 질나쁜 일을 해 온 듯 하다. 갖은 증거자료들이 시신 옆의 서류뭉치에 쌓여있었다."
+        },
+        {
+          "id": 18,
+          "byteOffset": 2966,
+          "size": 114,
+          "category": 1,
+          "subject": "품안의 쪽지1",
+          "dsc": "}품안의 쪽지1;[5층 창고]&;주환씨의 주검을 조사하자 품 안에서 [죽]이라고 쓰인 종이쪽지가 발견되었다."
+        },
+        {
+          "id": 19,
+          "byteOffset": 3082,
+          "size": 140,
+          "category": 0,
+          "subject": "스위치 수리",
+          "dsc": "}스위치 수리;[5층 창고]&;강민씨의 말에 의하면 문 옆의 기계는 막대형 스위치였다. 지금은 막대가 제거된 상태로 사용이 불가능하다."
+        },
+        {
+          "id": 20,
+          "byteOffset": 3224,
+          "size": 154,
+          "category": 2,
+          "subject": "아이템 분해",
+          "dsc": "}아이템 분해;[기능]&;아이템을 분해한다. 메뉴의 아이템 항목에서 분해할 아이템을 고르고 팝업에서 분해를 선택한다. 분해 불가능한 아이템도 있다."
+        },
+        {
+          "id": 21,
+          "byteOffset": 3380,
+          "size": 165,
+          "category": 0,
+          "subject": "스위치 고정",
+          "dsc": "}스위치 고정;[5층 창고]&;장치에 막대를 꽂아 내리는데까진 되었지만 손을 떼면 자동으로 오프되어 버린다. 가진 것 중에 스위치를 지탱할만한 무언가가 없을까?"
+        },
+        {
+          "id": 22,
+          "byteOffset": 3547,
+          "size": 138,
+          "category": 1,
+          "subject": "다희의 죽음",
+          "dsc": "}다희의 죽음;[5층 창고안쪽]&;불꺼진 방 안에서 라디오 방송이 나오고 갑자기 문이 여닫힌 뒤 목이 부러져 즉사한 채로 발견되었다."
+        },
+        {
+          "id": 23,
+          "byteOffset": 3687,
+          "size": 116,
+          "category": 1,
+          "subject": "품안의 쪽지2",
+          "dsc": "}품안의 쪽지2;[5층 창고안쪽]&;숨진 다희씨의 가슴께에서 음이라고 쓰인 작은 쪽지와 명함 몇 장이 나왔다."
+        },
+        {
+          "id": 24,
+          "byteOffset": 3805,
+          "size": 152,
+          "category": 1,
+          "subject": "라디오의 내용",
+          "dsc": "}라디오의 내용;[5층 창고안쪽]&;어떤 회사 여직원이 비방과 음해를 이기지 못하고 계속된 자살시도 끝에 죽음에 이르렀다는 내용의 라디오 뉴스."
+        },
+        {
+          "id": 25,
+          "byteOffset": 3959,
+          "size": 102,
+          "category": 0,
+          "subject": "바닥의 4도",
+          "dsc": "}바닥의 4도;[5층 창고안쪽]&;각도를 나타내는 4도가 바닥에 쓰여 있다. 무엇을 나타내는 걸까?"
+        },
+        {
+          "id": 26,
+          "byteOffset": 4063,
+          "size": 104,
+          "category": 0,
+          "subject": "바닥의 자국",
+          "dsc": "}바닥의 자국;[5층 창고안쪽]&;바닥에 무엇인가 끌린 듯한 긁힌 자국이 있다. 무엇이 끌린 걸까?"
+        },
+        {
+          "id": 27,
+          "byteOffset": 4169,
+          "size": 172,
+          "category": 0,
+          "subject": "벽틈의 열쇠",
+          "dsc": "}벽틈의 열쇠;[5층 창고안쪽]&;끌어낸 캐비닛과 벽 사이에서 열쇠를 발견했. 손이 닿지 않아 무언가 건질 만한 장대같은 게 필요한데.. 방안에서 찾아볼 수 있지 않을까?"
+        },
+        {
+          "id": 28,
+          "byteOffset": 4343,
+          "size": 190,
+          "category": 0,
+          "subject": "열린 서랍장",
+          "dsc": "}열린 서랍장;[4층 홀]&;홀의 유리장 아래에서 발견한 열린 서랍 안에 [가리키는 곳 하늘에 빛이 있다]고 쓰인 종이가 들어 있었다. [가리키는 곳]이란 어디일지 다양하게 찾아보도록 하자."
+        },
+        {
+          "id": 29,
+          "byteOffset": 4535,
+          "size": 153,
+          "category": 1,
+          "subject": "싹트는 의문",
+          "dsc": "}싹트는 의문;[4층 침대방2]&;아까 방을 조사했을 때엔 없었던 열쇠가 갑자기 생기다니 상식적으로 이해가 되지 않는다. 어떻게 이런 일이 가능하지?"
+        },
+        {
+          "id": 30,
+          "byteOffset": 4690,
+          "size": 181,
+          "category": 1,
+          "subject": "그날의 사건",
+          "dsc": "}그날의 사건;[4층 침대방4]&;[그 일]때 승아를 구하다 한 아이를 놓치고 말았다. 직접 사인은 후송된 병원에서의 의료사고였지만 죄책감은 오래 남아 괴로운 시간을 보내야 했다."
+        },
+        {
+          "id": 31,
+          "byteOffset": 4873,
+          "size": 126,
+          "category": 1,
+          "subject": "지애의 죽음",
+          "dsc": "}지애의 죽음;[4층 침대방5]&;4층에서 하룻밤을 지낸 다음날 알코올 냄새로 가득한 방 안에서 목이 졸린 채 발견되었다."
+        },
+        {
+          "id": 32,
+          "byteOffset": 5001,
+          "size": 176,
+          "category": 1,
+          "subject": "불침번 정리",
+          "dsc": "}불침번 정리;[4층 침대방5]&;홀 중앙에서 태현-강민-선호 순으로 섰다. 태현과 승아의 대화를 강민과 은영이 증언. 강민과 태현의 대화는 은영이 증언. 선호는 증인이 없다."
+        },
+        {
+          "id": 33,
+          "byteOffset": 5179,
+          "size": 101,
+          "category": 1,
+          "subject": "품안의 쪽지3",
+          "dsc": "}품안의 쪽지3;[4층 침대방5]&;숨진 지애씨의 품 안에서 [으]라고 쓰인 작은 쪽지가 나왔다."
+        },
+        {
+          "id": 34,
+          "byteOffset": 5282,
+          "size": 172,
+          "category": 1,
+          "subject": "소원수리 양식",
+          "dsc": "}소원수리 양식;[4층 계단]&;소원수리 용지의 뒷면에 [취침전 점호를 다시 실시하라]고 쓰여 있었다.;선호씨는 무엇을 알고 있는 듯 [다섯번째 침상]이라고 말하는데.."
+        },
+        {
+          "id": 35,
+          "byteOffset": 5456,
+          "size": 177,
+          "category": 1,
+          "subject": "선호가 온 이유",
+          "dsc": "}선호가 온 이유;[4층 침대방5]&;선호씨는 가정사정 비관으로 복무에 적응하지 못하는 신병에게 직간접적으로 가혹행위를 계속해 결국 자살하도록 했다는 [죄]를 저질렀다."
+        },
+        {
+          "id": 36,
+          "byteOffset": 5635,
+          "size": 158,
+          "category": 1,
+          "subject": "쪽지의 내용",
+          "dsc": "}쪽지의 내용;[3층 복도]&;앞에 떨어진 마네킹 아래에서 찾아낸 쪽지에는 [지나온 아이의 입을 열어라]라고 쓰여 있다. [지나온 아이]의 의미는 무엇일까?"
+        },
+        {
+          "id": 37,
+          "byteOffset": 5795,
+          "size": 138,
+          "category": 0,
+          "subject": "액자 걸린 벽",
+          "dsc": "}액자 걸린 벽;[3층 액자의방]&;액자가 걸려 있는 벽 뒤가 비어 있는 것 같다. 무엇으로든 벽을 부수고 다음 장소로 넘어가야 한다."
+        },
+        {
+          "id": 38,
+          "byteOffset": 5935,
+          "size": 147,
+          "category": 0,
+          "subject": "움직인 작은방",
+          "dsc": "}움직인 작은 방;[3층 액자의방]&;갑자기 중앙의 작은 방이 통째로 돌아가 버렸다. 안에 들어간 강민씨와 은영씨도 순식간에 사라져 버렸다."
+        },
+        {
+          "id": 39,
+          "byteOffset": 6084,
+          "size": 161,
+          "category": 0,
+          "subject": "큰 거울의 방",
+          "dsc": "}큰 거울의 방;[3층 거울의방]&;다른 방보다 찬 공기가 차 있고 한 쪽 벽에 커다란 거울이 붙어 있다. 거울은 지저분하고 손자국 등이 어지럽게 찍혀 있다. "
+        },
+        {
+          "id": 40,
+          "byteOffset": 6247,
+          "size": 182,
+          "category": 0,
+          "subject": "의문의 키워드",
+          "dsc": "}의문의 키워드;[3층 거울의방]&;거울에 김을 쐬어 발견한 문장은 의미를 알 수 없다. 한글? 숫자? 영어? 기호? 무엇일까? 방 안의 사물을 이용해 다른 관점에서 볼 수는 없을까?"
+        },
+        {
+          "id": 41,
+          "byteOffset": 6431,
+          "size": 165,
+          "category": 0,
+          "subject": "키워드의 정체",
+          "dsc": "}키워드의 정체;[3층 거울의방]&;왼쪽이라는 뜻의 영어단어가 반대로 적혀 있었다. 가스가 더 나오기 전에 거울을 북쪽 기준으로 왼쪽의 벽 부근을 조사해보자."
+        },
+        {
+          "id": 42,
+          "byteOffset": 6598,
+          "size": 183,
+          "category": 1,
+          "subject": "두사람의 죽음",
+          "dsc": "}두사람의 죽음;[3층 수수께끼의방]&;액자의 방에서 돌아간 작은 방에 휘말린 은영씨와 강민씨. 수수께끼의 방에서 다시 발견한 둘은 내려앉은 천정에 깔려 사망한 것으로 보인다."
+        },
+        {
+          "id": 43,
+          "byteOffset": 6783,
+          "size": 159,
+          "category": 1,
+          "subject": "의문의 시체",
+          "dsc": "}의문의 시체;[3층 어항의방]&;정체를 알 수 없는 거구의 남자가 주검이 되어 쓰러져 있다. 우리 일행은 아닌 듯 한데.. 그렇다면 범인이나 공범이 아닐까?"
+        },
+        {
+          "id": 44,
+          "byteOffset": 6944,
+          "size": 159,
+          "category": 0,
+          "subject": "식인어의 수조",
+          "dsc": "}식인어의 수조;[3층 어항의방]&;어항 바닥에 가라앉은 뼈와 생김새로 보아 수조 안의 물고기들은 식인어가 분명하다. 물고기를 무력화할 방법이 없을까?"
+        },
+        {
+          "id": 45,
+          "byteOffset": 7105,
+          "size": 157,
+          "category": 0,
+          "subject": "열쇠 찾기",
+          "dsc": "}열쇠 찾기;[2층 샤워장]&;2층 샤워장을 빠져 나갈 열쇠를 찾아보자.;지금까지의 전개를 보면 지나온 장소 어딘가에 숨겨져 있지 않을까 하는 생각이 든다."
+        },
+        {
+          "id": 46,
+          "byteOffset": 7264,
+          "size": 171,
+          "category": 0,
+          "subject": "벽의 구멍",
+          "dsc": "}벽의 구멍;[2층 복도]&;벽에 난 작은 구멍 안에는 정교해 보이는 기계 장치가 설비되어 있다. 손가락도 들어가지 않는 구멍 안으로 꽂을 만한 무언가가 없는지 찾아보자."
+        },
+        {
+          "id": 47,
+          "byteOffset": 7437,
+          "size": 187,
+          "category": 2,
+          "subject": "2회차 이후",
+          "dsc": "}2회차 이후;[기능]&;진상을 밝히고 이 곳에서 빠져나갈 수 있게 되었다.;바뀐 대화 내용과 새로 등장하는 키워드에 유념하며 진행하자.;[불러오기]에 [2회차 재시작] 항목이 추가되었다."
+        },
+        {
+          "id": 48,
+          "byteOffset": 7626,
+          "size": 145,
+          "category": 1,
+          "subject": "불청객",
+          "dsc": "}불청객;[5층 시작의관]&;초대받지 않고 왔다는 남자는 자신을 경찰이라고 밝혔다. 다리를 다친 그는 나를 행동대원 겸 조수로 삼으려는 듯 하다."
+        },
+        {
+          "id": 49,
+          "byteOffset": 7773,
+          "size": 159,
+          "category": 2,
+          "subject": "선택지",
+          "dsc": "}선택지;[기능]&;여러가지 행동 중 하나를 골라 진행한다. 선택 대기 중에는 b나 단축아이콘 f g를 눌러 캐릭터와 키워드를 참고할 수 있다.;신중하게 선택하자."
+        },
+        {
+          "id": 50,
+          "byteOffset": 7934,
+          "size": 165,
+          "category": 1,
+          "subject": "주환의 근황",
+          "dsc": "}주환의 근황;[5층 복도]&;주환씨는 지난 몇달간 진행하던 일의 마무리를 짓지 못한 채 이곳으로 왔다고 한다. 그 때문인지 다급하게 서두르는 듯한 느낌도 든다."
+        },
+        {
+          "id": 51,
+          "byteOffset": 8101,
+          "size": 179,
+          "category": 1,
+          "subject": "미심쩍은 부분",
+          "dsc": "}미심쩍은 부분;[5층 창고]&;덩치 크고 힘센 주환을 둔기를 사용해 살해하는 수고를 한 이유는 무엇일까? 계획적 납치에도 어긋난데다 타격이 안면에만 집중된 점도 이상하다."
+        },
+        {
+          "id": 52,
+          "byteOffset": 8282,
+          "size": 167,
+          "category": 1,
+          "subject": "누락된 문서",
+          "dsc": "}누락된 문서;[5층 창고]&;주환씨의 시체 옆에 있는 서류 뭉치는 결벽증이 느껴질 정도로 완벽히 정리되어 있었다. 하지만 웬지 최근의 문서들은 누락되어 있는데.."
+        },
+        {
+          "id": 53,
+          "byteOffset": 8451,
+          "size": 230,
+          "category": 2,
+          "subject": "2회차 키워드",
+          "dsc": "}2회차 키워드;[기능]&;방에 처음 들어가면 해당 방에서 입수할 수 있는 키워드가 [미입수 키워드]로 등록됨. 체크하며 진행이 가능하지만 선택지나 진행에 따라 얻을 수 없는 키워드도 있음. 1회차와 겹치는 키워드도 물론 존재함."
+        },
+        {
+          "id": 54,
+          "byteOffset": 8683,
+          "size": 166,
+          "category": 1,
+          "subject": "지애의 비밀?",
+          "dsc": "}지애의 비밀;[5층 창고안쪽]&;지애씨는 쉬이 판단하여 알려줄 수 있는 사항까지 알려주지 않았다. 무열씨는 그녀가 의사가 아니거나 뭔가 숨긴다고 생각하는 듯."
+        },
+        {
+          "id": 55,
+          "byteOffset": 8851,
+          "size": 152,
+          "category": 1,
+          "subject": "무열의 심성",
+          "dsc": "}무열의 심성;[5층 창고안쪽]&;무열씨는 사건의 전개에 매력을 느끼고 있다. 어쩌면 모두가 죽어도 자신이 즐거우면 그만이라고 생각할지도 모른다."
+        },
+        {
+          "id": 56,
+          "byteOffset": 9005,
+          "size": 146,
+          "category": 1,
+          "subject": "수상한 선호",
+          "dsc": "}수상한 선호;[4층 침대방3]&;위험한 장소에서 단독행동을 하고 사람들이 부르는 소리도 듣지 못했다는 선호씨의 행동은 수상하기 짝이 없다."
+        },
+        {
+          "id": 57,
+          "byteOffset": 9153,
+          "size": 156,
+          "category": 1,
+          "subject": "4층 방음구조",
+          "dsc": "}4층 방음구조;[4층 침대방3]&;4층 홀로 연결된 각각의 침대방은 벽으로 막혀 있어 홀-침대방은 소리가 잘 들리지만 침대방끼리는 거의 들리지 않는다."
+        },
+        {
+          "id": 58,
+          "byteOffset": 9311,
+          "size": 159,
+          "category": 1,
+          "subject": "4층 침대방들",
+          "dsc": "}4층 침대방들;[4층 침대방3]&;4층 홀로 연결된 각각의 침대방들은 거의 유사한 구조를 가지고 있다. 선호씨의 말에 따르면 별다른 특징들이 없다고 한다."
+        },
+        {
+          "id": 59,
+          "byteOffset": 9472,
+          "size": 156,
+          "category": 1,
+          "subject": "범인은 내부인?",
+          "dsc": "}범인은 내부인?;[4층 침대방2]&;아무에게도 흔적을 들키지 않고 우리가 방금 있었던 방에 힌트를 남기는 범인.;..외부인에게는 불가능해 보이는데.."
+        },
+        {
+          "id": 60,
+          "byteOffset": 9630,
+          "size": 139,
+          "category": 1,
+          "subject": "불침번 증언1",
+          "dsc": "}불침번 증언1;[4층 침대방5]&;강민씨는 내가 불침번을 서며 승아와 지애씨의 발언에 대해 이야기하는 것을 들었다고 증언해 주었다."
+        },
+        {
+          "id": 61,
+          "byteOffset": 9771,
+          "size": 148,
+          "category": 1,
+          "subject": "불침번 증언2",
+          "dsc": "}불침번 증언2;[4층 침대방5]&;나는 불침번을 설 동안에는 승아와. 들어와서는 강민씨와 지애씨의 발언에 대한 이야기를 나누었다고 증언했다."
+        },
+        {
+          "id": 62,
+          "byteOffset": 9921,
+          "size": 149,
+          "category": 1,
+          "subject": "불침번 증언3",
+          "dsc": "}불침번 증언3;[4층 침대방5]&;은영씨는 불침번을 서며 이야기하던 나와 승아. 그리고 나와 강민씨에게 조용히 해 줄것을 부탁했다고 증언했다."
+        },
+        {
+          "id": 63,
+          "byteOffset": 10072,
+          "size": 132,
+          "category": 1,
+          "subject": "불침번 증언4",
+          "dsc": "}불침번 증언4;[4층 침대방5]&;승아는 강민씨가 홀에서 이야기하는 것을 들었다고 증언했다. 하지만 내용은 잘 듣지 못한 듯."
+        },
+        {
+          "id": 64,
+          "byteOffset": 10206,
+          "size": 143,
+          "category": 1,
+          "subject": "지애의 비밀",
+          "dsc": "}지애의 비밀;[4층 침대방5]&;무열씨는 지애씨가 알콜중독이었을 것으로 추리했다. 의사 일도 오래 전에 그만 두었을 것이라 단언하는데.."
+        },
+        {
+          "id": 65,
+          "byteOffset": 10351,
+          "size": 168,
+          "category": 0,
+          "subject": "영어 이니셜",
+          "dsc": "}영어 이니셜;[4층 계단]&;화이트 보드에 알파벳 SY라고 적혀 있다. 웬지 중요한 느낌이 들어 적어놓긴 했지만 [웬지 중요하다]는 게 뭔지 나조차도 아리까리한데..?"
+        },
+        {
+          "id": 66,
+          "byteOffset": 10521,
+          "size": 199,
+          "category": 1,
+          "subject": "다희의 명함",
+          "dsc": "}다희의 명함;[3층 쪽방]&;다희씨의 이름이 박힌 고가 브랜드샵의 명함. 나와 승아가 갇혔던 백화점의 동일 층 지점에서 근무했었다.;무열씨는 우리에게 서로가 모르는 공통점이 있을지 모른다는데.."
+        },
+        {
+          "id": 67,
+          "byteOffset": 10722,
+          "size": 170,
+          "category": 1,
+          "subject": "은영의 정체",
+          "dsc": "}은영의 정체;[3층 복도]&;웬지 낯이 익었던 은영씨는 거대 건설기업의 둘째 딸이었다. 직접 경영에 참여한 후 부실공사와 재개발 강제철거로 악명을 드높였다고 한다."
+        },
+        {
+          "id": 68,
+          "byteOffset": 10894,
+          "size": 175,
+          "category": 1,
+          "subject": "회전하는 방",
+          "dsc": "}회전하는 방;[3층 작은방]&;원형 방에 있는 스위치를 누르자 액자의 방에서 다른 방을 지나쳐 스피커가 달린 방 쪽으로 회전했다. 다시 누르니 액자의 방 쪽으로 돌아왔다."
+        },
+        {
+          "id": 69,
+          "byteOffset": 11071,
+          "size": 160,
+          "category": 1,
+          "subject": "벽의 긁힌자국",
+          "dsc": "}벽의 긁힌자국;[3층 작은방]&;작은 원형 공간의 벽에는 천정에서부터 종아리 아랫쪽 정도의 높이까지 심하게 긁힌 자국들이 있다. 그 아래로는 깨끗하다."
+        },
+        {
+          "id": 70,
+          "byteOffset": 11233,
+          "size": 149,
+          "category": 1,
+          "subject": "의문의 시체",
+          "dsc": "}의문의 시체;[3층 어항의방]&;주환씨와 유사한 최후를 맞은 안면훼손의 시체가 발견되었다. 무열씨는 범인[들]중의 하나일 것으로 추측하는데.."
+        },
+        {
+          "id": 71,
+          "byteOffset": 11384,
+          "size": 159,
+          "category": 1,
+          "subject": "벽의 손자국",
+          "dsc": "}벽의 손자국;[3층 어항의방]&;중앙의 원형 방과 연결된 벽에 힘주어 움켜잡은 흔적이 있다. 방을 중심으로 몸싸움을 벌이는 도중에 생긴 것으로 추정된다."
+        },
+        {
+          "id": 72,
+          "byteOffset": 11545,
+          "size": 173,
+          "category": 1,
+          "subject": "범인은 어디에?",
+          "dsc": "}범인은 어디에?;[2층 복도]&;범인은 죽음을 가장하고 숨어 우리를 노리는 게 아닐까? 만약 그렇다면 혼자서 모든 일을 하긴 어려운데.. 공범의 존재도 추측 가능하다."
+        },
+        {
+          "id": 73,
+          "byteOffset": 11720,
+          "size": 147,
+          "category": 1,
+          "subject": "환각 가스",
+          "dsc": "}환각 가스;[2층 유리장의방2]&;3층에 맡았던 가스가 환각을 유발하고 있을지 모른다고 한다. 매사 신중하게 행동하지 않으면 큰 화를 당할지도."
+        },
+        {
+          "id": 74,
+          "byteOffset": 11869,
+          "size": 144,
+          "category": 1,
+          "subject": "범인의 경로",
+          "dsc": "}범인의 경로;[2층 유리장의방]&;범인은 우리가 샤워실에 머물러 있는 사이에 좁은 방의 일방통행 문을 이용해 복도쪽으로 도주한 듯 하다."
+        },
+        {
+          "id": 75,
+          "byteOffset": 12015,
+          "size": 177,
+          "category": 0,
+          "subject": "벽의 글자",
+          "dsc": "}벽의 글자;[1층 자동문의방]&;벽에는 [지나온 어둠속으로 돌아가라 - 검은 물 밑으로] 라고 쓰여 있었다. [지나온 어둠]은 2층을 말하는 듯 한데 [검은 물 밑으로]는 무엇일까?"
+        },
+        {
+          "id": 76,
+          "byteOffset": 12194,
+          "size": 132,
+          "category": 0,
+          "subject": "낡은 의자",
+          "dsc": "}낡은 의자;[1층 계단의방]&;입수한 낡은 의자는 금방이라도 부서질 것 같다. 무거운 사람이 올라타거나 하면 말할 것도 없겠지."
+        },
+        {
+          "id": 77,
+          "byteOffset": 12328,
+          "size": 141,
+          "category": 0,
+          "subject": "합선된 센서",
+          "dsc": "}합선된 센서;[1층 계단의방]&;센서에서 작은 스파크가 튀고 있다. 익숙하지 않은 사람이 섣불리 손댔다간 감전사고를 당할지도 모른다."
+        },
+        {
+          "id": 78,
+          "byteOffset": 12471,
+          "size": 162,
+          "category": 0,
+          "subject": "배전반 처리",
+          "dsc": "}배전반 처리;[1층 배전반의방]&;세 사람은 각각 칩을 꽂은 배전반의 스위치를 누르고 남은 한 사람이 드라이버를 이용해 스위치를 강제로 고정시키기로 했다."
+        },
+        {
+          "id": 79,
+          "byteOffset": 12635,
+          "size": 105,
+          "category": 2,
+          "subject": "퀵세이브",
+          "dsc": "}퀵 세이브;[기능]&;게임 화면에서 단축아이콘 h을 누르면 메뉴를 따로 열지 않고도 저장할 수 있다."
+        }
+      ]
+    }
+  },
+  "rtgm": {
+    "size": 487,
+    "count": 34,
+    "offsets": [
+      72,
+      81,
+      90,
+      97,
+      106,
+      107,
+      114,
+      125,
+      130,
+      135,
+      140,
+      145,
+      156,
+      167,
+      178,
+      199,
+      210,
+      221,
+      232,
+      233,
+      234,
+      248,
+      253,
+      258,
+      292,
+      346,
+      381,
+      393,
+      405,
+      417,
+      424,
+      433,
+      450,
+      467
+    ],
+    "entries": [
+      {
+        "id": 0,
+        "byteOffset": 72,
+        "size": 9,
+        "text": "게임복귀"
+      },
+      {
+        "id": 1,
+        "byteOffset": 81,
+        "size": 9,
+        "text": "저장하기"
+      },
+      {
+        "id": 2,
+        "byteOffset": 90,
+        "size": 7,
+        "text": "도움말"
+      },
+      {
+        "id": 3,
+        "byteOffset": 97,
+        "size": 9,
+        "text": "게임종료"
+      },
+      {
+        "id": 4,
+        "byteOffset": 106,
+        "size": 1,
+        "text": ""
+      },
+      {
+        "id": 5,
+        "byteOffset": 107,
+        "size": 7,
+        "text": "빈슬롯"
+      },
+      {
+        "id": 6,
+        "byteOffset": 114,
+        "size": 11,
+        "text": "아이템가방"
+      },
+      {
+        "id": 7,
+        "byteOffset": 125,
+        "size": 5,
+        "text": "사용"
+      },
+      {
+        "id": 8,
+        "byteOffset": 130,
+        "size": 5,
+        "text": "조합"
+      },
+      {
+        "id": 9,
+        "byteOffset": 135,
+        "size": 5,
+        "text": "분해"
+      },
+      {
+        "id": 10,
+        "byteOffset": 140,
+        "size": 5,
+        "text": "전달"
+      },
+      {
+        "id": 11,
+        "byteOffset": 145,
+        "size": 11,
+        "text": "분해 성공!"
+      },
+      {
+        "id": 12,
+        "byteOffset": 156,
+        "size": 11,
+        "text": "조합 성공!"
+      },
+      {
+        "id": 13,
+        "byteOffset": 167,
+        "size": 11,
+        "text": "조합 실패!"
+      },
+      {
+        "id": 14,
+        "byteOffset": 178,
+        "size": 21,
+        "text": "조합템을 선택하세요."
+      },
+      {
+        "id": 15,
+        "byteOffset": 199,
+        "size": 11,
+        "text": "조합 취소!"
+      },
+      {
+        "id": 16,
+        "byteOffset": 210,
+        "size": 11,
+        "text": "조합불가능"
+      },
+      {
+        "id": 17,
+        "byteOffset": 221,
+        "size": 11,
+        "text": "분해불가능"
+      },
+      {
+        "id": 18,
+        "byteOffset": 232,
+        "size": 1,
+        "text": ""
+      },
+      {
+        "id": 19,
+        "byteOffset": 233,
+        "size": 1,
+        "text": ""
+      },
+      {
+        "id": 20,
+        "byteOffset": 234,
+        "size": 14,
+        "text": "미입수 키워드"
+      },
+      {
+        "id": 21,
+        "byteOffset": 248,
+        "size": 5,
+        "text": "여자"
+      },
+      {
+        "id": 22,
+        "byteOffset": 253,
+        "size": 5,
+        "text": "남자"
+      },
+      {
+        "id": 23,
+        "byteOffset": 258,
+        "size": 34,
+        "text": "아직 아무런 키워드도 얻지 못했다."
+      },
+      {
+        "id": 24,
+        "byteOffset": 292,
+        "size": 54,
+        "text": "}[미입수 키워드]&;놓치고 지나친 무언가가 분명히 있다."
+      },
+      {
+        "id": 25,
+        "byteOffset": 346,
+        "size": 35,
+        "text": "단서가 될만한 키워드를 확인해보자."
+      },
+      {
+        "id": 26,
+        "byteOffset": 381,
+        "size": 12,
+        "text": "아이템 입수"
+      },
+      {
+        "id": 27,
+        "byteOffset": 393,
+        "size": 12,
+        "text": "캐릭터 갱신"
+      },
+      {
+        "id": 28,
+        "byteOffset": 405,
+        "size": 12,
+        "text": "키워드 입수"
+      },
+      {
+        "id": 29,
+        "byteOffset": 417,
+        "size": 7,
+        "text": "저장중"
+      },
+      {
+        "id": 30,
+        "byteOffset": 424,
+        "size": 9,
+        "text": "저장완료"
+      },
+      {
+        "id": 31,
+        "byteOffset": 433,
+        "size": 17,
+        "text": "탈출을 위한 힌트"
+      },
+      {
+        "id": 32,
+        "byteOffset": 450,
+        "size": 17,
+        "text": "범인 추리의 단서"
+      },
+      {
+        "id": 33,
+        "byteOffset": 467,
+        "size": 20,
+        "text": "기능 및 시스템 정보"
+      }
+    ]
+  },
+  "diagnostics": {
+    "decoder": "TextDecoder('euc-kr', fatal) (WHATWG euc-kr = windows-949/CP949)",
+    "framing": "[u16LE rowSize][rowSize bytes] exact EOF for every i/RDI* group",
+    "group6Selection": "native ItemData_loadItemData serves i/RDI6_touch; i/RDI6 preserved as sources.6.alternate",
+    "allBytesConsumed": true,
+    "nativeCallers": {
+      "0": [
+        "ItemData_getName(0,id,4,0)",
+        "ItemData_getDsc(0,id,4,1)",
+        "ItemData_getMixIdx byte2",
+        "ItemData_getDisAsmIdx byte3"
+      ],
+      "1": [
+        "EndData_getTitle(1,id,2,0)",
+        "EndData_getOutline(1,id,2,1)",
+        "EndData_getDsc(1,id,2,2)"
+      ],
+      "2": [
+        "ItemData_getMixedItemIdx(slot) byte slot+2",
+        "ItemData_getMixedResultIdx byte4",
+        "raw3 at base+5 unidentified"
+      ],
+      "3": [
+        "ItemData_getItemIdxDisAsm(slot) byte slot+2",
+        "raw byte at base+4 unidentified"
+      ],
+      "4": [
+        "CharInfo_getName(4,id,5,0)",
+        "CharInfo_getJob(4,id,5,1)",
+        "CharInfo_getSkill(4,id,5,2)",
+        "CharInfo_getSex byte2 signed",
+        "CharInfo_getHeight byte3 u8",
+        "CharInfo_getWeight byte4 u8"
+      ],
+      "5": [
+        "CharListInfo_getDsc(5,id,3,0)",
+        "CharListInfo_getProfile byte2"
+      ],
+      "6": [
+        "KeywordData_getSubject(6,id,3,0)",
+        "KeywordData_getDsc(6,id,3,1)",
+        "KeywordData_getCategory byte2"
+      ]
+    }
+  }
+}

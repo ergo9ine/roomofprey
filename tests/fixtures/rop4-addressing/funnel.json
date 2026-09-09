@@ -1,0 +1,44 @@
+{
+ "note": "scene 48 entry dispatch (cond#0 first-true-wins): F1/arm2 -> v287 -> asset459 (terminal C-bank); F0/arm5 -> scene 163 (live boot route). Measured against graph + entry-edges + reach2 fixtures.",
+ "scene48": {
+  "mapFile": 26,
+  "entryRows": [
+   {
+    "func": 1,
+    "arm": "2",
+    "opOffset": 0,
+    "target": 287,
+    "asset": 459,
+    "guarded": true
+   },
+   {
+    "func": 0,
+    "arm": "5",
+    "opOffset": 6,
+    "target": 163,
+    "asset": 335,
+    "guarded": true
+   }
+  ],
+  "placementRows": 0
+ },
+ "bank459": {
+  "asset": 459,
+  "mapFile": 167,
+  "bgm": 255,
+  "entry": 0,
+  "bg": 43,
+  "bgAsset": 527,
+  "nfunc": 3,
+  "op80Sites": 0,
+  "terminal": true,
+  "inClosure": true
+ },
+ "funnelScenes": [
+  0,
+  28,
+  48
+ ],
+ "closureSceneCount": 60,
+ "closureBankCount": 95
+}

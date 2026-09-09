@@ -1,0 +1,462 @@
+{
+ "ending": 4,
+ "status": "VERIFIED-MODEL",
+ "title": "자유낙하",
+ "section": 0,
+ "site": {
+  "scene": 23,
+  "funcChunk": 6,
+  "byteOffset": 51,
+  "op": 18,
+  "arg": 4
+ },
+ "needs": [
+  {
+   "kind": "event",
+   "id": 63,
+   "condChunk": 0,
+   "depth": 0
+  },
+  {
+   "kind": "event",
+   "id": 263,
+   "depth": 0
+  },
+  {
+   "kind": "event",
+   "id": 273,
+   "depth": 0
+  },
+  {
+   "kind": "event",
+   "id": 277,
+   "depth": 0
+  },
+  {
+   "kind": "select",
+   "idx": 200,
+   "depth": 0
+  },
+  {
+   "kind": "event",
+   "id": 46,
+   "depth": 1
+  },
+  {
+   "kind": "cursor",
+   "value": 1,
+   "depth": 1
+  },
+  {
+   "kind": "item",
+   "id": 13,
+   "depth": 1
+  },
+  {
+   "kind": "useitemArm",
+   "id": 13,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 49,
+   "depth": 1
+  },
+  {
+   "kind": "item",
+   "id": 32,
+   "depth": 1
+  },
+  {
+   "kind": "useitemArm",
+   "id": 32,
+   "depth": 1
+  },
+  {
+   "kind": "usechar",
+   "id": 3,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 275,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 282,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 62,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 272,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 276,
+   "depth": 1
+  },
+  {
+   "kind": "item",
+   "id": 64,
+   "depth": 1
+  },
+  {
+   "kind": "useitemArm",
+   "id": 64,
+   "depth": 1
+  },
+  {
+   "kind": "situ",
+   "id": 3,
+   "depth": 2
+  },
+  {
+   "kind": "usechar",
+   "id": 1,
+   "depth": 2
+  },
+  {
+   "kind": "item",
+   "id": 7,
+   "depth": 2
+  },
+  {
+   "kind": "useitemArm",
+   "id": 7,
+   "depth": 2
+  },
+  {
+   "kind": "event",
+   "id": 15,
+   "depth": 2
+  },
+  {
+   "kind": "event",
+   "id": 132,
+   "depth": 2
+  },
+  {
+   "kind": "item",
+   "id": 62,
+   "depth": 2
+  },
+  {
+   "kind": "useitemArm",
+   "id": 62,
+   "depth": 2
+  },
+  {
+   "kind": "item",
+   "id": 48,
+   "depth": 2
+  },
+  {
+   "kind": "useitemArm",
+   "id": 48,
+   "depth": 2
+  },
+  {
+   "kind": "event",
+   "id": 281,
+   "depth": 2
+  }
+ ],
+ "steps": [
+  {
+   "n": 0,
+   "beforeMap": 1,
+   "action": {
+    "enter": 23
+   },
+   "bank": {
+    "mapId": 23,
+    "wait": null,
+    "events": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     16,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     64,
+     8
+    ],
+    "char": [
+     80
+    ],
+    "keyword": [
+     170,
+     168,
+     0,
+     0,
+     0,
+     32
+    ],
+    "select": [],
+    "situ": [],
+    "mission": [],
+    "profile": [
+     128,
+     0,
+     8
+    ],
+    "passChar": [
+     16
+    ],
+    "inventory": [
+     54,
+     0
+    ],
+    "heroChar": 0,
+    "useDataChar": 0,
+    "useData": [
+     -1,
+     -1
+    ],
+    "cursorType": 0,
+    "charHp": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "rTimerOn": false,
+    "tickTimeS": 100,
+    "tickEvtNum": 3,
+    "timerLimit": 120000,
+    "profileEndings": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "clearCount": 0
+   }
+  },
+  {
+   "n": 1,
+   "beforeMap": 23,
+   "action": {
+    "waitTimer": "expire"
+   },
+   "bank": {
+    "mapId": 23,
+    "wait": "gameover",
+    "events": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     16,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     112,
+     8
+    ],
+    "char": [
+     80
+    ],
+    "keyword": [
+     170,
+     168,
+     0,
+     0,
+     0,
+     32
+    ],
+    "select": [],
+    "situ": [],
+    "mission": [
+     16
+    ],
+    "profile": [
+     128,
+     0,
+     8
+    ],
+    "passChar": [
+     16
+    ],
+    "inventory": [
+     54,
+     0
+    ],
+    "heroChar": 0,
+    "useDataChar": 0,
+    "useData": [
+     -1,
+     -1
+    ],
+    "cursorType": 0,
+    "charHp": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "rTimerOn": false,
+    "tickTimeS": -1,
+    "tickEvtNum": -1,
+    "timerLimit": 120000,
+    "profileEndings": [
+     16,
+     0,
+     0,
+     0
+    ],
+    "clearCount": 0
+   }
+  }
+ ],
+ "picks": [
+  0
+ ],
+ "openingBank": {
+  "mapId": 1,
+  "wait": null,
+  "events": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   16
+  ],
+  "char": [
+   80
+  ],
+  "keyword": [
+   170,
+   168,
+   0,
+   0,
+   0,
+   32
+  ],
+  "select": [],
+  "situ": [],
+  "mission": [],
+  "profile": [
+   128,
+   0,
+   8
+  ],
+  "passChar": [
+   16
+  ],
+  "inventory": [
+   54,
+   0
+  ],
+  "heroChar": 0,
+  "useDataChar": 0,
+  "useData": [
+   -1,
+   -1
+  ],
+  "cursorType": 0,
+  "charHp": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "rTimerOn": false,
+  "tickTimeS": -1,
+  "tickEvtNum": -1,
+  "timerLimit": 0,
+  "profileEndings": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "clearCount": 0
+ },
+ "terminal": {
+  "kind": "gameover",
+  "mapId": 23,
+  "gameoverId": 4,
+  "profileEndings": [
+   16,
+   0,
+   0,
+   0
+  ]
+ },
+ "navigation": {
+  "navigated": false,
+  "facadeEnters": 1,
+  "inEngineTransitions": 0
+ }
+}

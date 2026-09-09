@@ -1,0 +1,245 @@
+{
+ "note": "guest-word pins for every loader step; branch targets resolved in-test",
+ "charFace": {
+  "init": [
+   "0x50488",
+   "CharMenu::UI_InitCharacter"
+  ],
+  "blLoadCharSpr": [
+   "0x504bc",
+   "0xebffff77",
+   "->0x502a0"
+  ],
+  "loadCharSpr": "0x502a0",
+  "blGetCostume": [
+   "0x502f8",
+   "0xeb010383",
+   "->GetCostume@0x9110c"
+  ],
+  "blGetCharSprIdx": [
+   "0x50328",
+   "0xeb01e517",
+   "->SP_GetCharSprIdx@0xc978c"
+  ],
+  "blGetCharGbmIdx": [
+   "0x5033c",
+   "0xeb01e525",
+   "0x50354",
+   "0xeb01e51f",
+   "0x5036c",
+   "0xeb01e519",
+   "0x50388",
+   "0xeb01e512",
+   "->SP_GetCharGbmIdx@0xc97d8"
+  ],
+  "blLoadCharSprite": [
+   "0x503ec",
+   "0xeb01eb08",
+   "->SP_LoadCharSprite@0xcb014"
+  ],
+  "loadCharSprite": "0xcb014",
+  "tailLoadCharImage": [
+   "0xcb050",
+   "0xeafffe75",
+   "->SP_LoadCharImage@0xcaa2c"
+  ],
+  "loadCharImage": "0xcaa2c",
+  "blLoadSpriteImg": [
+   "0xcaa4c",
+   "0xebffffef",
+   "0xcaa60",
+   "0xebffffea",
+   "0xcaa74",
+   "0xebffffe5",
+   "tail@0xcaa8c",
+   "0xeaffffdf",
+   "->SP_LoadSpriteImg@0xcaa10"
+  ],
+  "loadSpriteImg": "0xcaa10",
+  "ldrId": [
+   "0xcaa14",
+   "0xe7901182",
+   "ldr r1,[r0,r2,lsl#3]"
+  ],
+  "tailMerger": [
+   "0xcaa28",
+   "0xeaff500d",
+   "->LoadGbmMerger@0x9ea64"
+  ],
+  "getCharSprIdx": "0xc978c",
+  "cmpChar8": [
+   "0xc9794",
+   "0xe3520008"
+  ],
+  "movBase": [
+   "0xc97a8",
+   "0xe3a00e69",
+   "#0x690"
+  ],
+  "addVarA": [
+   "0xc97b4",
+   "0xe282200f",
+   "#0xf -> 0x69F=1695"
+  ],
+  "addVarB": [
+   "0xc97b8",
+   "0xe2800006",
+   "#6 -> 0x696=1686"
+  ],
+  "addChar": [
+   "0xc97c8",
+   "0xe0800001"
+  ],
+  "getCharGbmIdx": "0xc97d8",
+  "cmpChar8b": [
+   "0xc97e0",
+   "0xe3510008"
+  ],
+  "jumpTable": [
+   "0xc97e4",
+   "0x908ff101"
+  ],
+  "routeChr": {
+   "loadRouteChr": "0x82ae0",
+   "blCharSprite": [
+    "0x82c08",
+    "0xeb012101"
+   ],
+   "callerB": [
+    "0x82d2c",
+    "0xeaffff6b",
+    "ChangeSelRouteSel@0x82c24+0x108 -> LoadRouteChr"
+   ]
+  }
+ },
+ "dialogueNegative": {
+  "drawTextFrame": "0x83e40",
+  "setTalkerMotion": "0x7ddfc",
+  "talkMotionEnd": "0x7de20",
+  "keyAdvance": "0x85874",
+  "setCurLineLength": "0x848c4",
+  "forbiddenTargets": [
+   "0x9ea64",
+   "0x9ead8",
+   "0xcaa10",
+   "0xcaa2c",
+   "0xcb014",
+   "0xcb094",
+   "0xcaad0"
+  ]
+ },
+ "cgEffect": {
+  "loadGameOver": "0x80f6c",
+  "goMov": [
+   "0x80f88",
+   "0xe3a03e5d",
+   "#0x5d0"
+  ],
+  "goAdd": [
+   "0x80f98",
+   "0xe283300b",
+   "#0xb -> 0x5DB=1499"
+  ],
+  "goBl": [
+   "0x80f9c",
+   "0xeb01283c",
+   "->SP_LoadSpriteRes@0xcb094"
+  ],
+  "loadEyePlay": "0x80fbc",
+  "eyeAddBase": [
+   "0x80fe8",
+   "0xe2812e62",
+   "r1+#0x620"
+  ],
+  "eyeAdd5": [
+   "0x80ff0",
+   "0xe2822005",
+   "-> def 0x625+r1 = 1573+r1"
+  ],
+  "eyeMovBase": [
+   "0x80ffc",
+   "0xe3a03e61",
+   "#0x610"
+  ],
+  "eyeAddB": [
+   "0x81004",
+   "0xe283300b",
+   "-> imgBase 0x61B=1563"
+  ],
+  "eyeBl": [
+   "0x81010",
+   "0xeb01281f"
+  ],
+  "eyeCaller": [
+   "0x8b22c",
+   "0xebffd762",
+   "op25 case@0x8b214 -> LoadEyePlay"
+  ],
+  "loadShowTitle": "0x81058",
+  "stMov": [
+   "0x81074",
+   "0xe3a03e5d"
+  ],
+  "stAdd": [
+   "0x8107c",
+   "0xe283300c",
+   "-> 0x5DC=1500"
+  ],
+  "stBl": [
+   "0x8108c",
+   "0xeb012800"
+  ],
+  "loadFocusLine": "0x810b4",
+  "foMov2": [
+   "0x810d4",
+   "0xe3a02e5f",
+   "#0x5f0"
+  ],
+  "foMov3": [
+   "0x810d8",
+   "0xe3a03e5d",
+   "#0x5d0"
+  ],
+  "foAdd2": [
+   "0x810e0",
+   "0xe2822009",
+   "-> def 0x5F9=1529"
+  ],
+  "foAdd3": [
+   "0x810e4",
+   "0xe2833005",
+   "-> img 0x5D5=1493"
+  ],
+  "foBl": [
+   "0x810ec",
+   "0xeb0127e8"
+  ],
+  "loadEvtSpr": "0x81100",
+  "evChain": [
+   "0x81150",
+   "0xe282365d",
+   "0x81154",
+   "0xe282265f",
+   "0x81158",
+   "0xe2822807",
+   "0x8115c",
+   "0xe2833803",
+   "-> def 1527+r1 / img 1491+r1"
+  ],
+  "evCallers": [
+   "0x87a68",
+   "0xebffe5a4",
+   "0x87aa4",
+   "0xebffe595",
+   "0x87ac0",
+   "0xebffe58e",
+   "SetEffectImage@0x87a0c slots -> LoadEvtSpr"
+  ],
+  "loadSpriteRes": "0xcb094",
+  "resBl": [
+   "0xcb134",
+   "0xebfffe35",
+   "->SP_LoadSpriteImg@0xcaa10"
+  ]
+ }
+}

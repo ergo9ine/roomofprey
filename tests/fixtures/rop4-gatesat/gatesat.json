@@ -1,0 +1,1088 @@
+{
+ "note": "Gate-satisfiability audit of the 36/40 purchased-endings claim (E7-depth: every cond predicate on a route must have a corpus-wide content source). Producer: read-only probe (no model changes). See .analysis/rop4/spec-reach/gate-satisfiable.md.",
+ "terminalGates": [
+  {
+   "ending": 0,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "scene:178/F52",
+   "condChunk": 31,
+   "refOffset": 0,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 1,
+   "guardClass": "satisfiable",
+   "satisfiedBy": [
+    "item use (arm + use item 24)"
+   ],
+   "site": "scene:179/F10",
+   "condChunk": 6,
+   "refOffset": 63,
+   "preds": [
+    {
+     "code": 14,
+     "operands": [
+      24
+     ],
+     "v": "ok",
+     "why": "item 24 granted x4 (select x0 script; rest via player menu action)"
+    }
+   ],
+   "terminalKill": false
+  },
+  {
+   "ending": 2,
+   "guardClass": "satisfiable",
+   "satisfiedBy": [
+    "select answer (switch 55 row 0)"
+   ],
+   "site": "scene:179/F55",
+   "condChunk": 31,
+   "refOffset": 7,
+   "preds": [
+    {
+     "code": 10,
+     "operands": [
+      55,
+      0
+     ],
+     "v": "assume",
+     "why": "PLAY select answer (switch 55 row 0); op118 script writers x0"
+    }
+   ],
+   "terminalKill": false
+  },
+  {
+   "ending": 3,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "scene:179/F3",
+   "condChunk": 3,
+   "refOffset": 0,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 4,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "scene:179/F49",
+   "condChunk": 26,
+   "refOffset": 0,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 5,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "scene:180/F2",
+   "condChunk": 2,
+   "refOffset": 0,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 6,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "scene:195/F1",
+   "condChunk": 1,
+   "refOffset": 6,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 7,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "scene:275/F2",
+   "condChunk": 3,
+   "refOffset": 0,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 8,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "scene:205/F44",
+   "condChunk": 28,
+   "refOffset": 0,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 9,
+   "guardClass": "satisfiable",
+   "satisfiedBy": [
+    "event-switch progression (switches 14:2)"
+   ],
+   "site": "scene:206/F5",
+   "condChunk": 3,
+   "refOffset": 13,
+   "preds": [
+    {
+     "code": 3,
+     "operands": [
+      14,
+      2,
+      255,
+      255,
+      255,
+      255
+     ],
+     "v": "ok",
+     "why": "events 526 have op112 writers"
+    }
+   ],
+   "terminalKill": false
+  },
+  {
+   "ending": 10,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "scene:239/F38",
+   "condChunk": 27,
+   "refOffset": 0,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 11,
+   "guardClass": "satisfiable",
+   "satisfiedBy": [
+    "item use (arm + use item 49)",
+    "event-switch progression (switches 139:2, 144:2)"
+   ],
+   "site": "scene:242/F14",
+   "condChunk": 6,
+   "refOffset": 48,
+   "preds": [
+    {
+     "code": 14,
+     "operands": [
+      49
+     ],
+     "v": "ok",
+     "why": "item 49 granted x2 (select x0 script; rest via player menu action)"
+    },
+    {
+     "code": 3,
+     "operands": [
+      139,
+      2,
+      144,
+      2,
+      255,
+      255
+     ],
+     "v": "ok",
+     "why": "events 651,656 have op112 writers"
+    }
+   ],
+   "terminalKill": false
+  },
+  {
+   "ending": 12,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "scene:223/F6",
+   "condChunk": 6,
+   "refOffset": 0,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 13,
+   "guardClass": "satisfiable",
+   "satisfiedBy": [
+    "select answer (switch 8 row 1)"
+   ],
+   "site": "scene:232/F12",
+   "condChunk": 12,
+   "refOffset": 11,
+   "preds": [
+    {
+     "code": 10,
+     "operands": [
+      8,
+      1
+     ],
+     "v": "assume",
+     "why": "PLAY select answer (switch 8 row 1); op118 script writers x0"
+    }
+   ],
+   "terminalKill": false
+  },
+  {
+   "ending": 14,
+   "guardClass": "satisfiable",
+   "satisfiedBy": [
+    "item use (arm + use item 68)",
+    "event-switch progression (switches 175:2)"
+   ],
+   "site": "scene:243/F20",
+   "condChunk": 6,
+   "refOffset": 37,
+   "preds": [
+    {
+     "code": 14,
+     "operands": [
+      68
+     ],
+     "v": "ok",
+     "why": "item 68 granted x1 (select x0 script; rest via player menu action)"
+    },
+    {
+     "code": 3,
+     "operands": [
+      175,
+      2,
+      255,
+      255,
+      255,
+      255
+     ],
+     "v": "ok",
+     "why": "events 687 have op112 writers"
+    }
+   ],
+   "terminalKill": false
+  },
+  {
+   "ending": 15,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "scene:247/F44",
+   "condChunk": 26,
+   "refOffset": 0,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 16,
+   "guardClass": "satisfiable",
+   "satisfiedBy": [
+    "event-switch progression (switches 132:0)"
+   ],
+   "site": "scene:249/F2",
+   "condChunk": 0,
+   "refOffset": 15,
+   "preds": [
+    {
+     "code": 18,
+     "operands": [
+      1,
+      1
+     ],
+     "v": "ok",
+     "why": "setEdgeMap always true"
+    },
+    {
+     "code": 3,
+     "operands": [
+      132,
+      0,
+      255,
+      255,
+      255,
+      255
+     ],
+     "v": "ok",
+     "why": "events 132 have op112 writers"
+    }
+   ],
+   "terminalKill": false
+  },
+  {
+   "ending": 17,
+   "guardClass": "satisfiable",
+   "satisfiedBy": [
+    "select answer (switch 11 row 0)"
+   ],
+   "site": "scene:251/F5",
+   "condChunk": 24,
+   "refOffset": 11,
+   "preds": [
+    {
+     "code": 10,
+     "operands": [
+      11,
+      0
+     ],
+     "v": "assume",
+     "why": "PLAY select answer (switch 11 row 0); op118 script writers x0"
+    }
+   ],
+   "terminalKill": false
+  },
+  {
+   "ending": 18,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "scene:230/F1",
+   "condChunk": 1,
+   "refOffset": 6,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 19,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "scene:255/F2",
+   "condChunk": 3,
+   "refOffset": 0,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 20,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "scene:258/F2",
+   "condChunk": 20,
+   "refOffset": 0,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 21,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "scene:258/F1",
+   "condChunk": 5,
+   "refOffset": 0,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 26,
+   "guardClass": "satisfiable",
+   "satisfiedBy": [
+    "event-switch progression (switches 21:3, 22:3, 23:3)"
+   ],
+   "site": "scene:263/F66",
+   "condChunk": 30,
+   "refOffset": 22,
+   "preds": [
+    {
+     "code": 3,
+     "operands": [
+      21,
+      3,
+      22,
+      3,
+      23,
+      3
+     ],
+     "v": "ok",
+     "why": "events 789,790,791 have op112 writers"
+    }
+   ],
+   "terminalKill": false
+  },
+  {
+   "ending": 27,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "scene:284/F28",
+   "condChunk": 27,
+   "refOffset": 0,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 28,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "scene:285/F5",
+   "condChunk": 3,
+   "refOffset": 21,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 29,
+   "guardClass": "satisfiable",
+   "satisfiedBy": [
+    "item use (arm + use item 97)",
+    "event-switch progression (switches 219:3)"
+   ],
+   "site": "scene:304/F22",
+   "condChunk": 11,
+   "refOffset": 22,
+   "preds": [
+    {
+     "code": 14,
+     "operands": [
+      97
+     ],
+     "v": "ok",
+     "why": "item 97 granted x2 (select x0 script; rest via player menu action)"
+    },
+    {
+     "code": 3,
+     "operands": [
+      219,
+      3,
+      255,
+      255,
+      255,
+      255
+     ],
+     "v": "ok",
+     "why": "events 987 have op112 writers"
+    }
+   ],
+   "terminalKill": false
+  },
+  {
+   "ending": 30,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "scene:322/F31",
+   "condChunk": 29,
+   "refOffset": 0,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 31,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "scene:326/F2",
+   "condChunk": 3,
+   "refOffset": 0,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 32,
+   "guardClass": "satisfiable",
+   "satisfiedBy": [
+    "select answer (switch 31 row 1)"
+   ],
+   "site": "system:350/F25",
+   "condChunk": 24,
+   "refOffset": 7,
+   "preds": [
+    {
+     "code": 10,
+     "operands": [
+      31,
+      1
+     ],
+     "v": "assume",
+     "why": "PLAY select answer (switch 31 row 1); op118 script writers x0"
+    }
+   ],
+   "terminalKill": false
+  },
+  {
+   "ending": 33,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "system:372/F7",
+   "condChunk": 3,
+   "refOffset": 0,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 34,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "system:373/F54",
+   "condChunk": 20,
+   "refOffset": 0,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 35,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "system:455/F0",
+   "condChunk": 0,
+   "refOffset": 0,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 36,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "system:456/F1",
+   "condChunk": 1,
+   "refOffset": 6,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 37,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "system:459/F1",
+   "condChunk": 1,
+   "refOffset": 6,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 38,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "system:461/F2",
+   "condChunk": 1,
+   "refOffset": 6,
+   "preds": [],
+   "terminalKill": false
+  },
+  {
+   "ending": 39,
+   "guardClass": "unconditional",
+   "satisfiedBy": [],
+   "site": "system:383/F5",
+   "condChunk": 5,
+   "refOffset": 6,
+   "preds": [],
+   "terminalKill": false
+  }
+ ],
+ "deadHops": [
+  "place s30->31 C8F6",
+  "place s91->288 C18F49",
+  "place s91->211 C18F47",
+  "place s91->291 C18F45",
+  "place s91->290 C18F48",
+  "place s112->113 C12F15",
+  "entry s0->163 C0F0",
+  "entry s1->163 C0F0",
+  "entry s48->287 C0F1",
+  "entry s48->163 C0F0"
+ ],
+ "hopKillDetail": [
+  {
+   "hop": "place s30->31 C8F6",
+   "kills": [
+    {
+     "code": 3,
+     "operands": [
+      94,
+      0,
+      255,
+      255,
+      255,
+      255
+     ],
+     "why": "event(s) 94 zero op112 writers corpus-wide"
+    }
+   ],
+   "stolenBy": -1
+  },
+  {
+   "hop": "place s30->31 C8F6",
+   "kills": [
+    {
+     "code": 3,
+     "operands": [
+      94,
+      0,
+      255,
+      255,
+      255,
+      255
+     ],
+     "why": "event(s) 94 zero op112 writers corpus-wide"
+    }
+   ],
+   "stolenBy": -1
+  },
+  {
+   "hop": "place s78->79 C8F10",
+   "kills": [
+    {
+     "code": 3,
+     "operands": [
+      221,
+      2,
+      255,
+      255,
+      255,
+      255
+     ],
+     "why": "event(s) 733 zero op112 writers corpus-wide"
+    }
+   ],
+   "stolenBy": -1
+  },
+  {
+   "hop": "place s78->79 C8F10",
+   "kills": [
+    {
+     "code": 3,
+     "operands": [
+      221,
+      2,
+      255,
+      255,
+      255,
+      255
+     ],
+     "why": "event(s) 733 zero op112 writers corpus-wide"
+    }
+   ],
+   "stolenBy": -1
+  },
+  {
+   "hop": "place s91->288 C18F49",
+   "kills": [
+    {
+     "code": 14,
+     "operands": [
+      174
+     ],
+     "why": "item 174 ZERO granters corpus-wide (pack-3 item-64 shape)"
+    }
+   ],
+   "stolenBy": -1
+  },
+  {
+   "hop": "place s91->211 C18F47",
+   "kills": [
+    {
+     "code": 14,
+     "operands": [
+      175
+     ],
+     "why": "item 175 ZERO granters corpus-wide (pack-3 item-64 shape)"
+    }
+   ],
+   "stolenBy": -1
+  },
+  {
+   "hop": "place s91->291 C18F45",
+   "kills": [
+    {
+     "code": 14,
+     "operands": [
+      176
+     ],
+     "why": "item 176 ZERO granters corpus-wide (pack-3 item-64 shape)"
+    }
+   ],
+   "stolenBy": -1
+  },
+  {
+   "hop": "place s91->290 C18F48",
+   "kills": [
+    {
+     "code": 14,
+     "operands": [
+      177
+     ],
+     "why": "item 177 ZERO granters corpus-wide (pack-3 item-64 shape)"
+    }
+   ],
+   "stolenBy": -1
+  },
+  {
+   "hop": "place s91->288 C18F49",
+   "kills": [
+    {
+     "code": 14,
+     "operands": [
+      174
+     ],
+     "why": "item 174 ZERO granters corpus-wide (pack-3 item-64 shape)"
+    }
+   ],
+   "stolenBy": -1
+  },
+  {
+   "hop": "place s91->211 C18F47",
+   "kills": [
+    {
+     "code": 14,
+     "operands": [
+      175
+     ],
+     "why": "item 175 ZERO granters corpus-wide (pack-3 item-64 shape)"
+    }
+   ],
+   "stolenBy": -1
+  },
+  {
+   "hop": "place s91->291 C18F45",
+   "kills": [
+    {
+     "code": 14,
+     "operands": [
+      176
+     ],
+     "why": "item 176 ZERO granters corpus-wide (pack-3 item-64 shape)"
+    }
+   ],
+   "stolenBy": -1
+  },
+  {
+   "hop": "place s91->290 C18F48",
+   "kills": [
+    {
+     "code": 14,
+     "operands": [
+      177
+     ],
+     "why": "item 177 ZERO granters corpus-wide (pack-3 item-64 shape)"
+    }
+   ],
+   "stolenBy": -1
+  },
+  {
+   "hop": "place s112->113 C12F15",
+   "kills": [
+    {
+     "code": 3,
+     "operands": [
+      108,
+      3,
+      255,
+      255,
+      255,
+      255
+     ],
+     "why": "event(s) 876 zero op112 writers corpus-wide"
+    }
+   ],
+   "stolenBy": -1
+  },
+  {
+   "hop": "place s112->113 C12F15",
+   "kills": [
+    {
+     "code": 3,
+     "operands": [
+      108,
+      3,
+      255,
+      255,
+      255,
+      255
+     ],
+     "why": "event(s) 876 zero op112 writers corpus-wide"
+    }
+   ],
+   "stolenBy": -1
+  },
+  {
+   "hop": "place s112->113 C12F15",
+   "kills": [
+    {
+     "code": 3,
+     "operands": [
+      108,
+      3,
+      255,
+      255,
+      255,
+      255
+     ],
+     "why": "event(s) 876 zero op112 writers corpus-wide"
+    }
+   ],
+   "stolenBy": -1
+  },
+  {
+   "hop": "place s149->79 C8F5",
+   "kills": [
+    {
+     "code": 3,
+     "operands": [
+      221,
+      2,
+      255,
+      255,
+      255,
+      255
+     ],
+     "why": "event(s) 733 zero op112 writers corpus-wide"
+    }
+   ],
+   "stolenBy": -1
+  },
+  {
+   "hop": "place s149->79 C8F5",
+   "kills": [
+    {
+     "code": 3,
+     "operands": [
+      221,
+      2,
+      255,
+      255,
+      255,
+      255
+     ],
+     "why": "event(s) 733 zero op112 writers corpus-wide"
+    }
+   ],
+   "stolenBy": -1
+  },
+  {
+   "hop": "entry s0->48 C0F1",
+   "kills": [],
+   "stolenBy": 0
+  },
+  {
+   "hop": "entry s0->163 C0F0",
+   "kills": [],
+   "stolenBy": 0
+  },
+  {
+   "hop": "entry s1->163 C0F0",
+   "kills": [],
+   "stolenBy": 1
+  },
+  {
+   "hop": "entry s48->287 C0F1",
+   "kills": [],
+   "stolenBy": 0
+  },
+  {
+   "hop": "entry s48->163 C0F0",
+   "kills": [],
+   "stolenBy": 0
+  }
+ ],
+ "seenMinusKilled": {
+  "scenes": 153,
+  "banks": 107
+ },
+ "dispatchUnaudited": 24,
+ "armRows": 455,
+ "armParseFail": 0,
+ "exclusion": {
+  "op35_10": [],
+  "op34_10": [],
+  "op38_10": [
+   "b378/F4WIN",
+   "b378/F5LOSE"
+  ],
+  "op41_10": [],
+  "b376_v204_sources": []
+ },
+ "darkReach": [
+  [
+   86,
+   true
+  ],
+  [
+   87,
+   false
+  ],
+  [
+   88,
+   false
+  ],
+  [
+   155,
+   false
+  ],
+  [
+   156,
+   false
+  ],
+  [
+   157,
+   false
+  ],
+  [
+   158,
+   false
+  ],
+  [
+   159,
+   false
+  ],
+  [
+   160,
+   false
+  ],
+  [
+   161,
+   false
+  ],
+  [
+   162,
+   false
+  ]
+ ],
+ "srcHost": {
+  "E1 item24": {
+   "srcs": [
+    "s5/F10",
+    "s5/F11",
+    "s5/F12",
+    "s5/F60"
+   ],
+   "hostsReached": [
+    "s5:Y",
+    "s5:Y",
+    "s5:Y",
+    "s5:Y"
+   ]
+  },
+  "E9 evt526": {
+   "srcs": [
+    "s34/F4"
+   ],
+   "hostsReached": [
+    "s34:Y"
+   ]
+  },
+  "E11 item49": {
+   "srcs": [
+    "s70/F32",
+    "s122/F6"
+   ],
+   "hostsReached": [
+    "s70:Y",
+    "s122:Y"
+   ]
+  },
+  "E11 evt651": {
+   "srcs": [
+    "s70/F11"
+   ],
+   "hostsReached": [
+    "s70:Y"
+   ]
+  },
+  "E11 evt656": {
+   "srcs": [
+    "s70/F22",
+    "s70/F23",
+    "s70/F24",
+    "s70/F25"
+   ],
+   "hostsReached": [
+    "s70:Y",
+    "s70:Y",
+    "s70:Y",
+    "s70:Y"
+   ]
+  },
+  "E14 item68": {
+   "srcs": [
+    "s71/F27"
+   ],
+   "hostsReached": [
+    "s71:Y"
+   ]
+  },
+  "E14 evt687": {
+   "srcs": [
+    "s71/F17"
+   ],
+   "hostsReached": [
+    "s71:Y"
+   ]
+  },
+  "E16 evt132": {
+   "srcs": [
+    "s56/F0"
+   ],
+   "hostsReached": [
+    "s56:Y"
+   ]
+  },
+  "E26 evt789": {
+   "srcs": [
+    "s91/F19",
+    "s91/F20",
+    "s91/F21",
+    "s91/F61",
+    "s91/F62",
+    "s91/F63"
+   ],
+   "hostsReached": [
+    "s91:Y",
+    "s91:Y",
+    "s91:Y",
+    "s91:Y",
+    "s91:Y",
+    "s91:Y",
+    "s91:Y",
+    "s91:Y"
+   ]
+  },
+  "E26 evt790": {
+   "srcs": [
+    "s91/F24",
+    "s91/F25",
+    "s91/F26",
+    "s91/F61",
+    "s91/F62",
+    "s91/F63"
+   ],
+   "hostsReached": [
+    "s91:Y",
+    "s91:Y",
+    "s91:Y",
+    "s91:Y",
+    "s91:Y",
+    "s91:Y",
+    "s91:Y",
+    "s91:Y"
+   ]
+  },
+  "E26 evt791": {
+   "srcs": [
+    "s91/F29",
+    "s91/F30",
+    "s91/F31",
+    "s91/F61",
+    "s91/F62",
+    "s91/F63"
+   ],
+   "hostsReached": [
+    "s91:Y",
+    "s91:Y",
+    "s91:Y",
+    "s91:Y",
+    "s91:Y",
+    "s91:Y",
+    "s91:Y",
+    "s91:Y"
+   ]
+  },
+  "E29 item97": {
+   "srcs": [
+    "s132/F10",
+    "s132/F11"
+   ],
+   "hostsReached": [
+    "s132:Y",
+    "s132:Y"
+   ]
+  },
+  "E29 evt987": {
+   "srcs": [
+    "s132/F20",
+    "s132/F27",
+    "s132/F34",
+    "s132/F45"
+   ],
+   "hostsReached": [
+    "s132:Y",
+    "s132:Y",
+    "s132:Y",
+    "s132:Y"
+   ]
+  }
+ }
+}

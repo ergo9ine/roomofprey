@@ -1,0 +1,36 @@
+{
+ "note": "Post-landing recompute over the dispatch fixpoint (reach2 134 scenes + 95 banks, 4596 chunks) with the merged 106-op set (battle86: +25/+59/+60; entryhalts: +49/+94/+102; switch116117: +116/+117; op44/op21: +44/+21; lastops: +46/+40; blind82/costume24/frame23: +82/+24/+23): all three ops are absorbed (marginals 0, unions == baseline 4596; tail131329: +13/+29, full drain 4596/4596). Historical pre-landing numbers: today 1390 +84/+15/+0, pending 1779 +90/+63/+52 (union 1986); 69-set baseline 3575; 76-set baseline 3637; 86-set baseline 4373; 89-set baseline 4395; 92-set baseline 4419; 94-set baseline 4498. 96-set baseline 4533. 98-set baseline 4583. 101-set baseline 4588 (before op43/op95/op65 landed).",
+ "baseline_today": 4596,
+ "baseline_pending": 4596,
+ "marginal_today": {
+  "45": 0,
+  "48": 0,
+  "119": 0
+ },
+ "marginal_pending": {
+  "45": 0,
+  "48": 0,
+  "119": 0
+ },
+ "union_today": {
+  "45": 4596,
+  "45+119": 4596,
+  "45+119+48": 4596
+ },
+ "union_pending": {
+  "45": 4596,
+  "45+119": 4596,
+  "45+119+48": 4596
+ },
+ "greedy_step_gain_pending": {
+  "45": 0,
+  "48": 0,
+  "119": 0
+ },
+ "zero_today": [
+  45,
+  48,
+  119
+ ],
+ "note48": "op48 drains ZERO marginally post-landing because it is implemented (like 45/119): nothing is blocked solely by an implemented op. Pre-landing it drained zero alone on the 51-baseline (the op36 lesson) and +52 marginally post-pending."
+}

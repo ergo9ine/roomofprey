@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<!-- S24-08 pack-flag pinned by tools/rop-audit/rop1-normal-html-script.mjs (S24_08_PACK_FLAG_SCRIPT). -->
+<script>/* S24-08: pack-1 boot-loading visible from the first paint. The game
+   module cannot run before its ~160 imports finish, so the pack flag must
+   exist synchronously while parsing. Mirrors shouldShowFrontDoor
+   (src/ui/game-select.js) + parseGameSelection (src/game/registry.js):
+   set data-pack="1" only when the URL boots pack 1 (?game=1, or
+   ?inspect=1 with no game or game=1); never on a bare URL, ?select=...,
+   or ?game=2..99. */
+(function(){try{var q=new URLSearchParams(location.search);if(q.has('select'))return;var g=q.get('game');var canon=g!==null&&/^[1-9][0-9]?$/.test(g);if(q.has('game')){if(!canon)return;}else{if(!q.has('inspect'))return;}var raw=g;var n=(raw===null||raw==='')?1:Number(raw);var id=(Number.isInteger(n)&&n>=1)?n:1;if(id===1)document.documentElement.setAttribute('data-pack','1');}catch(e){}})();</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>검은방 밀실탈출</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-72.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="stage">
+  <h1 class="visually-hidden">검은방 밀실탈출</h1>
+  <div class="frame-wrap">
+    <canvas id="game" width="240" height="400" role="img" aria-label="게임 화면" tabindex="0"></canvas>
+    <p id="boot-loading" aria-hidden="true">자료를 불러오는 중입니다…</p>
+    <div id="frame-error" hidden role="alert" aria-live="assertive">
+      <p data-frame-error-text></p>
+      <button type="button" data-frame-error-retry>다시 불러오기</button>
+      <button type="button" data-frame-error-continue hidden>계속하기</button>
+    </div>
+  </div>
+  <section id="panel-minimap" class="panel" hidden></section>
+  <p id="status" class="status" role="status" aria-live="polite">자료를 불러오는 중입니다…</p>
+  <p id="dialogue-live" class="visually-hidden" aria-live="polite"></p>
+  <div class="controls">
+    <button id="btn-start" type="button">새 게임 시작</button>
+    <button id="btn-newcycle" type="button" hidden>새로운 시작 (2주차)</button>
+    <button id="btn-next" type="button" hidden>다음</button>
+    <button id="btn-title" type="button" hidden>타이틀로</button>
+    <button id="btn-pause" type="button" hidden>일시정지</button>
+    <button id="btn-bag" type="button" hidden>수첩</button>
+    <button id="btn-sound" type="button" aria-pressed="true">소리 켜짐</button>
+    <button id="btn-full" type="button">전체화면</button>
+    <button id="btn-chars" type="button" hidden>인물 파일</button>
+    <button id="btn-keywords" type="button" hidden>키워드 파일</button>
+    <button id="btn-quicksave" type="button" hidden>퀵세이브</button>
+    <button id="btn-minimap" type="button" hidden>미니맵</button>
+  </div>
+  <section id="panels" class="panels" aria-label="게임 메뉴">
+    <section id="panel-choice" class="panel" hidden></section>
+    <section id="panel-popup" class="panel" hidden></section>
+    <section id="panel-notice" class="panel" hidden></section>
+    <section id="panel-minigame" class="panel" hidden></section>
+    <section id="panel-profile" class="panel" hidden></section>
+    <section id="panel-inventory" class="panel" hidden></section>
+    <section id="panel-transfer" class="panel" hidden></section>
+    <section id="panel-chars" class="panel" hidden></section>
+    <section id="panel-keywords" class="panel" hidden></section>
+    <section id="panel-saves" class="panel"></section>
+  </section>
+  <p class="shortcuts">숫자키(원작): 2/4/6/8 이동(길게 누름) · 5 확인 · 7 인물 · 9 키워드 · 1 커서 되돌리기 · 3 다음 아이템 · 0 퀵세이브 · * 미니맵 | 브라우저: Enter/Space 확인 · 방향키 이동(Shift 가속) · I 인벤토리 · T 전달 · C 인물 · M 소리 · F 전체화면 · Esc 취소</p>
+  <section id="inspector" class="inspector" hidden></section>
+</main>
+<script type="module" src="src/entry.js"></script>
+</body>
+</html>

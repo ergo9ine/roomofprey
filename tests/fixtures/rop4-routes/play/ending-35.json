@@ -1,0 +1,81 @@
+{
+  "ending": 35,
+  "source": "ending-35.json",
+  "status": "GUARD-HELD",
+  "corpusStatus": "VERIFIED-STATIC",
+  "steps": [
+    {
+      "at": "title",
+      "act": "newgame",
+      "target": { "control": "newgame" },
+      "expect": { "scene": 0 },
+      "evidence": "boot funnel as ending 30"
+    },
+    {
+      "at": "scene:48",
+      "act": "tap",
+      "target": { "site": "scene:48", "wantCond": 5, "producingCell": "NONE" },
+      "expect": { "blocked": "NO-PRODUCER" },
+      "evidence": "blocking guard G-HUB (map 26 zero rows, no dynamic supplier on scene 48)"
+    },
+    {
+      "at": "bank:372",
+      "act": "tap",
+      "target": { "site": "bank:372", "kind": "door", "evtIdx": 12, "mapFile": 155, "arm": "C12 arm1 [defaultSwTriple(167,4)=1191] -> F34 -> op44[0,0,0] (stop clock) + op80[202]@23 -> bank 374" },
+      "expect": { "scene": 374 },
+      "evidence": "door row evt 12 measured on df155_0; evt 1191 writer = Y372 F43@50 (op112[167,4,1]); F43 is 372's room-puzzle C7 arm [166,4&&useItem134] leg (item 134 IS granted on 372: F4 op49[134]@68, F19 op48[134]@29). Y374 F6@30 -> op80[203] -> 375; Y375 F0@699 -> op80[205] -> 377 (entry-auto hops, single-cond banks C0)."
+    },
+    {
+      "at": "bank:377",
+      "act": "select",
+      "target": { "site": "bank:377", "arm": "first visit: C0 [BARE] -> F0 -> op114[1,196,1]@448 (keyword 196) + op80[282]@494 (hops to Y454). RETURN visit: C0 arm0 [defaultSwTriple(196,0)] -> F1 -> tail op35[4]@650 -> C4 -> [BARE]F7 -> op107[10,1,251,252,253,32] select group 32 (3 bars) + op35[1] -> C1 arm1 [selectSwitchEq(32,0)] -> F5", "answer": "row 0" },
+      "expect": { "scene": 455 },
+      "evidence": "F5 (Y377) = op118[32,0,0] + dialogues + op80[283]@79 -> asset 455. The bar-0 answer latches select switch 128 (SetSelectOkKey @0x85990). (Bar-1 + the F2 QTE WIN leg is ending 36's chain — see that script.)"
+    },
+    {
+      "at": "bank:455",
+      "act": "advance",
+      "target": { "site": "bank:455 F0", "run": [109, 3, 109, 20, 108, 0, 115, 16, 43], "hold": "op43 credits roll @180 (LoadStaff @0x83630 arms [evmgr+0x77c]=1; TickMovie case 43 @0x870b0 holds), site op111[35]@213" },
+      "expect": { "ending": 35, "endBit": 1, "scene": 455 },
+      "evidence": "release = resolveCredits (Draw-side FreeStaff @0x7ff90 clear @0x7ffbc) — the render host seam, exactly the boot/app call; VM proof: tests/rop4-play-routes-E4.test.js case 'E35' (loadMap(455) -> entry C0 BARE -> F0 auto-runs -> credits park -> resolve -> ending effect id 35 + profile bit 1). Entry is the ONLY step: bank 455 has one cond (C0) and one func (F0)."
+    }
+  ],
+  "guards": [
+    {
+      "kind": "switch",
+      "id": "buyItems[1] slot 2 + G-HUB (48 C5 dispatcher)",
+      "satisfiedBy": "NOT-SATISFIABLE in-port (see ending-30 guards)",
+      "evidence": "cond-0 @0x8bbc4; roots.md §1 method"
+    },
+    {
+      "kind": "keyword",
+      "id": "keyword 196 (the 377 re-entry arm that presents the gallery select)",
+      "satisfiedBy": "377's own first visit: F0 op114[1,196,1]@448 (SetSwitchKeyword @0x90494, guard id<=199)",
+      "evidence": "single writer measured corpus-wide for operand pair [1,196,1]; keyword bank is run-persistent across maps"
+    },
+    {
+      "kind": "switch",
+      "id": "select switch 128 = (32<<2)+0",
+      "satisfiedBy": "the REAL bar-0 answer on 377's return select (op107 group base 32); C1 re-reads it through the op35[1] tail in the same run",
+      "evidence": "cond-10 @0x8bd78; SetSelectOkKey @0x85990"
+    }
+  ],
+  "terminal": {
+    "site": {
+      "bank": "system",
+      "scene": null,
+      "asset": 455,
+      "funcChunk": 0,
+      "byteOffset": 213,
+      "rawHex": "6f23"
+    },
+    "presentation": "credits",
+    "returnBy": "state"
+  },
+  "alternatives": [
+    "377 C1 arm0 [selectSwitchEq(32,1)] -> F6 -> op35[5] -> C5 -> [BARE]F2 = the QTE op38[50,50,4,0,2,3] whose LOSE leg (db=3) dispatches C3 -> F3 -> op80[283] -> 455 too — the row-1 + QTE-lose route reaches the same site"
+  ],
+  "unresolved": [
+    "Y375/Y374's re-entry conditions after their auto-hops (single-cond banks, entry-armed hops — the chain 374->375->377 never parks on a choice, so no dispatcher risk beyond G-HUB)"
+  ]
+}

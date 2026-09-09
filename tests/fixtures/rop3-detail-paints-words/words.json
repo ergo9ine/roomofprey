@@ -1,0 +1,898 @@
+{
+ "words": {
+  "charinfo.init_setmenu_cols": {
+   "addr": "0x32990",
+   "word": "0xe3a01002",
+   "disasm": "mov r1, #2"
+  },
+  "charinfo.init_setmenu_rows": {
+   "addr": "0x32998",
+   "word": "0xe3a02005",
+   "disasm": "mov r2, #5"
+  },
+  "charinfo.init_setpage_10": {
+   "addr": "0x329a8",
+   "word": "0xe3a0100a",
+   "disasm": "mov r1, #0xa"
+  },
+  "charinfo.open_page_oog": {
+   "addr": "0x32a6c",
+   "word": "0xe3a00012",
+   "disasm": "mov r0, #0x12"
+  },
+  "charinfo.open_page_ig": {
+   "addr": "0x32a7c",
+   "word": "0xe3a00006",
+   "disasm": "mov r0, #6"
+  },
+  "charinfo.render_cmp_mot7": {
+   "addr": "0x33324",
+   "word": "0xe3530007",
+   "disasm": "cmp r3, #7"
+  },
+  "charinfo.bg_panel1_x_sub": {
+   "addr": "0x32c18",
+   "word": "0xe2466070",
+   "disasm": "sub r6, r6, #0x70"
+  },
+  "charinfo.bg_panel1_y_sub": {
+   "addr": "0x32c1c",
+   "word": "0xe24cc026",
+   "disasm": "sub ip, ip, #0x26"
+  },
+  "charinfo.bg_panel1_w": {
+   "addr": "0x32c5c",
+   "word": "0xe3a03099",
+   "disasm": "mov r3, #0x99"
+  },
+  "charinfo.bg_panel1_h": {
+   "addr": "0x32c10",
+   "word": "0xe3a0e027",
+   "disasm": "mov lr, #0x27"
+  },
+  "charinfo.bg_panel1_blend": {
+   "addr": "0x32c34",
+   "word": "0xe3a0e003",
+   "disasm": "mov lr, #3"
+  },
+  "charinfo.bg_panel1_color_lit": {
+   "addr": "0x3327c",
+   "word": "0x00dfdfdf",
+   "disasm": "ldrsbeq sp, [pc], #0xff"
+  },
+  "charinfo.bg_name_x_add": {
+   "addr": "0x32c84",
+   "word": "0xe2868007",
+   "disasm": "add r8, r6, #7"
+  },
+  "charinfo.bg_name_bar_w": {
+   "addr": "0x32cbc",
+   "word": "0xe3a07001",
+   "disasm": "mov r7, #1"
+  },
+  "charinfo.bg_name_bar_h": {
+   "addr": "0x32cd0",
+   "word": "0xe3a0a00b",
+   "disasm": "mov sl, #0xb"
+  },
+  "charinfo.bg_name_text_x_add": {
+   "addr": "0x32cf8",
+   "word": "0xe2883006",
+   "disasm": "add r3, r8, #6"
+  },
+  "charinfo.bg_name_outline_color_lit": {
+   "addr": "0x33288",
+   "word": "0x0036342c",
+   "disasm": "eorseq r3, r6, ip, lsr #8"
+  },
+  "charinfo.bg_sex_x_add": {
+   "addr": "0x32d30",
+   "word": "0xe288202c",
+   "disasm": "add r2, r8, #0x2c"
+  },
+  "charinfo.bg_age_bar_x_add": {
+   "addr": "0x32c74",
+   "word": "0xe28b1062",
+   "disasm": "add r1, fp, #0x62"
+  },
+  "charinfo.bg_age_text_x_add": {
+   "addr": "0x32dbc",
+   "word": "0xe28bb090",
+   "disasm": "add fp, fp, #0x90"
+  },
+  "charinfo.bg_age_text_w": {
+   "addr": "0x32de4",
+   "word": "0xe3a0b032",
+   "disasm": "mov fp, #0x32"
+  },
+  "charinfo.bg_age_color_lit": {
+   "addr": "0x33294",
+   "word": "0x00cbcbcb",
+   "disasm": "sbceq ip, fp, fp, asr #23"
+  },
+  "charinfo.bg_job_y_add": {
+   "addr": "0x32e0c",
+   "word": "0xe2816017",
+   "disasm": "add r6, r1, #0x17"
+  },
+  "charinfo.bg_panel2_x_sub": {
+   "addr": "0x32ed0",
+   "word": "0xe2455070",
+   "disasm": "sub r5, r5, #0x70"
+  },
+  "charinfo.bg_panel2_y_add": {
+   "addr": "0x32ecc",
+   "word": "0xe2866076",
+   "disasm": "add r6, r6, #0x76"
+  },
+  "charinfo.bg_panel2_w": {
+   "addr": "0x32ef4",
+   "word": "0xe3a03099",
+   "disasm": "mov r3, #0x99"
+  },
+  "charinfo.bg_panel2_h": {
+   "addr": "0x32ee4",
+   "word": "0xe3a0c014",
+   "disasm": "mov ip, #0x14"
+  },
+  "charinfo.bg_prof_title_x_add": {
+   "addr": "0x32f44",
+   "word": "0xe285000a",
+   "disasm": "add r0, r5, #0xa"
+  },
+  "charinfo.bg_prof_title_y_add": {
+   "addr": "0x32f3c",
+   "word": "0xe2861005",
+   "disasm": "add r1, r6, #5"
+  },
+  "charinfo.bg_grid_x0_sub": {
+   "addr": "0x33030",
+   "word": "0xe2477065",
+   "disasm": "sub r7, r7, #0x65"
+  },
+  "charinfo.bg_grid_col_pitch": {
+   "addr": "0x330c8",
+   "word": "0xe287701b",
+   "disasm": "add r7, r7, #0x1b"
+  },
+  "charinfo.bg_grid_row_pitch": {
+   "addr": "0x33110",
+   "word": "0xe282301e",
+   "disasm": "add r3, r2, #0x1e"
+  },
+  "charinfo.bg_grid_break_sentinel": {
+   "addr": "0x33028",
+   "word": "0xe2879007",
+   "disasm": "add sb, r7, #7"
+  },
+  "charinfo.bg_portrait_x_add": {
+   "addr": "0x331d8",
+   "word": "0xe28ee00f",
+   "disasm": "add lr, lr, #0xf"
+  },
+  "charinfo.bg_portrait_y_add": {
+   "addr": "0x331a4",
+   "word": "0xe28cc028",
+   "disasm": "add ip, ip, #0x28"
+  },
+  "charinfo.bg_portrait_y_oog_add": {
+   "addr": "0x331b4",
+   "word": "0x028cc00b",
+   "disasm": "addeq ip, ip, #0xb"
+  },
+  "charinfo.touch_cancel_oog": {
+   "addr": "0x3242c",
+   "word": "0xe2855018",
+   "disasm": "add r5, r5, #0x18"
+  },
+  "charinfo.touch_cancel_ig": {
+   "addr": "0x32428",
+   "word": "0xe286601c",
+   "disasm": "add r6, r6, #0x1c"
+  },
+  "charinfo.touch_btn_base_oog": {
+   "addr": "0x3243c",
+   "word": "0xe2822019",
+   "disasm": "add r2, r2, #0x19"
+  },
+  "charinfo.touch_btn_max_oog": {
+   "addr": "0x32444",
+   "word": "0xe2811022",
+   "disasm": "add r1, r1, #0x22"
+  },
+  "charinfo.touch_btn_base_ig": {
+   "addr": "0x32438",
+   "word": "0xe284401d",
+   "disasm": "add r4, r4, #0x1d"
+  },
+  "charinfo.touch_btn_max_ig": {
+   "addr": "0x32440",
+   "word": "0xe28cc026",
+   "disasm": "add ip, ip, #0x26"
+  },
+  "charinfo.touch_cancel_key": {
+   "addr": "0x324d4",
+   "word": "0xe3e0000f",
+   "disasm": "mvn r0, #0xf"
+  },
+  "charinfo.touch_confirm_key": {
+   "addr": "0x324e0",
+   "word": "0xe3e00004",
+   "disasm": "mvn r0, #4"
+  },
+  "enddsc.open_setpage_e": {
+   "addr": "0x8c390",
+   "word": "0xe3a0000e",
+   "disasm": "mov r0, #0xe"
+  },
+  "enddsc.sel_page_x_sub": {
+   "addr": "0x8bca0",
+   "word": "0xe2455065",
+   "disasm": "sub r5, r5, #0x65"
+  },
+  "enddsc.sel_page_y_add": {
+   "addr": "0x8bc9c",
+   "word": "0xe284400f",
+   "disasm": "add r4, r4, #0xf"
+  },
+  "enddsc.sel_page_w": {
+   "addr": "0x8bce0",
+   "word": "0xe3a020c3",
+   "disasm": "mov r2, #0xc3"
+  },
+  "enddsc.sel_page_h": {
+   "addr": "0x8bce4",
+   "word": "0xe3a0305e",
+   "disasm": "mov r3, #0x5e"
+  },
+  "enddsc.sel_page_lines": {
+   "addr": "0x8bcb4",
+   "word": "0xe3a04004",
+   "disasm": "mov r4, #4"
+  },
+  "enddsc.sel_page_spacing": {
+   "addr": "0x8bcd0",
+   "word": "0xe3a04002",
+   "disasm": "mov r4, #2"
+  },
+  "enddsc.sel_scrollbar_x_add": {
+   "addr": "0x8bc98",
+   "word": "0xe285e064",
+   "disasm": "add lr, r5, #0x64"
+  },
+  "enddsc.sel_scrollbar_y_add": {
+   "addr": "0x8bc90",
+   "word": "0xe284c01a",
+   "disasm": "add ip, r4, #0x1a"
+  },
+  "enddsc.sel_scrollbar_len": {
+   "addr": "0x8bcbc",
+   "word": "0xe3a0c02f",
+   "disasm": "mov ip, #0x2f"
+  },
+  "enddsc.draw_panel1_x_sub": {
+   "addr": "0x8bf38",
+   "word": "0xe2411070",
+   "disasm": "sub r1, r1, #0x70"
+  },
+  "enddsc.draw_panel1_y_sub": {
+   "addr": "0x8bf3c",
+   "word": "0xe242200e",
+   "disasm": "sub r2, r2, #0xe"
+  },
+  "enddsc.draw_panel1_w": {
+   "addr": "0x8bf40",
+   "word": "0xe3a030e1",
+   "disasm": "mov r3, #0xe1"
+  },
+  "enddsc.draw_panel1_h": {
+   "addr": "0x8bf18",
+   "word": "0xe3a0c014",
+   "disasm": "mov ip, #0x14"
+  },
+  "enddsc.draw_panel1_color_lit": {
+   "addr": "0x8c104",
+   "word": "0x00dfdfdf",
+   "disasm": "ldrsbeq sp, [pc], #0xff"
+  },
+  "enddsc.draw_body_color_lit": {
+   "addr": "0x8c108",
+   "word": "0x0037322a",
+   "disasm": "eorseq r3, r7, sl, lsr #4"
+  },
+  "enddsc.draw_panel2_x_sub": {
+   "addr": "0x8c028",
+   "word": "0xe2411071",
+   "disasm": "sub r1, r1, #0x71"
+  },
+  "enddsc.draw_panel2_y_add": {
+   "addr": "0x8c02c",
+   "word": "0xe282205d",
+   "disasm": "add r2, r2, #0x5d"
+  },
+  "enddsc.draw_panel2_w": {
+   "addr": "0x8c030",
+   "word": "0xe3a030e2",
+   "disasm": "mov r3, #0xe2"
+  },
+  "enddsc.draw_panel2_h": {
+   "addr": "0x8c004",
+   "word": "0xe3a0c028",
+   "disasm": "mov ip, #0x28"
+  },
+  "enddsc.draw_hint_icon_x_sub": {
+   "addr": "0x8c04c",
+   "word": "0xe242206f",
+   "disasm": "sub r2, r2, #0x6f"
+  },
+  "enddsc.draw_hint_icon_y_add": {
+   "addr": "0x8c054",
+   "word": "0xe2833053",
+   "disasm": "add r3, r3, #0x53"
+  },
+  "enddsc.draw_hint_text_x_sub": {
+   "addr": "0x8c090",
+   "word": "0xe2411069",
+   "disasm": "sub r1, r1, #0x69"
+  },
+  "enddsc.draw_hint_text_y_add": {
+   "addr": "0x8c08c",
+   "word": "0xe2822062",
+   "disasm": "add r2, r2, #0x62"
+  },
+  "enddsc.draw_hint_text_w": {
+   "addr": "0x8c094",
+   "word": "0xe3a030d2",
+   "disasm": "mov r3, #0xd2"
+  },
+  "enddsc.touch_act_15001": {
+   "addr": "0x8bc00",
+   "word": "0xe2833019",
+   "disasm": "add r3, r3, #0x19"
+  },
+  "enddsc.touch_act_15002": {
+   "addr": "0x8bc10",
+   "word": "0xe283301a",
+   "disasm": "add r3, r3, #0x1a"
+  },
+  "enddsc.touch_act_15000": {
+   "addr": "0x8bc20",
+   "word": "0xe2833018",
+   "disasm": "add r3, r3, #0x18"
+  },
+  "enddsc.touch_key_15001": {
+   "addr": "0x8bc4c",
+   "word": "0xe3e00002",
+   "disasm": "mvn r0, #2"
+  },
+  "enddsc.touch_key_15002": {
+   "addr": "0x8bc40",
+   "word": "0xe3e00003",
+   "disasm": "mvn r0, #3"
+  },
+  "enddsc.touch_key_15000": {
+   "addr": "0x8bc34",
+   "word": "0xe3e0000f",
+   "disasm": "mvn r0, #0xf"
+  },
+  "keydsc.open_page_oog": {
+   "addr": "0x6b768",
+   "word": "0xe3a0000b",
+   "disasm": "mov r0, #0xb"
+  },
+  "keydsc.open_page_ig": {
+   "addr": "0x6b778",
+   "word": "0xe3a0000a",
+   "disasm": "mov r0, #0xa"
+  },
+  "keydsc.sel_page_x_sub": {
+   "addr": "0x6ae08",
+   "word": "0xe2466065",
+   "disasm": "sub r6, r6, #0x65"
+  },
+  "keydsc.sel_page_y_add": {
+   "addr": "0x6ae04",
+   "word": "0xe284401d",
+   "disasm": "add r4, r4, #0x1d"
+  },
+  "keydsc.sel_page_w": {
+   "addr": "0x6ae48",
+   "word": "0xe3a020c3",
+   "disasm": "mov r2, #0xc3"
+  },
+  "keydsc.sel_page_h": {
+   "addr": "0x6ae4c",
+   "word": "0xe3a0305e",
+   "disasm": "mov r3, #0x5e"
+  },
+  "keydsc.sel_page_lines": {
+   "addr": "0x6ae1c",
+   "word": "0xe3a04006",
+   "disasm": "mov r4, #6"
+  },
+  "keydsc.sel_page_spacing": {
+   "addr": "0x6ae38",
+   "word": "0xe3a04002",
+   "disasm": "mov r4, #2"
+  },
+  "keydsc.sel_scrollbar_x_add": {
+   "addr": "0x6adf4",
+   "word": "0xe286e069",
+   "disasm": "add lr, r6, #0x69"
+  },
+  "keydsc.sel_scrollbar_y_add": {
+   "addr": "0x6adfc",
+   "word": "0xe284c029",
+   "disasm": "add ip, r4, #0x29"
+  },
+  "keydsc.sel_scrollbar_len": {
+   "addr": "0x6ae24",
+   "word": "0xe3a0c04f",
+   "disasm": "mov ip, #0x4f"
+  },
+  "keydsc.bg_left_arrow_x_sub": {
+   "addr": "0x6b19c",
+   "word": "0xe243302a",
+   "disasm": "sub r3, r3, #0x2a"
+  },
+  "keydsc.bg_left_arrow_y_sub": {
+   "addr": "0x6b178",
+   "word": "0xe242201b",
+   "disasm": "sub r2, r2, #0x1b"
+  },
+  "keydsc.bg_right_arrow_x_add": {
+   "addr": "0x6b234",
+   "word": "0xe2833021",
+   "disasm": "add r3, r3, #0x21"
+  },
+  "keydsc.bg_icon_y_sub": {
+   "addr": "0x6b2b8",
+   "word": "0xe248801d",
+   "disasm": "sub r8, r8, #0x1d"
+  },
+  "keydsc.bg_cursor_x_sub": {
+   "addr": "0x6b2f4",
+   "word": "0xe2455008",
+   "disasm": "sub r5, r5, #8"
+  },
+  "keydsc.bg_cursor_y_sub": {
+   "addr": "0x6b2f8",
+   "word": "0xe2488006",
+   "disasm": "sub r8, r8, #6"
+  },
+  "keydsc.draw_panel1_x_sub": {
+   "addr": "0x6af24",
+   "word": "0xe2411070",
+   "disasm": "sub r1, r1, #0x70"
+  },
+  "keydsc.draw_panel1_y_sub": {
+   "addr": "0x6aefc",
+   "word": "0xe2422002",
+   "disasm": "sub r2, r2, #2"
+  },
+  "keydsc.draw_panel1_w": {
+   "addr": "0x6af20",
+   "word": "0xe3a030e1",
+   "disasm": "mov r3, #0xe1"
+  },
+  "keydsc.draw_panel1_h": {
+   "addr": "0x6af04",
+   "word": "0xe3a0c014",
+   "disasm": "mov ip, #0x14"
+  },
+  "keydsc.draw_panel1_color_lit": {
+   "addr": "0x6b114",
+   "word": "0x00dfdfdf",
+   "disasm": "ldrsbeq sp, [pc], #0xff"
+  },
+  "keydsc.draw_body_color_lit": {
+   "addr": "0x6b120",
+   "word": "0x00464646",
+   "disasm": "subeq r4, r6, r6, asr #12"
+  },
+  "keydsc.touch_ig_table_base": {
+   "addr": "0x6ab48",
+   "word": "0x908ff100",
+   "disasm": "addls pc, pc, r0, lsl #2"
+  },
+  "keydsc.touch_oog_table_base": {
+   "addr": "0x6abc8",
+   "word": "0x908ff100",
+   "disasm": "addls pc, pc, r0, lsl #2"
+  },
+  "keydsc.touch_ig_act_base": {
+   "addr": "0x6ab3c",
+   "word": "0xe2400dea",
+   "disasm": "sub r0, r0, #0x3a80"
+  },
+  "keydsc.touch_ig_act_sub24": {
+   "addr": "0x6ab40",
+   "word": "0xe2400018",
+   "disasm": "sub r0, r0, #0x18"
+  },
+  "keydsc.touch_ig_cmp_max": {
+   "addr": "0x6ab44",
+   "word": "0xe350000a",
+   "disasm": "cmp r0, #0xa"
+  },
+  "keydsc.touch_oog_act_base": {
+   "addr": "0x6abbc",
+   "word": "0xe2400dea",
+   "disasm": "sub r0, r0, #0x3a80"
+  },
+  "keydsc.touch_oog_act_sub24": {
+   "addr": "0x6abc0",
+   "word": "0xe2400018",
+   "disasm": "sub r0, r0, #0x18"
+  },
+  "keydsc.touch_oog_cmp_max": {
+   "addr": "0x6abc4",
+   "word": "0xe3500005",
+   "disasm": "cmp r0, #5"
+  }
+ },
+ "branches": {
+  "charinfo.init_bl_setmenu": {
+   "addr": "0x329a0",
+   "target": "0x7745c",
+   "targetSym": "MenuFrame_setMenu"
+  },
+  "charinfo.init_b_setpage": {
+   "addr": "0x329b0",
+   "target": "0x775f0",
+   "targetSym": "MenuFrame_setPage"
+  },
+  "charinfo.open_b_setpage_oog": {
+   "addr": "0x32a78",
+   "target": "0x90154",
+   "targetSym": "stuSetPage"
+  },
+  "charinfo.open_b_setpage_ig": {
+   "addr": "0x32a88",
+   "target": "0x90154",
+   "targetSym": "stuSetPage"
+  },
+  "charinfo.render_bl_defaultbg": {
+   "addr": "0x332b4",
+   "target": "0x56a3c",
+   "targetSym": "GameMenu_drawDefaultBg"
+  },
+  "charinfo.render_bl_drawbg": {
+   "addr": "0x33300",
+   "target": "0x32bd0",
+   "targetSym": "CharInfoMenu_drawBg"
+  },
+  "charinfo.render_b_touch": {
+   "addr": "0x33314",
+   "target": "0x323ec",
+   "targetSym": "CharInfoMenu_checkTouchPoint"
+  },
+  "charinfo.bg_panel1_bl_fill": {
+   "addr": "0x32c68",
+   "target": "0x38fb0",
+   "targetSym": "DM_FillRectBlendingRGB"
+  },
+  "charinfo.bg_name_bl_getname": {
+   "addr": "0x32ca0",
+   "target": "0x6a67c",
+   "targetSym": "ItemData_getCharName"
+  },
+  "charinfo.bg_name_bl_drawtext": {
+   "addr": "0x32d1c",
+   "target": "0x6a200",
+   "targetSym": "ItemData_DrawOutlineText"
+  },
+  "charinfo.bg_sex_bl_getsex": {
+   "addr": "0x32c8c",
+   "target": "0x6a750",
+   "targetSym": "ItemData_getCharSex"
+  },
+  "charinfo.bg_sex_bl_drawgbm": {
+   "addr": "0x32d50",
+   "target": "0x5a41c",
+   "targetSym": "Gbm_DrawGbmImg"
+  },
+  "charinfo.bg_age_bl_getage": {
+   "addr": "0x32d78",
+   "target": "0x6a760",
+   "targetSym": "ItemData_getCharAge"
+  },
+  "charinfo.bg_age_bl_drawtext": {
+   "addr": "0x32df4",
+   "target": "0x68afc",
+   "targetSym": "HF_DrawTextAnchorH"
+  },
+  "charinfo.bg_job_bl_getjob": {
+   "addr": "0x32e2c",
+   "target": "0x6a668",
+   "targetSym": "ItemData_getCharJob"
+  },
+  "charinfo.bg_job_bl_drawtext": {
+   "addr": "0x32e4c",
+   "target": "0x6a440",
+   "targetSym": "ItemData_DrawText"
+  },
+  "charinfo.bg_height_bl_getheight": {
+   "addr": "0x32e74",
+   "target": "0x6a740",
+   "targetSym": "ItemData_getCharHeight"
+  },
+  "charinfo.bg_height_bl_drawtext": {
+   "addr": "0x32ebc",
+   "target": "0x68afc",
+   "targetSym": "HF_DrawTextAnchorH"
+  },
+  "charinfo.bg_panel2_bl_fill": {
+   "addr": "0x32f08",
+   "target": "0x38fb0",
+   "targetSym": "DM_FillRectBlendingRGB"
+  },
+  "charinfo.bg_prof_bl_getsubject": {
+   "addr": "0x32f38",
+   "target": "0x6a640",
+   "targetSym": "ItemData_getProfileSubect"
+  },
+  "charinfo.bg_prof_bl_drawtitle": {
+   "addr": "0x32f64",
+   "target": "0x324f8",
+   "targetSym": "CharInfoMenu_drawTitle"
+  },
+  "charinfo.bg_grid_bl_getswitch": {
+   "addr": "0x33068",
+   "target": "0x4cc38",
+   "targetSym": "GameData_getSwitchProfile"
+  },
+  "charinfo.bg_grid_bl_drawicon": {
+   "addr": "0x330b0",
+   "target": "0x3277c",
+   "targetSym": "CharInfoMenu_drawIcon"
+  },
+  "charinfo.bg_portrait_bl_drawsprite": {
+   "addr": "0x331fc",
+   "target": "0x8af58",
+   "targetSym": "SP_drawSprite"
+  },
+  "charinfo.touch_bl_initpoint": {
+   "addr": "0x324d0",
+   "target": "0x6e1d8",
+   "targetSym": "MainFrame_initTouchPoint"
+  },
+  "charinfo.key_bl_iscancel": {
+   "addr": "0x34210",
+   "target": "0x773dc",
+   "targetSym": "MenuFrame_isCancelKey"
+  },
+  "charinfo.key_b_back_charmenu": {
+   "addr": "0x342ac",
+   "target": "0x34064",
+   "targetSym": "CharMenu_OnMsgOpen"
+  },
+  "charinfo.key_b_open_chardsc": {
+   "addr": "0x342a4",
+   "target": "0x320e4",
+   "targetSym": "CharDscMenu_OnMsgOpen"
+  },
+  "enddsc.open_b_setpage": {
+   "addr": "0x8c39c",
+   "target": "0x90154",
+   "targetSym": "stuSetPage"
+  },
+  "enddsc.sel_bl_getswitch": {
+   "addr": "0x8bc7c",
+   "target": "0x4ce30",
+   "targetSym": "GameData_getSwitchEnd"
+  },
+  "enddsc.sel_bl_getdsc": {
+   "addr": "0x8bc8c",
+   "target": "0x6a5f0",
+   "targetSym": "ItemData_getEndDsc"
+  },
+  "enddsc.sel_bl_initpagetext": {
+   "addr": "0x8bcf4",
+   "target": "0x781ac",
+   "targetSym": "MenuFrame_initPageText"
+  },
+  "enddsc.draw_panel1_bl_fill": {
+   "addr": "0x8bf48",
+   "target": "0x38fb0",
+   "targetSym": "DM_FillRectBlendingRGB"
+  },
+  "enddsc.draw_bl_gettitle": {
+   "addr": "0x8c0ac",
+   "target": "0x6a618",
+   "targetSym": "ItemData_getEndTitle"
+  },
+  "enddsc.draw_bl_drawtitle": {
+   "addr": "0x8c0d0",
+   "target": "0x324f8",
+   "targetSym": "CharInfoMenu_drawTitle"
+  },
+  "enddsc.draw_bl_drawpagetext": {
+   "addr": "0x8c0e4",
+   "target": "0x78400",
+   "targetSym": "MenuFrame_drawPageText"
+  },
+  "enddsc.draw_panel2_bl_fill": {
+   "addr": "0x8c038",
+   "target": "0x38fb0",
+   "targetSym": "DM_FillRectBlendingRGB"
+  },
+  "enddsc.draw_hint_bl_drawgbm": {
+   "addr": "0x8c060",
+   "target": "0x5a41c",
+   "targetSym": "Gbm_DrawGbmImg"
+  },
+  "enddsc.draw_hint_bl_gethint": {
+   "addr": "0x8c06c",
+   "target": "0x6a5dc",
+   "targetSym": "ItemData_getEndHint"
+  },
+  "enddsc.draw_hint_bl_drawtext": {
+   "addr": "0x8c09c",
+   "target": "0x6a3d4",
+   "targetSym": "ItemData_DrawTextAnchor"
+  },
+  "enddsc.key_b_back_endingmenu": {
+   "addr": "0x8c854",
+   "target": "0x8c754",
+   "targetSym": "EndingMenu_OnMsgOpen"
+  },
+  "enddsc.key_bl_leftright": {
+   "addr": "0x8c868",
+   "target": "0x77378",
+   "targetSym": "MenuFrame_keyLeftRight"
+  },
+  "enddsc.key_b_selending": {
+   "addr": "0x8c874",
+   "target": "0x8bc58",
+   "targetSym": "EndDscMenu_selectEnding"
+  },
+  "enddsc.key_b_pagetext": {
+   "addr": "0x8c848",
+   "target": "0x77fec",
+   "targetSym": "MenuFrame_keyPageText"
+  },
+  "keydsc.open_b_setpage_oog": {
+   "addr": "0x6b774",
+   "target": "0x90154",
+   "targetSym": "stuSetPage"
+  },
+  "keydsc.open_b_setpage_ig": {
+   "addr": "0x6b784",
+   "target": "0x90154",
+   "targetSym": "stuSetPage"
+  },
+  "keydsc.sel_bl_getswitch": {
+   "addr": "0x6ad98",
+   "target": "0x4cd48",
+   "targetSym": "GameData_getSwitchKeyword"
+  },
+  "keydsc.sel_bl_setread": {
+   "addr": "0x6ae6c",
+   "target": "0x4cda0",
+   "targetSym": "GameData_setSwitchKeywordRead"
+  },
+  "keydsc.sel_bl_getdsc": {
+   "addr": "0x6ade8",
+   "target": "0x6a5b4",
+   "targetSym": "ItemData_getKeywordDsc"
+  },
+  "keydsc.sel_bl_initpagetext": {
+   "addr": "0x6ae5c",
+   "target": "0x781ac",
+   "targetSym": "MenuFrame_initPageText"
+  },
+  "keydsc.bg_bl_drawcmeff": {
+   "addr": "0x6b358",
+   "target": "0x78a98",
+   "targetSym": "MenuFrame_drawCMEff"
+  },
+  "keydsc.draw_panel1_bl_fill": {
+   "addr": "0x6af30",
+   "target": "0x38fb0",
+   "targetSym": "DM_FillRectBlendingRGB"
+  },
+  "keydsc.draw_bl_getsubject": {
+   "addr": "0x6b024",
+   "target": "0x6a5c8",
+   "targetSym": "ItemData_getKeywordSubect"
+  },
+  "keydsc.draw_bl_drawtitle": {
+   "addr": "0x6b05c",
+   "target": "0x324f8",
+   "targetSym": "CharInfoMenu_drawTitle"
+  },
+  "keydsc.draw_b_drawpagetext": {
+   "addr": "0x6b090",
+   "target": "0x78400",
+   "targetSym": "MenuFrame_drawPageText"
+  },
+  "keydsc.key_bl_releaseimg": {
+   "addr": "0x6cae4",
+   "target": "0x6aca0",
+   "targetSym": "KeywordDscMenu_releaseKeywordImg"
+  },
+  "keydsc.key_b_back_keymenu": {
+   "addr": "0x6cbac",
+   "target": "0x6c94c",
+   "targetSym": "KeywordMenu_OnMsgOpen"
+  },
+  "keydsc.key_b_leftright": {
+   "addr": "0x6cbb8",
+   "target": "0x6ae8c",
+   "targetSym": "KeywordDscMenu_DscLeftRight"
+  },
+  "keydsc.key_b_pagetext": {
+   "addr": "0x6cbc4",
+   "target": "0x77fec",
+   "targetSym": "MenuFrame_keyPageText"
+  },
+  "keydsc.key_bl_loadimg": {
+   "addr": "0x6cb90",
+   "target": "0x6acd8",
+   "targetSym": "KeywordDscMenu_loadKeywordImg"
+  }
+ },
+ "got": {
+  "lcdG": {
+   "slot": "0x934",
+   "val": "0xbc1d4",
+   "targetSym": "_lcdG"
+  },
+  "bInGame": {
+   "slot": "0x1dc",
+   "val": "0xbe36c",
+   "targetSym": "_bInGame"
+  },
+  "charInfoMenu": {
+   "slot": "0x738",
+   "val": "0xb7810",
+   "targetSym": "_charInfoMenu"
+  },
+  "charListIdx": {
+   "slot": "0x654",
+   "val": "0xb780c",
+   "targetSym": "_charListIdx"
+  },
+  "enAbledCharIdx": {
+   "slot": "0xa18",
+   "val": "0xb2d14",
+   "targetSym": "_enAbledCharIdx"
+  },
+  "sprCharMenu": {
+   "slot": "0x988",
+   "val": "0xb7828",
+   "targetSym": "_sprCharMenu"
+  },
+  "endMenu": {
+   "slot": "0x9bc",
+   "val": "0xbf328",
+   "targetSym": "_endMenu"
+  },
+  "cGMImage": {
+   "slot": "0x274",
+   "val": "0xbcc14",
+   "targetSym": "_cGMImage"
+  },
+  "cMMImage": {
+   "slot": "0x908",
+   "val": "0xbe320",
+   "targetSym": "_cMMImage"
+  },
+  "keyDscIdx": {
+   "slot": "0x69c",
+   "val": "0xbe24c",
+   "targetSym": "_keyDscIdx"
+  },
+  "randomNoteX": {
+   "slot": "0x54c",
+   "val": "0xa802c",
+   "targetSym": "_iRandomNoteX"
+  },
+  "randomNoteY": {
+   "slot": "0x268",
+   "val": "0xa8044",
+   "targetSym": "_iRandomNoteY"
+  }
+ }
+}

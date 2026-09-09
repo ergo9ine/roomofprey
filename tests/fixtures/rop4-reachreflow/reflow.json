@@ -1,0 +1,2042 @@
+{
+ "note": "RoP4 reachability REFLOW with QTE-verdict dispatch folded in (guards-ignored bar).",
+ "closures": {
+  "A_base": {
+   "scenes": 60,
+   "banks": 95,
+   "endingsHit": 14
+  },
+  "B_static": {
+   "scenes": 134,
+   "banks": 95,
+   "endingsHit": 29
+  },
+  "C_verdictUnion": {
+   "scenes": 153,
+   "banks": 107,
+   "endingsHit": 32
+  },
+  "D_winOnly": {
+   "scenes": 153,
+   "banks": 107,
+   "endingsHit": 32
+  },
+  "E_loseOnly": {
+   "scenes": 134,
+   "banks": 95,
+   "endingsHit": 29
+  },
+  "G_flagchain": {
+   "scenes": 153,
+   "banks": 107,
+   "endingsHit": 32
+  },
+  "F_free": {
+   "scenes": 92,
+   "banks": 13,
+   "endingsHit": 17
+  }
+ },
+ "sets": {
+  "C_scenes": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   65,
+   66,
+   67,
+   68,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   96,
+   97,
+   98,
+   99,
+   100,
+   101,
+   102,
+   103,
+   104,
+   105,
+   106,
+   107,
+   108,
+   109,
+   110,
+   111,
+   112,
+   113,
+   114,
+   115,
+   116,
+   117,
+   118,
+   119,
+   120,
+   121,
+   122,
+   127,
+   128,
+   129,
+   130,
+   131,
+   132,
+   133,
+   134,
+   135,
+   136,
+   137,
+   138,
+   139,
+   140,
+   141,
+   142,
+   143,
+   144,
+   145,
+   146,
+   147,
+   148,
+   150,
+   151,
+   152,
+   153,
+   154,
+   163,
+   164,
+   165,
+   166,
+   167,
+   168,
+   169,
+   170,
+   171
+  ],
+  "C_banks": [
+   344,
+   345,
+   346,
+   347,
+   348,
+   349,
+   350,
+   351,
+   352,
+   353,
+   354,
+   355,
+   356,
+   357,
+   358,
+   359,
+   360,
+   361,
+   362,
+   363,
+   364,
+   365,
+   366,
+   367,
+   370,
+   371,
+   372,
+   373,
+   374,
+   375,
+   377,
+   379,
+   380,
+   381,
+   383,
+   384,
+   385,
+   386,
+   387,
+   388,
+   389,
+   390,
+   391,
+   392,
+   393,
+   394,
+   395,
+   396,
+   397,
+   398,
+   399,
+   400,
+   401,
+   402,
+   403,
+   404,
+   405,
+   406,
+   407,
+   408,
+   409,
+   410,
+   411,
+   412,
+   413,
+   414,
+   415,
+   416,
+   417,
+   418,
+   419,
+   420,
+   421,
+   422,
+   423,
+   424,
+   425,
+   426,
+   427,
+   428,
+   429,
+   430,
+   431,
+   432,
+   433,
+   434,
+   435,
+   454,
+   455,
+   456,
+   457,
+   458,
+   459,
+   460,
+   461,
+   462,
+   463,
+   464,
+   465,
+   466,
+   467,
+   468,
+   469,
+   470,
+   475,
+   481,
+   482
+  ],
+  "C_hit": [
+   6,
+   7,
+   8,
+   23,
+   33,
+   34,
+   51,
+   58,
+   60,
+   67,
+   70,
+   71,
+   75,
+   77,
+   79,
+   83,
+   86,
+   91,
+   103,
+   104,
+   112,
+   113,
+   114,
+   115,
+   116,
+   117,
+   118,
+   119,
+   120,
+   132,
+   150,
+   154
+  ],
+  "C_missed": [
+   88,
+   157,
+   161
+  ],
+  "G_scenes": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   48,
+   49,
+   50,
+   51,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   65,
+   66,
+   67,
+   68,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   96,
+   97,
+   98,
+   99,
+   100,
+   101,
+   102,
+   103,
+   104,
+   105,
+   106,
+   107,
+   108,
+   109,
+   110,
+   111,
+   112,
+   113,
+   114,
+   115,
+   116,
+   117,
+   118,
+   119,
+   120,
+   121,
+   122,
+   127,
+   128,
+   129,
+   130,
+   131,
+   132,
+   133,
+   134,
+   135,
+   136,
+   137,
+   138,
+   139,
+   140,
+   141,
+   142,
+   143,
+   144,
+   145,
+   146,
+   147,
+   148,
+   150,
+   151,
+   152,
+   153,
+   154,
+   163,
+   164,
+   165,
+   166,
+   167,
+   168,
+   169,
+   170,
+   171
+  ],
+  "G_banks": [
+   344,
+   345,
+   346,
+   347,
+   348,
+   349,
+   350,
+   351,
+   352,
+   353,
+   354,
+   355,
+   356,
+   357,
+   358,
+   359,
+   360,
+   361,
+   362,
+   363,
+   364,
+   365,
+   366,
+   367,
+   370,
+   371,
+   372,
+   373,
+   374,
+   375,
+   377,
+   379,
+   380,
+   381,
+   383,
+   384,
+   385,
+   386,
+   387,
+   388,
+   389,
+   390,
+   391,
+   392,
+   393,
+   394,
+   395,
+   396,
+   397,
+   398,
+   399,
+   400,
+   401,
+   402,
+   403,
+   404,
+   405,
+   406,
+   407,
+   408,
+   409,
+   410,
+   411,
+   412,
+   413,
+   414,
+   415,
+   416,
+   417,
+   418,
+   419,
+   420,
+   421,
+   422,
+   423,
+   424,
+   425,
+   426,
+   427,
+   428,
+   429,
+   430,
+   431,
+   432,
+   433,
+   434,
+   435,
+   454,
+   455,
+   456,
+   457,
+   458,
+   459,
+   460,
+   461,
+   462,
+   463,
+   464,
+   465,
+   466,
+   467,
+   468,
+   469,
+   470,
+   475,
+   481,
+   482
+  ],
+  "G_hit": [
+   6,
+   7,
+   8,
+   23,
+   33,
+   34,
+   51,
+   58,
+   60,
+   67,
+   70,
+   71,
+   75,
+   77,
+   79,
+   83,
+   86,
+   91,
+   103,
+   104,
+   112,
+   113,
+   114,
+   115,
+   116,
+   117,
+   118,
+   119,
+   120,
+   132,
+   150,
+   154
+  ],
+  "G_missed": [
+   88,
+   157,
+   161
+  ],
+  "G_minus_C_scenes": [],
+  "G_minus_C_banks": [],
+  "C_minus_B_scenes": [
+   19,
+   23,
+   29,
+   44,
+   45,
+   60,
+   61,
+   151,
+   152,
+   153,
+   154,
+   164,
+   165,
+   166,
+   167,
+   168,
+   169,
+   170,
+   171
+  ],
+  "F_scenes": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   49,
+   50,
+   51,
+   53,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   65,
+   66,
+   67,
+   68,
+   70,
+   71,
+   72,
+   73,
+   74,
+   75,
+   76,
+   77,
+   78,
+   79,
+   80,
+   81,
+   82,
+   83,
+   84,
+   85,
+   86,
+   163,
+   164,
+   165,
+   166,
+   167,
+   168,
+   169,
+   170,
+   171
+  ],
+  "F_banks": [
+   344,
+   345,
+   346,
+   347,
+   348,
+   428,
+   429,
+   430,
+   431,
+   432,
+   433,
+   434,
+   435
+  ],
+  "F_hit": [
+   6,
+   7,
+   8,
+   23,
+   33,
+   34,
+   51,
+   58,
+   60,
+   67,
+   70,
+   71,
+   75,
+   77,
+   79,
+   83,
+   86
+  ],
+  "G_minus_F_scenes": [
+   48,
+   90,
+   91,
+   92,
+   93,
+   94,
+   95,
+   96,
+   97,
+   98,
+   99,
+   100,
+   101,
+   102,
+   103,
+   104,
+   105,
+   106,
+   107,
+   108,
+   109,
+   110,
+   111,
+   112,
+   113,
+   114,
+   115,
+   116,
+   117,
+   118,
+   119,
+   120,
+   121,
+   122,
+   127,
+   128,
+   129,
+   130,
+   131,
+   132,
+   133,
+   134,
+   135,
+   136,
+   137,
+   138,
+   139,
+   140,
+   141,
+   142,
+   143,
+   144,
+   145,
+   146,
+   147,
+   148,
+   150,
+   151,
+   152,
+   153,
+   154
+  ]
+ },
+ "discrepancy": {
+  "routeRestated": {
+   "scenes": 63,
+   "banks": 103,
+   "endings": 14
+  },
+  "entryBase": {
+   "scenes": 60,
+   "banks": 95,
+   "endings": 14
+  },
+  "restatedSubsetOfFixpoint": true,
+  "restatedMissing": [],
+  "newBanksAreVTargets": [
+   176,
+   177,
+   201,
+   208,
+   283,
+   285,
+   288,
+   293
+  ],
+  "newBankAssetsInBase": [
+   348,
+   349,
+   373,
+   380,
+   455,
+   457,
+   460,
+   465
+  ]
+ },
+ "flagEdges": {
+  "count": 41,
+  "evidence": [
+   {
+    "from": 1,
+    "verdict": "win F44 -> C27",
+    "writer": "F45 op112[39]",
+    "reader": "C11",
+    "to": 22,
+    "kind": "scene"
+   },
+   {
+    "from": 2,
+    "verdict": "win F35 -> C31",
+    "writer": "F41 op112[58]",
+    "reader": "C14",
+    "to": 9,
+    "kind": "scene"
+   },
+   {
+    "from": 6,
+    "verdict": "win F25 -> C30",
+    "writer": "F53 op112[181]",
+    "reader": "C7",
+    "to": 27,
+    "kind": "scene"
+   },
+   {
+    "from": 6,
+    "verdict": "win F51 -> C27",
+    "writer": "F50 op112[190]",
+    "reader": "C7",
+    "to": 27,
+    "kind": "scene"
+   },
+   {
+    "from": 6,
+    "verdict": "win F51 -> C27",
+    "writer": "F50 op112[81]",
+    "reader": "C7",
+    "to": 27,
+    "kind": "scene"
+   },
+   {
+    "from": 6,
+    "verdict": "lose F51 -> C28",
+    "writer": "F49 op112[81]",
+    "reader": "C7",
+    "to": 27,
+    "kind": "scene"
+   },
+   {
+    "from": 7,
+    "verdict": "win F8 -> C25",
+    "writer": "F48 op112[214]",
+    "reader": "C9",
+    "to": 5,
+    "kind": "scene"
+   },
+   {
+    "from": 7,
+    "verdict": "win F8 -> C25",
+    "writer": "F48 op112[214]",
+    "reader": "C9",
+    "to": 5,
+    "kind": "scene"
+   },
+   {
+    "from": 7,
+    "verdict": "win F52 -> C30",
+    "writer": "F53 op112[214]",
+    "reader": "C9",
+    "to": 5,
+    "kind": "scene"
+   },
+   {
+    "from": 7,
+    "verdict": "win F52 -> C30",
+    "writer": "F53 op112[214]",
+    "reader": "C9",
+    "to": 5,
+    "kind": "scene"
+   },
+   {
+    "from": 24,
+    "verdict": "win F22 -> C23",
+    "writer": "F38 op112[230]",
+    "reader": "C12",
+    "to": 30,
+    "kind": "scene"
+   },
+   {
+    "from": 33,
+    "verdict": "win F12 -> C25",
+    "writer": "F41 op112[247]",
+    "reader": "C11",
+    "to": 22,
+    "kind": "scene"
+   },
+   {
+    "from": 33,
+    "verdict": "win F12 -> C25",
+    "writer": "F41 op112[247]",
+    "reader": "C11",
+    "to": 22,
+    "kind": "scene"
+   },
+   {
+    "from": 33,
+    "verdict": "win F13 -> C25",
+    "writer": "F41 op112[247]",
+    "reader": "C11",
+    "to": 22,
+    "kind": "scene"
+   },
+   {
+    "from": 33,
+    "verdict": "win F13 -> C25",
+    "writer": "F41 op112[247]",
+    "reader": "C11",
+    "to": 22,
+    "kind": "scene"
+   },
+   {
+    "from": 33,
+    "verdict": "win F15 -> C27",
+    "writer": "F43 op112[254]",
+    "reader": "C11",
+    "to": 22,
+    "kind": "scene"
+   },
+   {
+    "from": 33,
+    "verdict": "win F15 -> C27",
+    "writer": "F43 op112[254]",
+    "reader": "C11",
+    "to": 22,
+    "kind": "scene"
+   },
+   {
+    "from": 34,
+    "verdict": "win F42 -> C31",
+    "writer": "F48 op112[10]",
+    "reader": "C14",
+    "to": 35,
+    "kind": "scene"
+   },
+   {
+    "from": 34,
+    "verdict": "win F42 -> C31",
+    "writer": "F48 op112[10]",
+    "reader": "C14",
+    "to": 35,
+    "kind": "scene"
+   },
+   {
+    "from": 70,
+    "verdict": "win F46 -> C19",
+    "writer": "F55 op112[166]",
+    "reader": "C13",
+    "to": 53,
+    "kind": "scene"
+   },
+   {
+    "from": 70,
+    "verdict": "win F47 -> C19",
+    "writer": "F55 op112[166]",
+    "reader": "C13",
+    "to": 53,
+    "kind": "scene"
+   },
+   {
+    "from": 76,
+    "verdict": "win F11 -> C25",
+    "writer": "F51 op112[209]",
+    "reader": "C14",
+    "to": 78,
+    "kind": "scene"
+   },
+   {
+    "from": 76,
+    "verdict": "win F15 -> C27",
+    "writer": "F53 op112[212]",
+    "reader": "C14",
+    "to": 78,
+    "kind": "scene"
+   },
+   {
+    "from": 76,
+    "verdict": "win F15 -> C27",
+    "writer": "F54 op112[212]",
+    "reader": "C14",
+    "to": 78,
+    "kind": "scene"
+   },
+   {
+    "from": 76,
+    "verdict": "win F16 -> C27",
+    "writer": "F53 op112[212]",
+    "reader": "C14",
+    "to": 78,
+    "kind": "scene"
+   },
+   {
+    "from": 76,
+    "verdict": "win F16 -> C27",
+    "writer": "F54 op112[212]",
+    "reader": "C14",
+    "to": 78,
+    "kind": "scene"
+   },
+   {
+    "from": 76,
+    "verdict": "win F39 -> C29",
+    "writer": "F57 op112[224]",
+    "reader": "C16",
+    "to": 57,
+    "kind": "scene"
+   },
+   {
+    "from": 76,
+    "verdict": "win F39 -> C29",
+    "writer": "F57 op112[224]",
+    "reader": "C16",
+    "to": 57,
+    "kind": "scene"
+   },
+   {
+    "from": 76,
+    "verdict": "win F39 -> C29",
+    "writer": "F57 op112[224]",
+    "reader": "C16",
+    "to": 57,
+    "kind": "scene"
+   },
+   {
+    "from": 76,
+    "verdict": "win F39 -> C29",
+    "writer": "F57 op112[224]",
+    "reader": "C16",
+    "to": 56,
+    "kind": "scene"
+   },
+   {
+    "from": 76,
+    "verdict": "win F42 -> C29",
+    "writer": "F57 op112[224]",
+    "reader": "C16",
+    "to": 57,
+    "kind": "scene"
+   },
+   {
+    "from": 76,
+    "verdict": "win F42 -> C29",
+    "writer": "F57 op112[224]",
+    "reader": "C16",
+    "to": 57,
+    "kind": "scene"
+   },
+   {
+    "from": 76,
+    "verdict": "win F42 -> C29",
+    "writer": "F57 op112[224]",
+    "reader": "C16",
+    "to": 57,
+    "kind": "scene"
+   },
+   {
+    "from": 76,
+    "verdict": "win F42 -> C29",
+    "writer": "F57 op112[224]",
+    "reader": "C16",
+    "to": 56,
+    "kind": "scene"
+   },
+   {
+    "from": 98,
+    "verdict": "win F14 -> C19",
+    "writer": "F22 op112[53]",
+    "reader": "C12",
+    "to": 99,
+    "kind": "scene"
+   },
+   {
+    "from": 103,
+    "verdict": "win F10 -> C18",
+    "writer": "F26 op112[82]",
+    "reader": "C11",
+    "to": 104,
+    "kind": "scene"
+   },
+   {
+    "from": 104,
+    "verdict": "win F16 -> C22",
+    "writer": "F30 op112[91]",
+    "reader": "C14",
+    "to": 105,
+    "kind": "scene"
+   },
+   {
+    "from": 104,
+    "verdict": "win F16 -> C22",
+    "writer": "F30 op112[91]",
+    "reader": "C14",
+    "to": 105,
+    "kind": "scene"
+   },
+   {
+    "from": 125,
+    "verdict": "win F18 -> C25",
+    "writer": "F32 op112[177]",
+    "reader": "C14",
+    "to": 349,
+    "kind": "bank"
+   },
+   {
+    "from": 129,
+    "verdict": "win F28 -> C17",
+    "writer": "F37 op112[205]",
+    "reader": "C12",
+    "to": 130,
+    "kind": "scene"
+   },
+   {
+    "from": 151,
+    "verdict": "win F43 -> C32",
+    "writer": "F63 op112[54]",
+    "reader": "C15",
+    "to": 152,
+    "kind": "scene"
+   }
+  ]
+ },
+ "s1map1exit": {
+  "f44pair": [
+   [
+    80,
+    48,
+    1,
+    3,
+    27,
+    28
+   ]
+  ],
+  "c27hex": "2d",
+  "c27refs": [
+   45
+  ],
+  "f45ops": [
+   {
+    "unit": 1,
+    "chunk": 45,
+    "ops": [
+     39,
+     0,
+     1
+    ]
+   }
+  ],
+  "inC": true,
+  "inB": true
+ },
+ "endingsPurchased": [
+  {
+   "ending": 0,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s6"
+   ]
+  },
+  {
+   "ending": 1,
+   "siteCount": 3,
+   "reachSites": 3,
+   "drainSites": 3,
+   "hosts": [
+    "s7"
+   ]
+  },
+  {
+   "ending": 2,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s7"
+   ]
+  },
+  {
+   "ending": 3,
+   "siteCount": 2,
+   "reachSites": 2,
+   "drainSites": 2,
+   "hosts": [
+    "b356",
+    "s7"
+   ]
+  },
+  {
+   "ending": 4,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s7"
+   ]
+  },
+  {
+   "ending": 5,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s8"
+   ]
+  },
+  {
+   "ending": 6,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s23"
+   ]
+  },
+  {
+   "ending": 7,
+   "siteCount": 2,
+   "reachSites": 2,
+   "drainSites": 2,
+   "hosts": [
+    "s103",
+    "s33"
+   ]
+  },
+  {
+   "ending": 8,
+   "siteCount": 2,
+   "reachSites": 2,
+   "drainSites": 2,
+   "hosts": [
+    "s103",
+    "s33"
+   ]
+  },
+  {
+   "ending": 9,
+   "siteCount": 2,
+   "reachSites": 2,
+   "drainSites": 2,
+   "hosts": [
+    "s104",
+    "s34"
+   ]
+  },
+  {
+   "ending": 10,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s67"
+   ]
+  },
+  {
+   "ending": 11,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s70"
+   ]
+  },
+  {
+   "ending": 12,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s51"
+   ]
+  },
+  {
+   "ending": 13,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s60"
+   ]
+  },
+  {
+   "ending": 14,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s71"
+   ]
+  },
+  {
+   "ending": 15,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s75"
+   ]
+  },
+  {
+   "ending": 16,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s77"
+   ]
+  },
+  {
+   "ending": 17,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s79"
+   ]
+  },
+  {
+   "ending": 18,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s58"
+   ]
+  },
+  {
+   "ending": 19,
+   "siteCount": 20,
+   "reachSites": 11,
+   "drainSites": 11,
+   "hosts": [
+    "b358",
+    "b359",
+    "b360",
+    "b361",
+    "b362",
+    "b363",
+    "b364",
+    "b365",
+    "b366",
+    "b367",
+    "s83"
+   ]
+  },
+  {
+   "ending": 20,
+   "siteCount": 4,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s86"
+   ]
+  },
+  {
+   "ending": 21,
+   "siteCount": 2,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s86"
+   ]
+  },
+  {
+   "ending": 22,
+   "siteCount": 1,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  },
+  {
+   "ending": 23,
+   "siteCount": 1,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  },
+  {
+   "ending": 24,
+   "siteCount": 1,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  },
+  {
+   "ending": 25,
+   "siteCount": 1,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  },
+  {
+   "ending": 26,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s91"
+   ]
+  },
+  {
+   "ending": 27,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s112"
+   ]
+  },
+  {
+   "ending": 28,
+   "siteCount": 8,
+   "reachSites": 8,
+   "drainSites": 8,
+   "hosts": [
+    "s113",
+    "s114",
+    "s115",
+    "s116",
+    "s117",
+    "s118",
+    "s119",
+    "s120"
+   ]
+  },
+  {
+   "ending": 29,
+   "siteCount": 3,
+   "reachSites": 3,
+   "drainSites": 3,
+   "hosts": [
+    "s132"
+   ]
+  },
+  {
+   "ending": 30,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s150"
+   ]
+  },
+  {
+   "ending": 31,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s154"
+   ]
+  },
+  {
+   "ending": 32,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "b350"
+   ]
+  },
+  {
+   "ending": 33,
+   "siteCount": 3,
+   "reachSites": 3,
+   "drainSites": 3,
+   "hosts": [
+    "b372",
+    "b373",
+    "b379"
+   ]
+  },
+  {
+   "ending": 34,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "b373"
+   ]
+  },
+  {
+   "ending": 35,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "b455"
+   ]
+  },
+  {
+   "ending": 36,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "b456"
+   ]
+  },
+  {
+   "ending": 37,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "b459"
+   ]
+  },
+  {
+   "ending": 38,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "b461"
+   ]
+  },
+  {
+   "ending": 39,
+   "siteCount": 45,
+   "reachSites": 45,
+   "drainSites": 45,
+   "hosts": [
+    "b383",
+    "b384",
+    "b385",
+    "b386",
+    "b387",
+    "b388",
+    "b389",
+    "b390",
+    "b391",
+    "b392",
+    "b393",
+    "b394",
+    "b395",
+    "b396",
+    "b397",
+    "b398",
+    "b399",
+    "b400",
+    "b401",
+    "b402",
+    "b403",
+    "b404",
+    "b405",
+    "b406",
+    "b407",
+    "b408",
+    "b409",
+    "b410",
+    "b411",
+    "b412",
+    "b413",
+    "b414",
+    "b415",
+    "b416",
+    "b417",
+    "b418",
+    "b419",
+    "b420",
+    "b421",
+    "b422",
+    "b423",
+    "b424",
+    "b425",
+    "b426",
+    "b427"
+   ]
+  }
+ ],
+ "endingsFree": [
+  {
+   "ending": 0,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s6"
+   ]
+  },
+  {
+   "ending": 1,
+   "siteCount": 3,
+   "reachSites": 3,
+   "drainSites": 3,
+   "hosts": [
+    "s7"
+   ]
+  },
+  {
+   "ending": 2,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s7"
+   ]
+  },
+  {
+   "ending": 3,
+   "siteCount": 2,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s7"
+   ]
+  },
+  {
+   "ending": 4,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s7"
+   ]
+  },
+  {
+   "ending": 5,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s8"
+   ]
+  },
+  {
+   "ending": 6,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s23"
+   ]
+  },
+  {
+   "ending": 7,
+   "siteCount": 2,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s33"
+   ]
+  },
+  {
+   "ending": 8,
+   "siteCount": 2,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s33"
+   ]
+  },
+  {
+   "ending": 9,
+   "siteCount": 2,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s34"
+   ]
+  },
+  {
+   "ending": 10,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s67"
+   ]
+  },
+  {
+   "ending": 11,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s70"
+   ]
+  },
+  {
+   "ending": 12,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s51"
+   ]
+  },
+  {
+   "ending": 13,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s60"
+   ]
+  },
+  {
+   "ending": 14,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s71"
+   ]
+  },
+  {
+   "ending": 15,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s75"
+   ]
+  },
+  {
+   "ending": 16,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s77"
+   ]
+  },
+  {
+   "ending": 17,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s79"
+   ]
+  },
+  {
+   "ending": 18,
+   "siteCount": 1,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s58"
+   ]
+  },
+  {
+   "ending": 19,
+   "siteCount": 20,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s83"
+   ]
+  },
+  {
+   "ending": 20,
+   "siteCount": 4,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s86"
+   ]
+  },
+  {
+   "ending": 21,
+   "siteCount": 2,
+   "reachSites": 1,
+   "drainSites": 1,
+   "hosts": [
+    "s86"
+   ]
+  },
+  {
+   "ending": 22,
+   "siteCount": 1,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  },
+  {
+   "ending": 23,
+   "siteCount": 1,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  },
+  {
+   "ending": 24,
+   "siteCount": 1,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  },
+  {
+   "ending": 25,
+   "siteCount": 1,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  },
+  {
+   "ending": 26,
+   "siteCount": 1,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  },
+  {
+   "ending": 27,
+   "siteCount": 1,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  },
+  {
+   "ending": 28,
+   "siteCount": 8,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  },
+  {
+   "ending": 29,
+   "siteCount": 3,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  },
+  {
+   "ending": 30,
+   "siteCount": 1,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  },
+  {
+   "ending": 31,
+   "siteCount": 1,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  },
+  {
+   "ending": 32,
+   "siteCount": 1,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  },
+  {
+   "ending": 33,
+   "siteCount": 3,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  },
+  {
+   "ending": 34,
+   "siteCount": 1,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  },
+  {
+   "ending": 35,
+   "siteCount": 1,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  },
+  {
+   "ending": 36,
+   "siteCount": 1,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  },
+  {
+   "ending": 37,
+   "siteCount": 1,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  },
+  {
+   "ending": 38,
+   "siteCount": 1,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  },
+  {
+   "ending": 39,
+   "siteCount": 45,
+   "reachSites": 0,
+   "drainSites": 0,
+   "hosts": []
+  }
+ ],
+ "drainUnderG": {
+  "op80reach": 274,
+  "op80both": 274,
+  "s111": 50,
+  "s111d": 50,
+  "b111": 74,
+  "b111d": 74,
+  "b111reach": 65,
+  "b111reachD": 65
+ },
+ "inEdgeDiag": {
+  "88": {
+   "place": [
+    87
+   ],
+   "entry": [
+    162
+   ]
+  },
+  "157": {
+   "place": [],
+   "entry": [
+    156,
+    158
+   ]
+  },
+  "161": {
+   "place": [],
+   "entry": []
+  }
+ },
+ "tallies": {
+  "op38sites": 125,
+  "op35sites": 311,
+  "op111sites": 124,
+  "censusImages": null
+ }
+}

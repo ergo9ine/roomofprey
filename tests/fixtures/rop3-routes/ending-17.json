@@ -1,0 +1,900 @@
+{
+ "ending": 17,
+ "status": "VERIFIED-MODEL",
+ "title": "통제불능",
+ "section": 0,
+ "site": {
+  "scene": 72,
+  "funcChunk": 9,
+  "byteOffset": 467,
+  "op": 18,
+  "arg": 17
+ },
+ "needs": [
+  {
+   "kind": "event",
+   "id": 552,
+   "condChunk": 3,
+   "depth": 0
+  },
+  {
+   "kind": "event",
+   "id": 462,
+   "depth": 0
+  },
+  {
+   "kind": "event",
+   "id": 178,
+   "depth": 1
+  },
+  {
+   "kind": "timer",
+   "synthetic": true
+  }
+ ],
+ "steps": [
+  {
+   "n": 0,
+   "beforeMap": 1,
+   "action": {
+    "enter": 88
+   },
+   "bank": {
+    "mapId": 88,
+    "wait": null,
+    "events": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     16,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     2
+    ],
+    "char": [
+     0,
+     104,
+     64
+    ],
+    "keyword": [
+     170,
+     168,
+     0,
+     0,
+     0,
+     32
+    ],
+    "select": [],
+    "situ": [],
+    "mission": [
+     8
+    ],
+    "profile": [
+     128,
+     0,
+     8
+    ],
+    "passChar": [
+     0,
+     0,
+     64
+    ],
+    "inventory": [
+     54,
+     0,
+     146,
+     147,
+     148,
+     149,
+     150
+    ],
+    "heroChar": 4,
+    "useDataChar": 4,
+    "useData": [
+     -1,
+     -1
+    ],
+    "cursorType": 0,
+    "charHp": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "rTimerOn": false,
+    "tickTimeS": 20,
+    "tickEvtNum": 3,
+    "timerLimit": 240000,
+    "profileEndings": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "clearCount": 0
+   }
+  },
+  {
+   "n": 1,
+   "beforeMap": 88,
+   "action": {
+    "door": 5
+   },
+   "bank": {
+    "mapId": 85,
+    "wait": null,
+    "events": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     16,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     128,
+     0,
+     0,
+     0,
+     0,
+     0,
+     2,
+     2
+    ],
+    "char": [
+     0,
+     104,
+     64
+    ],
+    "keyword": [
+     170,
+     168,
+     0,
+     0,
+     0,
+     32
+    ],
+    "select": [],
+    "situ": [],
+    "mission": [
+     8
+    ],
+    "profile": [
+     128,
+     0,
+     8
+    ],
+    "passChar": [
+     0,
+     0,
+     64
+    ],
+    "inventory": [
+     54,
+     0,
+     146,
+     147,
+     148,
+     149,
+     150
+    ],
+    "heroChar": 4,
+    "useDataChar": 4,
+    "useData": [
+     -1,
+     -1
+    ],
+    "cursorType": 0,
+    "charHp": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "rTimerOn": false,
+    "tickTimeS": 20,
+    "tickEvtNum": 3,
+    "timerLimit": 240000,
+    "profileEndings": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "clearCount": 0
+   }
+  },
+  {
+   "n": 2,
+   "beforeMap": 85,
+   "action": {
+    "enter": 78
+   },
+   "bank": {
+    "mapId": 78,
+    "wait": null,
+    "events": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     16,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     128,
+     0,
+     0,
+     0,
+     0,
+     0,
+     2,
+     2
+    ],
+    "char": [
+     0,
+     104,
+     64
+    ],
+    "keyword": [
+     170,
+     168,
+     0,
+     0,
+     0,
+     32
+    ],
+    "select": [],
+    "situ": [],
+    "mission": [
+     8
+    ],
+    "profile": [
+     128,
+     0,
+     8
+    ],
+    "passChar": [
+     0,
+     0,
+     64
+    ],
+    "inventory": [
+     54,
+     0,
+     146,
+     147,
+     148,
+     149,
+     150
+    ],
+    "heroChar": 4,
+    "useDataChar": 4,
+    "useData": [
+     -1,
+     -1
+    ],
+    "cursorType": 0,
+    "charHp": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "rTimerOn": false,
+    "tickTimeS": 20,
+    "tickEvtNum": 3,
+    "timerLimit": 240000,
+    "profileEndings": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "clearCount": 0
+   }
+  },
+  {
+   "n": 3,
+   "beforeMap": 78,
+   "action": {
+    "door": 7
+   },
+   "bank": {
+    "mapId": 72,
+    "wait": null,
+    "events": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     16,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     64,
+     65,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     128,
+     0,
+     0,
+     0,
+     0,
+     0,
+     2,
+     2
+    ],
+    "char": [
+     0,
+     104,
+     64
+    ],
+    "keyword": [
+     170,
+     168,
+     0,
+     0,
+     0,
+     32
+    ],
+    "select": [],
+    "situ": [
+     0,
+     16
+    ],
+    "mission": [
+     8
+    ],
+    "profile": [
+     128,
+     0,
+     8
+    ],
+    "passChar": [
+     0,
+     0,
+     64
+    ],
+    "inventory": [
+     54,
+     0,
+     146,
+     147,
+     148,
+     149,
+     150
+    ],
+    "heroChar": 4,
+    "useDataChar": 4,
+    "useData": [
+     -1,
+     -1
+    ],
+    "cursorType": 0,
+    "charHp": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "rTimerOn": false,
+    "tickTimeS": 20,
+    "tickEvtNum": 3,
+    "timerLimit": 240000,
+    "profileEndings": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "clearCount": 0
+   }
+  },
+  {
+   "n": 4,
+   "beforeMap": 72,
+   "action": {
+    "waitTimer": "expire"
+   },
+   "bank": {
+    "mapId": 72,
+    "wait": "gameover",
+    "events": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     16,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     1,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     64,
+     65,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     128,
+     0,
+     0,
+     0,
+     2,
+     0,
+     2,
+     2
+    ],
+    "char": [
+     0,
+     104,
+     64
+    ],
+    "keyword": [
+     170,
+     168,
+     0,
+     0,
+     0,
+     32
+    ],
+    "select": [],
+    "situ": [
+     0,
+     16
+    ],
+    "mission": [
+     24
+    ],
+    "profile": [
+     128,
+     0,
+     8
+    ],
+    "passChar": [
+     0,
+     0,
+     64
+    ],
+    "inventory": [
+     54,
+     0,
+     146,
+     147,
+     148,
+     149,
+     150,
+     112,
+     115,
+     111,
+     62,
+     43,
+     119
+    ],
+    "heroChar": 4,
+    "useDataChar": 4,
+    "useData": [
+     -1,
+     -1
+    ],
+    "cursorType": 0,
+    "charHp": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "rTimerOn": false,
+    "tickTimeS": -1,
+    "tickEvtNum": -1,
+    "timerLimit": 240000,
+    "profileEndings": [
+     0,
+     0,
+     2,
+     0
+    ],
+    "clearCount": 0
+   }
+  }
+ ],
+ "picks": [
+  0
+ ],
+ "openingBank": {
+  "mapId": 1,
+  "wait": null,
+  "events": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   16
+  ],
+  "char": [
+   80
+  ],
+  "keyword": [
+   170,
+   168,
+   0,
+   0,
+   0,
+   32
+  ],
+  "select": [],
+  "situ": [],
+  "mission": [],
+  "profile": [
+   128,
+   0,
+   8
+  ],
+  "passChar": [
+   16
+  ],
+  "inventory": [
+   54,
+   0
+  ],
+  "heroChar": 0,
+  "useDataChar": 0,
+  "useData": [
+   -1,
+   -1
+  ],
+  "cursorType": 0,
+  "charHp": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "rTimerOn": false,
+  "tickTimeS": -1,
+  "tickEvtNum": -1,
+  "timerLimit": 0,
+  "profileEndings": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "clearCount": 0
+ },
+ "terminal": {
+  "kind": "gameover",
+  "mapId": 72,
+  "gameoverId": 17,
+  "profileEndings": [
+   0,
+   0,
+   2,
+   0
+  ]
+ },
+ "navigation": {
+  "navigated": false,
+  "facadeEnters": 2,
+  "inEngineTransitions": 2
+ }
+}

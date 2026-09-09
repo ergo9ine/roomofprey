@@ -1,0 +1,1040 @@
+{
+ "note": "RoP4 marginal-drain ranking + greedy cover. Level: DRAIN (chunks that stop halting), not appearances, not sites. Sources: scenario.json + reach2.json (134-scene fixpoint) + closure.json (95 banks) + coverage.json + endings.json.",
+ "implementedOps": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21,
+  22,
+  23,
+  24,
+  25,
+  26,
+  27,
+  28,
+  29,
+  33,
+  34,
+  35,
+  36,
+  37,
+  38,
+  39,
+  40,
+  41,
+  42,
+  43,
+  44,
+  45,
+  46,
+  47,
+  48,
+  49,
+  50,
+  51,
+  52,
+  53,
+  54,
+  55,
+  56,
+  57,
+  58,
+  59,
+  60,
+  61,
+  63,
+  64,
+  65,
+  66,
+  67,
+  68,
+  69,
+  71,
+  72,
+  73,
+  74,
+  75,
+  76,
+  77,
+  78,
+  79,
+  80,
+  81,
+  82,
+  88,
+  89,
+  90,
+  91,
+  92,
+  93,
+  94,
+  95,
+  97,
+  101,
+  102,
+  103,
+  104,
+  105,
+  106,
+  107,
+  108,
+  109,
+  110,
+  111,
+  112,
+  113,
+  114,
+  115,
+  116,
+  117,
+  118,
+  119,
+  120
+ ],
+ "unimplementedOps": [
+  8,
+  30,
+  31,
+  32,
+  62,
+  70,
+  83,
+  84,
+  85,
+  86,
+  87,
+  96,
+  98,
+  99,
+  100
+ ],
+ "reachable": {
+  "scenes": 134,
+  "banks": 95,
+  "chunks": 4596
+ },
+ "baseline": 4596,
+ "tier2check": 4596,
+ "marginal": [
+  {
+   "op": 8,
+   "drain": 0,
+   "appear": 0
+  },
+  {
+   "op": 30,
+   "drain": 0,
+   "appear": 0
+  },
+  {
+   "op": 31,
+   "drain": 0,
+   "appear": 0
+  },
+  {
+   "op": 32,
+   "drain": 0,
+   "appear": 0
+  },
+  {
+   "op": 62,
+   "drain": 0,
+   "appear": 0
+  },
+  {
+   "op": 70,
+   "drain": 0,
+   "appear": 0
+  },
+  {
+   "op": 83,
+   "drain": 0,
+   "appear": 0
+  },
+  {
+   "op": 84,
+   "drain": 0,
+   "appear": 0
+  },
+  {
+   "op": 85,
+   "drain": 0,
+   "appear": 0
+  },
+  {
+   "op": 86,
+   "drain": 0,
+   "appear": 0
+  },
+  {
+   "op": 87,
+   "drain": 0,
+   "appear": 0
+  },
+  {
+   "op": 96,
+   "drain": 0,
+   "appear": 0
+  },
+  {
+   "op": 98,
+   "drain": 0,
+   "appear": 0
+  },
+  {
+   "op": 99,
+   "drain": 0,
+   "appear": 0
+  },
+  {
+   "op": 100,
+   "drain": 0,
+   "appear": 0
+  }
+ ],
+ "zeroDrain": [
+  8,
+  30,
+  31,
+  32,
+  62,
+  70,
+  83,
+  84,
+  85,
+  86,
+  87,
+  96,
+  98,
+  99,
+  100
+ ],
+ "greedyBase": {
+  "order": [],
+  "curve": [
+   {
+    "n": 0,
+    "total": 4596,
+    "gain": 0,
+    "op": null
+   }
+  ]
+ },
+ "pending": {
+  "ops": [
+   6,
+   36,
+   41,
+   50,
+   51,
+   52,
+   54,
+   68,
+   81,
+   103
+  ],
+  "conds": [
+   7,
+   8
+  ],
+  "condNote": "conds 7/8 gate dynamic dispatch (cond chunks), not function-chunk drain; no static reachable edge is cond-7/8-gated per census.",
+  "drain": 4596,
+  "gainOverBaseline": 0,
+  "marginalFromPending": [
+   {
+    "op": 8,
+    "drain": 0,
+    "appear": 0
+   },
+   {
+    "op": 30,
+    "drain": 0,
+    "appear": 0
+   },
+   {
+    "op": 31,
+    "drain": 0,
+    "appear": 0
+   },
+   {
+    "op": 32,
+    "drain": 0,
+    "appear": 0
+   },
+   {
+    "op": 62,
+    "drain": 0,
+    "appear": 0
+   },
+   {
+    "op": 70,
+    "drain": 0,
+    "appear": 0
+   },
+   {
+    "op": 83,
+    "drain": 0,
+    "appear": 0
+   },
+   {
+    "op": 84,
+    "drain": 0,
+    "appear": 0
+   },
+   {
+    "op": 85,
+    "drain": 0,
+    "appear": 0
+   },
+   {
+    "op": 86,
+    "drain": 0,
+    "appear": 0
+   },
+   {
+    "op": 87,
+    "drain": 0,
+    "appear": 0
+   },
+   {
+    "op": 96,
+    "drain": 0,
+    "appear": 0
+   },
+   {
+    "op": 98,
+    "drain": 0,
+    "appear": 0
+   },
+   {
+    "op": 99,
+    "drain": 0,
+    "appear": 0
+   },
+   {
+    "op": 100,
+    "drain": 0,
+    "appear": 0
+   }
+  ],
+  "zeroFromPending": [
+   8,
+   30,
+   31,
+   32,
+   62,
+   70,
+   83,
+   84,
+   85,
+   86,
+   87,
+   96,
+   98,
+   99,
+   100
+  ],
+  "greedy": {
+   "order": [],
+   "curve": [
+    {
+     "n": 0,
+     "total": 4596,
+     "gain": 0,
+     "op": null
+    }
+   ]
+  }
+ },
+ "op80": {
+  "sceneChunks": 254,
+  "alreadyDraining": 254,
+  "alreadyExamples": [
+   "scene:0:F0",
+   "scene:0:F1",
+   "scene:100:F6",
+   "scene:101:F6",
+   "scene:101:F9",
+   "scene:102:F3",
+   "scene:102:F47",
+   "scene:103:F17"
+  ],
+  "minBlocked": []
+ },
+ "op111": {
+  "sceneChunks": 39,
+  "bankChunks": 65,
+  "minOverall": [
+   {
+    "chunk": "bank:350:F25",
+    "blockers": [],
+    "endings": [
+     32
+    ]
+   },
+   {
+    "chunk": "bank:356:F3",
+    "blockers": [],
+    "endings": [
+     3
+    ]
+   },
+   {
+    "chunk": "bank:358:F3",
+    "blockers": [],
+    "endings": [
+     19
+    ]
+   },
+   {
+    "chunk": "bank:359:F2",
+    "blockers": [],
+    "endings": [
+     19
+    ]
+   },
+   {
+    "chunk": "bank:360:F2",
+    "blockers": [],
+    "endings": [
+     19
+    ]
+   },
+   {
+    "chunk": "bank:361:F2",
+    "blockers": [],
+    "endings": [
+     19
+    ]
+   }
+  ],
+  "minSceneLocal": {
+   "chunk": "scene:103:F2",
+   "blockers": [],
+   "endings": [
+    7
+   ]
+  }
+ },
+ "perEnding": [
+  {
+   "scene": 6,
+   "endingIds": [
+    0
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:6:F52",
+     "blockers": [],
+     "endings": [
+      0
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:6:F52",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 7,
+   "endingIds": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:7:F10",
+     "blockers": [],
+     "endings": [
+      1
+     ]
+    },
+    {
+     "chunk": "scene:7:F17",
+     "blockers": [],
+     "endings": [
+      1
+     ]
+    },
+    {
+     "chunk": "scene:7:F23",
+     "blockers": [],
+     "endings": [
+      1
+     ]
+    },
+    {
+     "chunk": "scene:7:F3",
+     "blockers": [],
+     "endings": [
+      3
+     ]
+    },
+    {
+     "chunk": "scene:7:F49",
+     "blockers": [],
+     "endings": [
+      4
+     ]
+    },
+    {
+     "chunk": "scene:7:F55",
+     "blockers": [],
+     "endings": [
+      2
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:7:F10",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 8,
+   "endingIds": [
+    5
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:8:F2",
+     "blockers": [],
+     "endings": [
+      5
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:8:F2",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 33,
+   "endingIds": [
+    7,
+    8
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:33:F44",
+     "blockers": [],
+     "endings": [
+      8
+     ]
+    },
+    {
+     "chunk": "scene:33:F6",
+     "blockers": [],
+     "endings": [
+      7
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:33:F44",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 34,
+   "endingIds": [
+    9
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:34:F5",
+     "blockers": [],
+     "endings": [
+      9
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:34:F5",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 51,
+   "endingIds": [
+    12
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:51:F6",
+     "blockers": [],
+     "endings": [
+      12
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:51:F6",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 58,
+   "endingIds": [
+    18
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:58:F1",
+     "blockers": [],
+     "endings": [
+      18
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:58:F1",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 67,
+   "endingIds": [
+    10
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:67:F38",
+     "blockers": [],
+     "endings": [
+      10
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:67:F38",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 70,
+   "endingIds": [
+    11
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:70:F14",
+     "blockers": [],
+     "endings": [
+      11
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:70:F14",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 71,
+   "endingIds": [
+    14
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:71:F20",
+     "blockers": [],
+     "endings": [
+      14
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:71:F20",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 75,
+   "endingIds": [
+    15
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:75:F44",
+     "blockers": [],
+     "endings": [
+      15
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:75:F44",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 77,
+   "endingIds": [
+    16
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:77:F2",
+     "blockers": [],
+     "endings": [
+      16
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:77:F2",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 79,
+   "endingIds": [
+    17
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:79:F5",
+     "blockers": [],
+     "endings": [
+      17
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:79:F5",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 83,
+   "endingIds": [
+    19
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:83:F2",
+     "blockers": [],
+     "endings": [
+      19
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:83:F2",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 86,
+   "endingIds": [
+    20,
+    21
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:86:F1",
+     "blockers": [],
+     "endings": [
+      21
+     ]
+    },
+    {
+     "chunk": "scene:86:F2",
+     "blockers": [],
+     "endings": [
+      20
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:86:F1",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 91,
+   "endingIds": [
+    26
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:91:F66",
+     "blockers": [],
+     "endings": [
+      26
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:91:F66",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 103,
+   "endingIds": [
+    7,
+    8
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:103:F2",
+     "blockers": [],
+     "endings": [
+      7
+     ]
+    },
+    {
+     "chunk": "scene:103:F27",
+     "blockers": [],
+     "endings": [
+      8
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:103:F2",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 104,
+   "endingIds": [
+    9
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:104:F4",
+     "blockers": [],
+     "endings": [
+      9
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:104:F4",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 112,
+   "endingIds": [
+    27
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:112:F28",
+     "blockers": [],
+     "endings": [
+      27
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:112:F28",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 113,
+   "endingIds": [
+    28
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:113:F5",
+     "blockers": [],
+     "endings": [
+      28
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:113:F5",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 114,
+   "endingIds": [
+    28
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:114:F6",
+     "blockers": [],
+     "endings": [
+      28
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:114:F6",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 115,
+   "endingIds": [
+    28
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:115:F6",
+     "blockers": [],
+     "endings": [
+      28
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:115:F6",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 116,
+   "endingIds": [
+    28
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:116:F6",
+     "blockers": [],
+     "endings": [
+      28
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:116:F6",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 117,
+   "endingIds": [
+    28
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:117:F6",
+     "blockers": [],
+     "endings": [
+      28
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:117:F6",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 118,
+   "endingIds": [
+    28
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:118:F6",
+     "blockers": [],
+     "endings": [
+      28
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:118:F6",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 119,
+   "endingIds": [
+    28
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:119:F6",
+     "blockers": [],
+     "endings": [
+      28
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:119:F6",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 120,
+   "endingIds": [
+    28
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:120:F6",
+     "blockers": [],
+     "endings": [
+      28
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:120:F6",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 132,
+   "endingIds": [
+    29
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:132:F22",
+     "blockers": [],
+     "endings": [
+      29
+     ]
+    },
+    {
+     "chunk": "scene:132:F29",
+     "blockers": [],
+     "endings": [
+      29
+     ]
+    },
+    {
+     "chunk": "scene:132:F36",
+     "blockers": [],
+     "endings": [
+      29
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:132:F22",
+   "pendingRemaining": []
+  },
+  {
+   "scene": 150,
+   "endingIds": [
+    30
+   ],
+   "sceneChunks": [
+    {
+     "chunk": "scene:150:F31",
+     "blockers": [],
+     "endings": [
+      30
+     ]
+    }
+   ],
+   "minBlockers": [],
+   "minChunk": "scene:150:F31",
+   "pendingRemaining": []
+  }
+ ],
+ "censusCheck": {
+  "appearanceMismatches": [],
+  "proseNote": "COVERAGE.md section 2 was regenerated from the fixture post-landing (drain-ranked over the fixpoint); the appearance table it replaced is superseded, not preserved."
+ }
+}

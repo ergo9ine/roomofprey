@@ -1,0 +1,204 @@
+{
+  "pack": 4,
+  "binary": ".analysis/rop4/native/libroomofprey4.arm32",
+  "sceneRecord": ".analysis/rop4/analysis/records/0980-e7806031.bin",
+  "frame": {
+    "index": 6,
+    "class": "CollectDetail",
+    "ctor": "0x54e88",
+    "vtable": "0xf0bd8",
+    "vtableBase": "0xe46e8",
+    "allocBytes": 232,
+    "allocAddr": "0x98650",
+    "sceneIndex": 6,
+    "sceneSetupAddr": "0x98288"
+  },
+  "scene": {
+    "index": 6,
+    "name": "6_COLLEC_DTAIL",
+    "startOffset": 5040,
+    "endOffset": 5611,
+    "byteSize": 571,
+    "compCount": 20,
+    "comps": [
+      { "comp": 0, "name": "01_m_bg", "art": 54, "frames": 0, "dx": 0, "dy": 0, "w": 0, "h": 0 },
+      { "comp": 1, "name": "03_i_btn_back", "art": 54, "frames": 0, "dx": 0, "dy": 0, "w": 0, "h": 0 },
+      { "comp": 2, "name": "04_c_detailbg", "art": 35, "frames": 0, "dx": 0, "dy": 0, "w": 0, "h": 0 },
+      { "comp": 3, "name": "04_c_chain", "art": 34, "frames": 0, "dx": 0, "dy": 0, "w": 0, "h": 0 },
+      { "comp": 4, "name": "04_c_m_pro", "art": 30, "frames": 1, "dx": 4, "dy": 2, "w": 43, "h": 26 },
+      { "comp": 5, "name": "04_c_m_key", "art": 31, "frames": 1, "dx": 5, "dy": 8, "w": 42, "h": 25 },
+      { "comp": 6, "name": "04_c_m_end", "art": 32, "frames": 1, "dx": 4, "dy": 4, "w": 42, "h": 24 },
+      { "comp": 7, "name": "04_c_m_miss", "art": 33, "frames": 1, "dx": 4, "dy": 3, "w": 43, "h": 25 },
+      { "comp": 8, "name": "04_c_titlbg", "art": 75, "frames": 0, "dx": 0, "dy": 0, "w": 0, "h": 0 },
+      { "comp": 9, "name": "04_c_nextp", "art": 76, "frames": 1, "dx": 2, "dy": -5, "w": 34, "h": 72 },
+      { "comp": 10, "name": "04_c_prep", "art": 77, "frames": 1, "dx": 1, "dy": 0, "w": 35, "h": 72 },
+      { "comp": 11, "name": "04_c_tnextp", "art": 78, "frames": 1, "dx": 0, "dy": -3, "w": 36, "h": 35 },
+      { "comp": 12, "name": "04_c_tprep", "art": 79, "frames": 1, "dx": -4, "dy": -4, "w": 37, "h": 36 },
+      { "comp": 13, "name": "04_c_pic", "art": 80, "frames": 1, "dx": 0, "dy": 4, "w": 32, "h": 29 },
+      { "comp": 14, "name": "04_c_back", "art": 50, "frames": 1, "dx": 0, "dy": 1, "w": 49, "h": 21 },
+      { "comp": 15, "name": "00_c_close", "art": 2, "frames": 1, "dx": -9, "dy": -2, "w": 33, "h": 33 },
+      { "comp": 16, "name": "03_i_btn_next", "art": 54, "frames": 0, "dx": 0, "dy": 0, "w": 0, "h": 0 },
+      { "comp": 17, "name": "03_i_btn_pre", "art": 54, "frames": 0, "dx": 0, "dy": 0, "w": 0, "h": 0 },
+      { "comp": 18, "name": "04_c_prep02", "art": 77, "frames": 1, "dx": 1, "dy": 18, "w": 31, "h": 35 },
+      { "comp": 19, "name": "04_c_prep03", "art": 77, "frames": 1, "dx": 1, "dy": 18, "w": 31, "h": 35 }
+    ]
+  },
+  "appliedPcPlus8": [
+    { "site": "CreateFrame @0x97f88", "addls": "0x97fac", "base": "0x97fb4", "def": "0x98770" },
+    { "site": "CreateFrame scene setup @0x98090", "addls": "0x98090", "base": "0x98098", "def": "0x98120" },
+    { "site": "CollectDetail::Init @0x54954", "addls": "0x54a1c", "base": "0x54a24", "def": "0x54aac" },
+    { "site": "CollectDetail::PD_SetInfo @0x53558", "addls": "0x535c4", "base": "0x535cc", "def": "0x53774" },
+    { "site": "CollectDetail::onReleasedComponent @0x54120", "addls": "0x54164", "base": "0x5416c", "def": "0x54200" }
+  ],
+  "readers": {
+    "textTable": {
+      "source": "_cGVar->m_pCSVData [0xa8]->table [0x30]",
+      "rowWidth": 24,
+      "titleOffset": 4,
+      "titleFormat": "%02d.",
+      "titleFormatAddr": "0xe4a98",
+      "descUnlockedOffset": 12,
+      "lockedLookupTable": "_cGVar->m_pCSVData [0xa8]->table2 [0x1c]",
+      "lockedColIndex": 1,
+      "descLockedOffset": 12
+    },
+    "art": {
+      "offset": 20,
+      "type": "tailU16 (s16)",
+      "sevenArtEndings": {
+        "6": 23,
+        "18": 58,
+        "25": 88,
+        "36": 203,
+        "37": 287,
+        "38": 288,
+        "39": 211
+      }
+    },
+    "state": {
+      "reader": "GetSwitchEnd @0x90458",
+      "bank": "gd+0x100 (11 bytes, 2-bit MSB)",
+      "unlockedFlag": "[this+0xdd]",
+      "seenTransition": "SetSwitchEnd(id, 2) @0x92f7c fired at @0x5397c if switch == 1"
+    }
+  },
+  "paint": {
+    "preRender": {
+      "addr": "0x53390",
+      "color": "0xff000000",
+      "fill": "opaque black FillRect(0, 0, W, H)"
+    },
+    "postRender": {
+      "addr": "0x5438c",
+      "titleText": {
+        "xAnchor": "W/2 + 24",
+        "yAnchor": "H/2 - 62",
+        "fillColor": "0x00222222",
+        "outlineColor": "0x00cbc4ba"
+      },
+      "lockedHeader": {
+        "xAnchor": "W/2 - 76",
+        "yAnchor": "H/2 - 27",
+        "fillColor": "0x00260b00",
+        "outlineColor": "0x00645a4e"
+      },
+      "lockedBody": {
+        "xAnchor": "W/2 - 76",
+        "yAnchor": "H/2 - 5",
+        "maxWrapWidth": 220,
+        "fillColor": "0x00260b00",
+        "outlineColor": "0x00645a4e"
+      },
+      "unlockedBody": {
+        "xAnchor": "W/2 - 76",
+        "yAnchor": "H/2 - 5",
+        "maxWrapWidth": 220,
+        "fillColor": "0x00222222",
+        "outlineColor": "0x00948b7f"
+      },
+      "pictureZoom": {
+        "dimAlpha": 190,
+        "xAnchor": "W/2 + 25",
+        "yAnchor": "H/2",
+        "compOnTop": 14
+      }
+    }
+  },
+  "touch": {
+    "onReleasedComponent": "0x54120",
+    "arms": [
+      { "comp": 4, "name": "04_c_m_pro", "verb": 5, "target": 4, "screen": "ProfileBase", "addr": "0x541d8" },
+      { "comp": 5, "name": "04_c_m_key", "verb": 5, "target": 7, "screen": "Keyword", "addr": "0x541ec" },
+      { "comp": 6, "name": "04_c_m_end", "verb": 5, "target": 8, "screen": "ColEnd", "addr": "0x54290" },
+      { "comp": 7, "name": "04_c_m_miss", "verb": 5, "target": 9, "screen": "Mission", "addr": "0x542d0" },
+      { "comp": 8, "name": "04_c_titlbg", "verb": null, "target": null, "screen": "inert", "addr": "0x54200" },
+      { "comp": 9, "name": "04_c_nextp", "verb": null, "target": null, "screen": "paging", "addr": "0x541b4" },
+      { "comp": 10, "name": "04_c_prep", "verb": null, "target": null, "screen": "paging", "addr": "0x541b4" },
+      { "comp": 11, "name": "04_c_tnextp", "verb": null, "target": null, "screen": "prev-ending (PD_SetInfo 0xb)", "addr": "0x542b8" },
+      { "comp": 12, "name": "04_c_tprep", "verb": null, "target": null, "screen": "next-ending (PD_SetInfo 0xc)", "addr": "0x54264" },
+      { "comp": 13, "name": "04_c_pic", "verb": 2, "target": 2, "screen": "fullscreen picture view", "addr": "0x54208" },
+      { "comp": 14, "name": "04_c_back", "verb": 3, "target": "caller", "screen": "pop back to caller (ColEnd 8)", "addr": "0x54240" },
+      { "comp": 15, "name": "00_c_close", "verb": 4, "target": 2, "screen": "TopState root", "addr": "0x542a4" }
+    ]
+  },
+  "classifications": {
+    "IMMEDIATE": [
+      "comp bounds cmp #0xb @0x54160",
+      "opaque black 0xff000000 @0x533a4",
+      "locked text color 0x260b00 @0x54430",
+      "dim overlay alpha 0xbe (190) @0x54508",
+      "title text x off +0x18, y off -0x3e",
+      "body text x off -0x4c, y off -0x1b / -0x5",
+      "body wrap width 0xdc (220)",
+      "picture x off +0x19",
+      "ChangeFrame targets (5,4), (5,7), (5,8), (5,9), (2,2), (4,2)"
+    ],
+    "CONSTANT-RAM": [
+      "jump table @0x97fb4 (CreateFrame)",
+      "jump table @0x98098 (CreateFrame scene setup)",
+      "jump table @0x54a24 (CollectDetail::Init)",
+      "jump table @0x535c8 (CollectDetail::PD_SetInfo)",
+      "jump table @0x5416c (CollectDetail::onReleasedComponent)",
+      "color pool @0x547e8..0x54800 (#222222, #cbc4ba, #645a4e, #948b7f)",
+      "format string '%02d.' @0xe4a98",
+      "scene 6 blob in df1882_0 (offset 5040..5611, 20 comps)",
+      "CSVData ending catalog df1588 (stride 24)"
+    ],
+    "DEVICE-DERIVED": [
+      "graphics width/height halves live: [graphics+0x20] >> 1 and [graphics+0x24] >> 1 (@0x543e4/@0x543e8, @0x54464/@0x54468, @0x544d4/@0x544d8, @0x54540/@0x5454c)"
+    ]
+  },
+  "wordTable": {
+    "0x97fac": "908ff100", "0x97fb4": "ea0001e2", "0x97fcc": "ea00019d",
+    "0x98650": "e3a000e8", "0x98654": "ebff23ae", "0x9865c": "ebfef209",
+    "0x9808c": "e356001d", "0x98090": "908ff106", "0x980b0": "ea000074",
+    "0x98288": "e1a00004", "0x9828c": "e3a01006", "0x98294": "ebfec80d",
+    "0x54e88": "e92d4070", "0x54954": "e3a03000", "0x54a18": "e3530004",
+    "0x54a1c": "908ff103", "0x54a30": "ea00002e", "0x54afc": "e7957006",
+    "0x54b04": "eb01f82a", "0x54b10": "e1c40eb2", "0x54aec": "eafffa99",
+    "0x53558": "e92d4ff0", "0x535c0": "e3580004", "0x535c4": "908ff108",
+    "0x535d8": "ea0000bf", "0x53928": "eb00f2ca", "0x53938": "e5c430dd",
+    "0x5393c": "05c400dd", "0x5397c": "eb00fd7e", "0x539c0": "e59f16cc",
+    "0x539d4": "e2822001", "0x539d8": "eb021fea", "0x53a08": "ebff8a6f",
+    "0x53a3c": "e58420cc", "0x53a58": "e58400d0", "0x53a68": "e1d331b4",
+    "0x53a78": "e1c43eb0", "0x53a88": "ebffd64e", "0x533a4": "e3a014ff",
+    "0x533b0": "e5942024", "0x533b4": "e5943020", "0x543b0": "e59f1438",
+    "0x543bc": "e59f1430", "0x543ec": "e28bb018", "0x543f0": "e249903e",
+    "0x5441c": "eb00a532", "0x54430": "e3a01826", "0x54434": "e2811c0b",
+    "0x54444": "e59f13ac", "0x5446c": "e241104c", "0x54470": "e242201b",
+    "0x5447c": "e59f136c", "0x5448c": "e59f1368", "0x544e0": "e241104c",
+    "0x544e8": "e2422005", "0x544ec": "e3a030dc", "0x544f4": "eb00a409",
+    "0x54508": "e3a000be", "0x54548": "e2822019", "0x54558": "eb012892",
+    "0x54564": "e3a0200e", "0x54570": "eaffd4fb", "0x547f0": "00222222",
+    "0x547f4": "00cbc4ba", "0x547f8": "00645a4e", "0x547fc": "00948b7f",
+    "0x54120": "e5d03094", "0x54140": "e351000e", "0x5415c": "e2466004",
+    "0x54160": "e356000b", "0x54164": "908ff106", "0x541d8": "e3a00005",
+    "0x541dc": "e3a01004", "0x541ec": "e3a00005", "0x541f0": "e3a01007",
+    "0x54290": "e3a00005", "0x54294": "e3a01008", "0x542d0": "e3a00005",
+    "0x542d4": "e3a01009", "0x54200": "e3a04000", "0x541b4": "e3a04001",
+    "0x54264": "e3a01004", "0x54274": "e3a0200c", "0x542b8": "e3a01008",
+    "0x542c8": "e3a0200b", "0x54240": "e5d53094", "0x542e4": "e3a00003",
+    "0x542a4": "e3a00004", "0x542a8": "e3a01002", "0x54304": "e1d52eb0",
+    "0x54308": "e3a00002", "0x5431c": "eb010e29"
+  }
+}

@@ -1,0 +1,471 @@
+{
+ "ending": 19,
+ "status": "VERIFIED-MODEL",
+ "title": "입력 실패",
+ "section": 0,
+ "site": {
+  "scene": 82,
+  "funcChunk": 31,
+  "byteOffset": 172,
+  "op": 18,
+  "arg": 19
+ },
+ "needs": [
+  {
+   "kind": "cursor",
+   "value": 1,
+   "depth": 0
+  },
+  {
+   "kind": "item",
+   "id": 43,
+   "depth": 0
+  },
+  {
+   "kind": "useitemArm",
+   "id": 43,
+   "depth": 0
+  },
+  {
+   "kind": "event",
+   "id": 500,
+   "depth": 0
+  },
+  {
+   "kind": "usechar",
+   "id": 1,
+   "depth": 1
+  },
+  {
+   "kind": "item",
+   "id": 7,
+   "depth": 1
+  },
+  {
+   "kind": "useitemArm",
+   "id": 7,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 15,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 132,
+   "depth": 1
+  },
+  {
+   "kind": "item",
+   "id": 62,
+   "depth": 1
+  },
+  {
+   "kind": "useitemArm",
+   "id": 62,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 552,
+   "depth": 1
+  },
+  {
+   "kind": "select",
+   "idx": 214,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 178,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 518,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 486,
+   "depth": 1
+  },
+  {
+   "kind": "item",
+   "id": 119,
+   "depth": 1
+  },
+  {
+   "kind": "useitemArm",
+   "id": 119,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 519,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 488,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 37,
+   "depth": 1
+  },
+  {
+   "kind": "event",
+   "id": 109,
+   "depth": 1
+  },
+  {
+   "kind": "select",
+   "idx": 212,
+   "depth": 1
+  },
+  {
+   "kind": "select",
+   "idx": 213,
+   "depth": 1
+  },
+  {
+   "kind": "select",
+   "idx": 28,
+   "depth": 2
+  },
+  {
+   "kind": "select",
+   "idx": 29,
+   "depth": 2
+  },
+  {
+   "kind": "event",
+   "id": 13,
+   "depth": 2
+  },
+  {
+   "kind": "item",
+   "id": 9,
+   "depth": 2
+  },
+  {
+   "kind": "useitemArm",
+   "id": 9,
+   "depth": 2
+  },
+  {
+   "kind": "select",
+   "idx": 41,
+   "depth": 2
+  },
+  {
+   "kind": "event",
+   "id": 9,
+   "depth": 2
+  },
+  {
+   "kind": "event",
+   "id": 131,
+   "depth": 2
+  },
+  {
+   "kind": "item",
+   "id": 170,
+   "depth": 2
+  },
+  {
+   "kind": "useitemArm",
+   "id": 170,
+   "depth": 2
+  },
+  {
+   "kind": "item",
+   "id": 28,
+   "depth": 2
+  },
+  {
+   "kind": "useitemArm",
+   "id": 28,
+   "depth": 2
+  },
+  {
+   "kind": "event",
+   "id": 499,
+   "depth": 2
+  },
+  {
+   "kind": "item",
+   "id": 111,
+   "depth": 2
+  },
+  {
+   "kind": "useitemArm",
+   "id": 111,
+   "depth": 2
+  },
+  {
+   "kind": "event",
+   "id": 82,
+   "depth": 2
+  },
+  {
+   "kind": "event",
+   "id": 487,
+   "depth": 2
+  },
+  {
+   "kind": "select",
+   "idx": 44,
+   "depth": 2
+  },
+  {
+   "kind": "select",
+   "idx": 70,
+   "depth": 2
+  }
+ ],
+ "steps": [
+  {
+   "n": 0,
+   "beforeMap": 1,
+   "action": {
+    "enter": 82
+   },
+   "bank": {
+    "mapId": 82,
+    "wait": null,
+    "events": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     16
+    ],
+    "char": [
+     80
+    ],
+    "keyword": [
+     170,
+     168,
+     0,
+     0,
+     0,
+     32
+    ],
+    "select": [],
+    "situ": [],
+    "mission": [],
+    "profile": [
+     128,
+     0,
+     8
+    ],
+    "passChar": [
+     16
+    ],
+    "inventory": [
+     54,
+     0
+    ],
+    "heroChar": 0,
+    "useDataChar": 0,
+    "useData": [
+     -1,
+     -1
+    ],
+    "cursorType": 0,
+    "charHp": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "rTimerOn": false,
+    "tickTimeS": -1,
+    "tickEvtNum": -1,
+    "timerLimit": 0,
+    "profileEndings": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "clearCount": 0
+   }
+  },
+  {
+   "n": 1,
+   "beforeMap": 82,
+   "action": {
+    "door": 6
+   },
+   "bank": {
+    "mapId": 82,
+    "wait": "gameover",
+    "events": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     16
+    ],
+    "char": [
+     80
+    ],
+    "keyword": [
+     170,
+     168,
+     0,
+     0,
+     0,
+     32
+    ],
+    "select": [],
+    "situ": [],
+    "mission": [
+     16
+    ],
+    "profile": [
+     128,
+     0,
+     8
+    ],
+    "passChar": [
+     16
+    ],
+    "inventory": [
+     54,
+     0
+    ],
+    "heroChar": 0,
+    "useDataChar": 0,
+    "useData": [
+     -1,
+     -1
+    ],
+    "cursorType": 0,
+    "charHp": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "rTimerOn": false,
+    "tickTimeS": -1,
+    "tickEvtNum": -1,
+    "timerLimit": 0,
+    "profileEndings": [
+     0,
+     0,
+     8,
+     0
+    ],
+    "clearCount": 0
+   }
+  }
+ ],
+ "picks": [
+  0
+ ],
+ "openingBank": {
+  "mapId": 1,
+  "wait": null,
+  "events": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   16
+  ],
+  "char": [
+   80
+  ],
+  "keyword": [
+   170,
+   168,
+   0,
+   0,
+   0,
+   32
+  ],
+  "select": [],
+  "situ": [],
+  "mission": [],
+  "profile": [
+   128,
+   0,
+   8
+  ],
+  "passChar": [
+   16
+  ],
+  "inventory": [
+   54,
+   0
+  ],
+  "heroChar": 0,
+  "useDataChar": 0,
+  "useData": [
+   -1,
+   -1
+  ],
+  "cursorType": 0,
+  "charHp": [
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "rTimerOn": false,
+  "tickTimeS": -1,
+  "tickEvtNum": -1,
+  "timerLimit": 0,
+  "profileEndings": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "clearCount": 0
+ },
+ "terminal": {
+  "kind": "gameover",
+  "mapId": 82,
+  "gameoverId": 19,
+  "profileEndings": [
+   0,
+   0,
+   8,
+   0
+  ]
+ },
+ "navigation": {
+  "navigated": false,
+  "facadeEnters": 1,
+  "inEngineTransitions": 0
+ }
+}

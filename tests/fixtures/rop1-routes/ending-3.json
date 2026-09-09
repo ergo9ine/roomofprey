@@ -1,0 +1,275 @@
+{
+ "ending": 3,
+ "title": "남겨진 자",
+ "route": "ending-3 frozen route",
+ "subtitle": "엔딩3 [남겨진 자]",
+ "kind": "op54 ending-bit unlock + op18 gameover handoff (id 3)",
+ "status": "VERIFIED-MODEL",
+ "site": {
+  "scene": 107,
+  "funcChunk": 0,
+  "byteOffset": 140
+ },
+ "trigger": [
+  "entry chunk 0 of scene 107 (loader enter; no live hotspot needed)"
+ ],
+ "bankBit": {
+  "bankBytes": 3,
+  "lsbFirst": true,
+  "byte": 0,
+  "mask": 8,
+  "addressing": "byte=id>>3 bit=id&7 (profile getSwitchEnd/setSwitchEndOn)"
+ },
+ "prefix": {
+  "id": "startNewGame-enter-107",
+  "note": "startNewGame (map 105 -> drains to map 0 idle) -> one loader enter into scene 107 -> entry chunk 0 runs M107/F0 straight through op54[3] to the op18 gameover handoff. No selects, no minigames, no timer on this path (picks empty)."
+ },
+ "facade": "GameSession legal verbs only: startNewGame (Loader case 6), loadMap (loader-frame scene entry — the single documented hop; the in-engine move is op25 @mapLoad, unused here), advanceDialogue, dismissPopup, tick (+didRender for animation/title waits). No direct switch writes; every bit change is a VM opcode.",
+ "navigation": {
+  "navigated": false,
+  "inEngineTransitions": 0,
+  "facadeEnters": 1,
+  "note": "Single-scene terminal: the op54 site sits in the entered scene behind an empty entry gate, so no walk is needed. The 1 loader enter is the whole route."
+ },
+ "picks": [],
+ "openingBank": {
+  "mapId": 0,
+  "wait": null,
+  "events": [
+   2
+  ],
+  "under": [],
+  "char": [],
+  "quest": [],
+  "keywords": [
+   168,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   2
+  ],
+  "minimap": [
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   4
+  ],
+  "inventory": [],
+  "useData": [
+   -1,
+   -1,
+   -1
+  ],
+  "cursorType": 0,
+  "edgeMap": [
+   -1,
+   -1,
+   -1,
+   -1
+  ],
+  "doors": [
+   2
+  ],
+  "zones": [
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12
+  ],
+  "clearCount": 0,
+  "profileEndings": [
+   0,
+   0,
+   0
+  ]
+ },
+ "steps": [
+  {
+   "n": 0,
+   "beforeMap": 0,
+   "action": {
+    "opening": true
+   },
+   "bank": {
+    "mapId": 0,
+    "wait": null,
+    "events": [
+     2
+    ],
+    "under": [],
+    "char": [],
+    "quest": [],
+    "keywords": [
+     168,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     2
+    ],
+    "minimap": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     4
+    ],
+    "inventory": [],
+    "useData": [
+     -1,
+     -1,
+     -1
+    ],
+    "cursorType": 0,
+    "edgeMap": [
+     -1,
+     -1,
+     -1,
+     -1
+    ],
+    "doors": [
+     2
+    ],
+    "zones": [
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12
+    ],
+    "clearCount": 0,
+    "profileEndings": [
+     0,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "n": 1,
+   "beforeMap": 0,
+   "action": {
+    "enter": 107
+   },
+   "bank": {
+    "mapId": 107,
+    "wait": "gameover",
+    "events": [
+     2
+    ],
+    "under": [],
+    "char": [],
+    "quest": [],
+    "keywords": [
+     168,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     2
+    ],
+    "minimap": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     4
+    ],
+    "inventory": [],
+    "useData": [
+     -1,
+     -1,
+     -1
+    ],
+    "cursorType": 0,
+    "edgeMap": [
+     -1,
+     -1,
+     -1,
+     -1
+    ],
+    "doors": [],
+    "zones": [],
+    "clearCount": 0,
+    "profileEndings": [
+     8,
+     0,
+     0
+    ]
+   }
+  }
+ ],
+ "terminal": {
+  "kind": "gameover",
+  "mapId": 107,
+  "funcChunk": 0,
+  "opOffset": 144,
+  "gameoverId": 3,
+  "profileEndings": [
+   8,
+   0,
+   0
+  ]
+ }
+}

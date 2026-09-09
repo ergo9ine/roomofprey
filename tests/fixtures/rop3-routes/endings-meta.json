@@ -1,0 +1,155 @@
+{
+ "note": "vendored from public/assets3/content.json endings[] (id/section/title) — the d/DI_05 section column the op18/op95 cascade reads",
+ "endings": [
+  {
+   "id": 0,
+   "section": 0,
+   "title": "성급한 믿음"
+  },
+  {
+   "id": 1,
+   "section": 0,
+   "title": "신뢰 부족"
+  },
+  {
+   "id": 2,
+   "section": 0,
+   "title": "덧없는 물음"
+  },
+  {
+   "id": 3,
+   "section": 0,
+   "title": "반작용"
+  },
+  {
+   "id": 4,
+   "section": 0,
+   "title": "자유낙하"
+  },
+  {
+   "id": 5,
+   "section": 0,
+   "title": "영원한 순간"
+  },
+  {
+   "id": 6,
+   "section": 0,
+   "title": "무리수"
+  },
+  {
+   "id": 7,
+   "section": 0,
+   "title": "철의 세례"
+  },
+  {
+   "id": 8,
+   "section": 0,
+   "title": "Cut Off"
+  },
+  {
+   "id": 9,
+   "section": 0,
+   "title": "건맨"
+  },
+  {
+   "id": 10,
+   "section": 0,
+   "title": "신뢰 상실"
+  },
+  {
+   "id": 11,
+   "section": 0,
+   "title": "전기구이(1)"
+  },
+  {
+   "id": 12,
+   "section": 0,
+   "title": "전기구이(2)"
+  },
+  {
+   "id": 13,
+   "section": 0,
+   "title": "때이른 조우"
+  },
+  {
+   "id": 14,
+   "section": 0,
+   "title": "전기구이(3)"
+  },
+  {
+   "id": 15,
+   "section": 0,
+   "title": "반갑지 않은 만남"
+  },
+  {
+   "id": 16,
+   "section": 0,
+   "title": "그게나야2010"
+  },
+  {
+   "id": 17,
+   "section": 0,
+   "title": "통제불능"
+  },
+  {
+   "id": 18,
+   "section": 0,
+   "title": "지름길"
+  },
+  {
+   "id": 19,
+   "section": 0,
+   "title": "입력 실패"
+  },
+  {
+   "id": 20,
+   "section": 0,
+   "title": "전기구이(4)"
+  },
+  {
+   "id": 21,
+   "section": 0,
+   "title": "치명적 타이밍"
+  },
+  {
+   "id": 22,
+   "section": 0,
+   "title": "타임 오버"
+  },
+  {
+   "id": 23,
+   "section": 0,
+   "title": "추리 실패"
+  },
+  {
+   "id": 24,
+   "section": 1,
+   "title": "참극의 끝"
+  },
+  {
+   "id": 25,
+   "section": 0,
+   "title": "산화"
+  },
+  {
+   "id": 26,
+   "section": 2,
+   "title": "SIN"
+  },
+  {
+   "id": 27,
+   "section": 4,
+   "title": "Road To Perdition"
+  },
+  {
+   "id": 28,
+   "section": 3,
+   "title": "정신붕괴"
+  },
+  {
+   "id": 29,
+   "section": 3,
+   "title": "참극의 라디오"
+  }
+ ]
+}

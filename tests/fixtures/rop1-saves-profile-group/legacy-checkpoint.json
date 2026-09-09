@@ -1,0 +1,28 @@
+{
+  "format": "roomofprey-checkpoint-v1",
+  "version": 1,
+  "kind": "quick",
+  "slot": "quick:0",
+  "savedAt": "2026-09-20T00:00:00.000Z",
+  "fingerprint": "h53:legacy_manifest_hash_abc12345",
+  "catalogFormat": "roomofprey-catalogs-v1",
+  "checkpointVersion": 1,
+  "checkpoint": {
+    "version": 1,
+    "kind": "room-checkpoint",
+    "mapId": 0,
+    "route": 0,
+    "charBytes": [0, 0, 0, 0, 0, 0, 0],
+    "keywordBytes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    "questBytes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    "eventBytes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    "minimapBytes": [0, 0, 0, 0, 0, 0, 0, 0],
+    "npcSwitches": {},
+    "underBytes": [0, 0, 0],
+    "inventory": [1, 2],
+    "timer": { "minutes": 0, "running": false },
+    "timerRemainingMs": 90000
+  },
+  "playtimeMs": 123456,
+  "mapTitle": "5층 시작의 관"
+}

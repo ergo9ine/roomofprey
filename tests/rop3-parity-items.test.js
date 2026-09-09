@@ -1,0 +1,258 @@
+/** Pack-3 item-use parity pins (guest3.arm32).
+ *   I1 GameData_changeUseItem @0x4f6d4 copies _iCurPlayerIdx into the using-
+ *      character byte (strb [useData,#3] @0x4f710) whenever the u8 bag count
+ *      is NOT 1 (`lsl r0,r0,#0x18; cmp r0,#0x1000000 @0x4f6f8; beq @0x4f700`)
+ *      — an empty bag copies it too. The port copied it only for count > 0.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { runInNewContext } from 'node:vm';
+import { changeUseItemRoP3 } from '../src/game/rop3/items3.js';
+import { RoP3GameSession } from '../src/game/rop3/vm-rop3.js';
+import { ROP3_PACK } from '../src/game/registry.js';
+import * as W3 from '../src/game/rop3/world3.js';
+import { rop3QmCount, rop3QmKey, rop3QmSetState } from '../src/render/rop3/quickmenu.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const BIN_PATH = path.join(ROOT, '.analysis', 'rop3', 'native', 'guest3.arm32');
+const BIN = fs.existsSync(BIN_PATH) ? fs.readFileSync(BIN_PATH) : null;
+
+function itemSession(items) {
+  const map = { id: 0, imageId: 0, doors: [], conditions: { count: 1, chunks: [{ id: 0, position: 0, length: 1, hex: '00' }] }, functions: { count: 1, chunks: [{ id: 0, position: 0, length: 4, hex: '1f3c0001' }] }, strings: { count: 0, entries: [] } };
+  const s = new RoP3GameSession({ maps: [map], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]), gamePack: ROP3_PACK, clearCount: 0 });
+  s.enterMap(0);
+  s.game.itemSlots.fill(-1);
+  items.forEach((id, slot) => { s.game.itemSlots[slot] = id; });
+  return s;
+}
+
+const content = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/assets3/content.json'), 'utf8'));
+const recipeRows = (item) => content.items.find(r => r.id === item).mix.map(id => {
+  const r = id >= 0 ? content.recipes.find(row => row.id === id) : null;
+  return r ? { in0: r.in0, in1: r.in1, results: [r.result0, r.result1] } : null;
+});
+
+// Execute the shipped host bridge with a real session and catalog. This catches
+// discarded result selection / setItemCursor-only early returns in app.js.
+function itemMenu(s, held = 0, partner = 1) {
+  const q = { bag: Array.from({ length: 16 }, (_, i) => s.game.itemSlots[i] ?? -1),
+    sel: held, held6: held, cur0: partner, state: 2, cm: Array.from({ length: 5 }, () => [0, 0]) };
+  const shell = { leaf: { kind: 'item', qm: q, cursor: held } };
+  const source = fs.readFileSync(path.join(ROOT, 'src/app.js'), 'utf8');
+  const start = source.indexOf('    function rop3QmExec(');
+  const end = source.indexOf('    function rop3QmKeyNative(', start);
+  assert.ok(start >= 0 && end > start);
+  const ctx = () => ({ nt: s.wait === 'popup', checkGetItemList: () => {
+    s.dismissPopup(); return s.popup !== null ? 1 : 0;
+  } });
+  const exec = runInNewContext(`${source.slice(start, end)}\nrop3QmExec;`, {
+    canvas: { dataset: {} }, rop3: { session: s }, rop3Shell: shell,
+    rop3ItemEventOccur: false, rop3QmCount, rop3QmSetState, rop3QmCtx: ctx,
+    rop3QmClose: () => { shell.leaf = null; return 'closed'; },
+    rop3ItemData: { itemById: new Map(content.items.map(r => [r.id, r])),
+      recipeById: new Map(content.recipes.map(r => [r.id, r])),
+      disasmById: new Map(content.disassembly.map(r => [r.id, r])) },
+  });
+  return { q, shell, exec, dismiss: () => exec(rop3QmKey(q, -5, ctx()), 'notice') };
+}
+
+test('C13: native result callback calls first-slot lookup, changeItem, and signed disassembly getter', () => {
+  if (!BIN) return;
+  assert.equal(BIN.readUInt32LE(0x87d98), 0xebff8697, 'bl getItemSlotNum');
+  assert.equal(BIN.readUInt32LE(0x87dec), 0xebfeb8e0, 'bl Cursor_changeItem');
+  assert.equal(BIN.readUInt32LE(0x36188), 0xeb006551, 'bl changeUseItem');
+  assert.equal(BIN.readUInt32LE(0x3619c), 0xe5c32012, 'force TYPE 1');
+  assert.equal(BIN.readUInt32LE(0x6a828), 0xe1a00c40, 'asr result,#24: signed disassembly byte');
+  assert.equal(BIN.readUInt32LE(0x69e38), 0xe1a00848, 'pass last output despite ignored insert result');
+  assert.equal(BIN.readUInt32LE(0x42590), 0xe5d5201a, 'notice icon uses u8');
+  assert.equal(BIN.readUInt32LE(0x4259c), 0xe5d5001a, 'notice name uses u8');
+});
+
+test('C13: real host arms last result, selects first duplicate, and preserves the native actor rule through notices', () => {
+  for (const c of [
+    { items: [1, 2], held: 0, partner: 1, kind: 'merge', bag: [3], sel: 0, result: 3, actor: 9, notices: [3] },
+    { items: [2, 1], held: 0, partner: 1, kind: 'merge', bag: [3], sel: 0, result: 3, actor: 9, notices: [3] },
+    { items: [172, 111, 119], held: 1, partner: 2, kind: 'merge', bag: [172, 172], sel: 0, result: 172, actor: 2, notices: [172] },
+    { items: [26], held: 0, kind: 'disasm', bag: [25], sel: 0, result: 25, actor: 9, notices: [25] },
+    { items: [3], held: 0, kind: 'disasm', bag: [1, 2], sel: 1, result: 2, actor: 2, notices: [1, 2] },
+    { items: [119, 172], held: 1, kind: 'disasm', bag: [119, 111, 119], sel: 0, result: 119, actor: 2, notices: [111, 119] },
+  ]) {
+    const s = itemSession(c.items);
+    s.game.heroChar = 2;
+    s.game.useData = [c.items[c.held], 5];
+    s.game.useDataChar = 9;
+    s.setItemCursor(c.items[c.held], c.held);
+    W3.cursorSetShow(s.world3, 0);
+    const menu = itemMenu(s, c.held, c.partner);
+    const call = c.kind === 'merge' ? ['Item_processItemMerge', c.items[c.partner]] : ['Item_processItemDisAsm', 0, c.held];
+    assert.equal(menu.exec([call], 'test'), `qm:${c.kind}:notice`);
+    assert.deepEqual(s.game.itemSlots, c.bag);
+    assert.equal(menu.q.sel, c.sel);
+    assert.equal(menu.shell.leaf.cursor, c.sel);
+    assert.deepEqual(s.game.useData, [c.result, 5], 'mode byte is not a selected-slot writer');
+    assert.equal(s.game.useDataChar, c.actor);
+    assert.equal(s.game.cursorType, 1);
+    assert.equal(s.evaluateCondition({ code: 12, operands: [c.result], offset: 0 }, 0), true,
+      'the result can immediately take the native item-use branch');
+    assert.equal(W3.__bytes.rs16(s.world3.cur, W3.CUR.ITEM), c.result);
+    assert.equal(W3.__bytes.rs16(s.world3.cur, W3.CUR.SLOT), c.sel);
+    assert.equal(s.world3.cur[W3.CUR.SHOW], 0, 'success does not show the room cursor beneath the notice');
+    for (const notice of c.notices) {
+      assert.equal(s.popup.itemId, notice);
+      menu.dismiss();
+    }
+    assert.equal(menu.shell.leaf, null);
+    assert.deepEqual(s.game.useData, [c.result, 5], 'notice drain does not overwrite the success arm');
+    assert.equal(s.game.useDataChar, c.actor);
+    assert.equal(s.game.cursorType, 1);
+  }
+});
+
+test('C13: signed 131/146 keep sel=-1 through the notices, then QuickMenu_KeyPressed re-arms bag[count-1]', () => {
+  for (const c of [
+    { items: [136], bag: [131], result: -125, notices: [131] },
+    { items: [151], bag: [146], result: -110, notices: [146] },
+    { items: [172, ...Array.from({ length: 15 }, (_, i) => i + 10)],
+      bag: [...Array.from({ length: 15 }, (_, i) => i + 10), 111], result: 119, notices: [111, 119] },
+  ]) {
+    const s = itemSession(c.items);
+    s.game.useData = [c.items[0], 5];
+    s.game.useDataChar = 9;
+    s.setItemCursor(c.items[0], 0);
+    const menu = itemMenu(s);
+    assert.equal(menu.exec([['Item_processItemDisAsm', 0, 0]], 'test'), 'qm:disasm:notice');
+    assert.deepEqual(s.game.itemSlots, c.bag);
+    assert.equal(menu.q.sel, -1);
+    assert.equal(menu.shell.leaf.cursor, -1);
+    assert.equal(s.game.cursorType, 0);
+    assert.equal(W3.__bytes.rs16(s.world3.cur, W3.CUR.ITEM), -1);
+    assert.deepEqual(s.game.useData, [c.items[0], 5], 'no fabricated item or actor replaces native adjacent-memory read');
+    assert.equal(s.game.useDataChar, 9);
+    assert.ok(s.effects.some(e => e.type === 'itemResultUnavailable' && e.result === c.result && e.selection === -1));
+    for (const notice of c.notices) {
+      assert.equal(s.popup.itemId, notice, 'native notices survive even a dropped insertion');
+      menu.dismiss();
+    }
+    assert.equal(menu.shell.leaf, null);
+    // ORIGINAL-BUG S06-06: QuickMenu_KeyPressed @0x89b18-@0x89b54: once the
+    // get-list drains the native unconditionally reads Item_getItem(Item_getCountAll()-1)
+    // and calls Cursor_setItemCursor(item, count-1) @0x35a68; a non-empty bag
+    // therefore arms TYPE 1 with the LAST bag item, whatever the transient
+    // signed selection was. useData/useDataChar stay untouched (no
+    // changeUseItem on this path).
+    const last = c.bag[c.bag.length - 1];
+    assert.equal(menu.q.sel, -1, 'the transient MergeDisasmSuc selection was -1');
+    assert.equal(s.game.cursorType, 1, 'the final notice tail re-arms an item cursor');
+    assert.deepEqual(s.game.useData, [c.items[0], 5], 'Cursor_setItemCursor does not rewrite useData');
+    assert.equal(s.game.useDataChar, 9);
+    // Code 12 = cursorType==1 && useData.item == op (@0x4b37c). The S06-06
+    // tail leaves TYPE 1 armed over the unchanged stale useData, so the
+    // original reads this condition TRUE even though the result was dropped.
+    assert.equal(s.evaluateCondition({ code: 12, operands: [c.items[0]], offset: 0 }, 0), true,
+      'ORIGINAL-BUG S06-06: the re-armed bag tail leaves stale useData armed');
+    assert.equal(W3.__bytes.rs16(s.world3.cur, W3.CUR.ITEM), last, 'bag[count-1]');
+    assert.equal(W3.__bytes.rs16(s.world3.cur, W3.CUR.SLOT), c.bag.length - 1);
+  }
+});
+
+test('C12: all 56 native recipes accept both input orders through the held mix slots', () => {
+  if (BIN) {
+    assert.equal(BIN.readUInt32LE(0x6a7f4), 0xe1500004, 'compare input0 to held');
+    assert.equal(BIN.readUInt32LE(0x6a7f8), 0x1a000003, 'otherwise return input0');
+    assert.equal(BIN.readUInt32LE(0x6a800), 0xe3a01001, 'equal: read input1');
+    assert.equal(BIN.readUInt32LE(0x6a09c), 0xeb0001cd, 'setMergedItem calls getMixedOtherIdx');
+  }
+  const recipes = content.recipes.filter(r => r.id < 56);
+  assert.equal(recipes.length, 56);
+  for (const r of recipes) {
+    for (const [held, partner] of [[r.in0, r.in1], [r.in1, r.in0]]) {
+      const s = itemSession([held, partner]);
+      const out = s.confirmItemMerge(0, 1, recipeRows(held));
+      assert.equal(out.merged, true, `recipe ${r.id}: ${held}+${partner}`);
+      assert.deepEqual(s.game.itemSlots.filter(id => id >= 0), [r.result0, r.result1].filter(id => id !== -1));
+      assert.equal(s.game.swMissionBytes[0] & 1, 1, 'native m0 tail');
+    }
+  }
+});
+
+test('C12: first held-slot match wins, using the literal native other-input rule', () => {
+  const s = itemSession([2, 1]);
+  const rows = [null, { in0: 1, in1: 2, results: [3, -1] }, { in0: 2, in1: 1, results: [9, -1] }];
+  assert.equal(s.confirmItemMerge(0, 1, rows).result, 3);
+  // getMixedOtherIdx does not validate input1 against held in its != arm.
+  const odd = itemSession([99, 1]);
+  assert.equal(odd.confirmItemMerge(0, 1, [rows[1]]).result, 3);
+  const absent = itemSession([2, 1]);
+  assert.equal(absent.confirmItemMerge(0, 1, [null, null, null, null]).merged, false,
+    'a recipe in the partner catalog must not supplement the supplied held slots');
+  assert.deepEqual(absent.game.itemSlots.filter(id => id >= 0), [2, 1]);
+});
+
+test('C12: both results -1 fail before consumption, notices and mission; do not try later slots', () => {
+  if (BIN) assert.equal(BIN.readUInt32LE(0x69f30), 0x0affffe9, 'beq state-4 failure before removals');
+  const s = itemSession([1, 2]);
+  const out = s.confirmItemMerge(0, 1, [
+    { in0: 1, in1: 2, results: [-1, -1] }, { in0: 1, in1: 2, results: [3, -1] },
+  ]);
+  assert.equal(out.merged, false);
+  assert.deepEqual(s.game.itemSlots.filter(id => id >= 0), [1, 2]);
+  assert.equal(s.wait, null);
+  assert.equal(s.game.swMissionBytes[0] & 1, 0);
+  assert.ok(!s.effects.some(e => e.type === 'combine' || e.type === 'itemNotify' || e.type === 'missionSwitch'));
+});
+
+test('I1: changeUseItem mirrors the hero unless the bag holds exactly one item', (t) => {
+  if (BIN) {
+    assert.equal(BIN.readUInt32LE(0x4f6ec), 0xe1a00c00, 'lsl r0,r0,#0x18 (u8 count)');
+    assert.equal(BIN.readUInt32LE(0x4f6f8), 0xe3500401, 'cmp r0,#0x1000000 (count == 1)');
+    assert.equal(BIN.readUInt32LE(0x4f700), 0x0a000003, 'beq @0x4f714 (skip the mirror)');
+    assert.equal(BIN.readUInt32LE(0x4f710), 0xe5c23003, 'strb r3,[r2,#3] (useData+3 := _iCurPlayerIdx)');
+  } else t.diagnostic('guest ELF not present — word pins skipped');
+  const game = (slots) => ({ itemSlots: slots, useData: [-1, -1], useDataChar: 9, heroChar: 2, cursorType: 0 });
+  for (const [slots, mirrored] of [[[], true], [[5], false], [[5, 6], true]]) {
+    const g = game(slots);
+    changeUseItemRoP3(g, 5);
+    assert.equal(g.useDataChar, mirrored ? 2 : 9, `bag of ${slots.length}: hero ${mirrored ? 'mirrored' : 'kept'}`);
+  }
+});
+
+test('I2: a two-result disassembly / merge shows one item-get notice per result (Item_setNotifyItem @0x69ce8 + Item_checkGetItemList @0x69d2c)', async (t) => {
+  if (BIN) {
+    // disasm: setNotifyItem(count, output0) @0x69e58; merge: setNotifyItem(1, result0) @0x69f98 + _iMixedItem = result1 @0x69fc4
+    assert.equal(BIN.readUInt32LE(0x69e58) >>> 24, 0xeb, 'bl Item_setNotifyItem @0x69e58');
+    assert.equal(BIN.readUInt32LE(0x69d0c), 0xe5cce000, 'strb lr,[ip] (_cntGetItem := count-1) @0x69d0c');
+    assert.equal(BIN.readUInt32LE(0x69fc4), 0xe1c380b0, 'strh r8,[r3] (_iMixedItem := result1) @0x69fc4');
+    assert.equal(BIN.readUInt32LE(0x89ab8) >>> 24, 0xeb, 'QuickMenu_KeyPressed OK -> bl Item_checkGetItemList @0x89ab8');
+  } else t.diagnostic('guest ELF not present — word pins skipped');
+  const { RoP3GameSession } = await import('../src/game/rop3/vm-rop3.js');
+  const { ROP3_PACK } = await import('../src/game/registry.js');
+  const mk = () => {
+    const map = { id: 0, imageId: 0, doors: [], conditions: { count: 1, chunks: [{ id: 0, position: 0, length: 1, hex: '00' }] }, functions: { count: 1, chunks: [{ id: 0, position: 0, length: 4, hex: '1f3c0001' }] }, strings: { count: 0, entries: [] } };
+    const s = new RoP3GameSession({ maps: [map], sprites: [], imageDimensions: new Map([[0, { w: 275, h: 206 }]]), gamePack: ROP3_PACK, clearCount: 0 });
+    s.enterMap(0);
+    s.game.itemSlots.fill(-1);
+    s.game.itemSlots[0] = 5;
+    s.game.itemSlots[1] = 6;
+    return s;
+  };
+  for (const [label, run, want] of [
+    ['disassemble', (s) => s.confirmItemDisassemble(0, { id: 3, outputs: [11, 12] }), [11, 12]],
+    ['merge', (s) => s.confirmItemMerge(0, 1, [{ in0: 5, in1: 6, results: [21, 22] }]), [21, 22]],
+  ]) {
+    const s = mk();
+    run(s);
+    assert.equal(s.game.useData[0], want[1], `${label}: last result armed before the first notice`);
+    assert.equal(s.wait, 'popup', `${label}: the first notice opens`);
+    assert.equal(s.popup.itemId, want[0], `${label}: result 0 first`);
+    s.dismissPopup();
+    assert.equal(s.wait, 'popup', `${label}: the OK opens the second notice (Item_checkGetItemList)`);
+    assert.equal(s.popup.itemId, want[1], `${label}: then result 1`);
+    s.dismissPopup();
+    assert.equal(s.popup, null, `${label}: the last OK closes the descriptor`);
+    assert.equal(s.wait, null, `${label}: the wait clears at the key (isNtPopup @0x41a14)`);
+    assert.equal(s.game.useData[0], want[1], `${label}: last result arm survives both notices`);
+  }
+});

@@ -1,0 +1,4964 @@
+{
+ "format": "roomofprey4-unreferenced-wires-v1",
+ "record": "df1882_0",
+ "size": 19718,
+ "scenes": [
+  {
+   "scene": 0,
+   "name": "0_COMMON",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "00_c_pop_bg",
+     "wire": 3,
+     "frames": 0,
+     "at": "0x1e"
+    },
+    {
+     "comp": 1,
+     "label": "00_c_popclos",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x35"
+    },
+    {
+     "comp": 2,
+     "label": "00_c_pops_g",
+     "wire": 0,
+     "frames": 0,
+     "at": "0x55"
+    },
+    {
+     "comp": 3,
+     "label": "00_c_pops_q",
+     "wire": 0,
+     "frames": 0,
+     "at": "0x6c"
+    },
+    {
+     "comp": 4,
+     "label": "00_c_icontalk",
+     "wire": 1,
+     "frames": 1,
+     "at": "0x83"
+    },
+    {
+     "comp": 5,
+     "label": "01_m_bg",
+     "wire": 8,
+     "frames": 1,
+     "at": "0xa4"
+    },
+    {
+     "comp": 6,
+     "label": "01_m_hand",
+     "wire": 9,
+     "frames": 1,
+     "at": "0xbf"
+    },
+    {
+     "comp": 7,
+     "label": "01_m_chang",
+     "wire": 10,
+     "frames": 1,
+     "at": "0xdc"
+    },
+    {
+     "comp": 8,
+     "label": "01_m_inven",
+     "wire": 11,
+     "frames": 1,
+     "at": "0xfa"
+    },
+    {
+     "comp": 9,
+     "label": "01_m_collect",
+     "wire": 12,
+     "frames": 1,
+     "at": "0x118"
+    },
+    {
+     "comp": 10,
+     "label": "01_m_time",
+     "wire": 13,
+     "frames": 1,
+     "at": "0x138"
+    },
+    {
+     "comp": 11,
+     "label": "01_m_map",
+     "wire": 14,
+     "frames": 1,
+     "at": "0x155"
+    },
+    {
+     "comp": 12,
+     "label": "01_m_menu",
+     "wire": 15,
+     "frames": 1,
+     "at": "0x171"
+    },
+    {
+     "comp": 13,
+     "label": "06_system",
+     "wire": 87,
+     "frames": 4,
+     "at": "0x18e"
+    },
+    {
+     "comp": 14,
+     "label": "00_c_delivery",
+     "wire": 114,
+     "frames": 0,
+     "at": "0x1c3"
+    },
+    {
+     "comp": 15,
+     "label": "00_c_system_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x1dc"
+    },
+    {
+     "comp": 16,
+     "label": "00_saveicon",
+     "wire": 90,
+     "frames": 1,
+     "at": "0x201"
+    },
+    {
+     "comp": 17,
+     "label": "03_i_btn_back",
+     "wire": 20,
+     "frames": 1,
+     "at": "0x220"
+    },
+    {
+     "comp": 18,
+     "label": "loading",
+     "wire": 168,
+     "frames": 0,
+     "at": "0x241"
+    },
+    {
+     "comp": 19,
+     "label": "btn_ok",
+     "wire": 102,
+     "frames": 1,
+     "at": "0x254"
+    },
+    {
+     "comp": 20,
+     "label": "btn_no",
+     "wire": 103,
+     "frames": 1,
+     "at": "0x26e"
+    }
+   ]
+  },
+  {
+   "scene": 1,
+   "name": "1_TALK WINDOW",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "02_t_bg",
+     "wire": 16,
+     "frames": 0,
+     "at": "0x299"
+    },
+    {
+     "comp": 1,
+     "label": "02_t_nmbg_l",
+     "wire": 17,
+     "frames": 0,
+     "at": "0x2ac"
+    },
+    {
+     "comp": 2,
+     "label": "02_t_nmbg_r",
+     "wire": 18,
+     "frames": 0,
+     "at": "0x2c3"
+    },
+    {
+     "comp": 3,
+     "label": "02_t_next",
+     "wire": 21,
+     "frames": 1,
+     "at": "0x2da"
+    },
+    {
+     "comp": 4,
+     "label": "02_t_pre",
+     "wire": 23,
+     "frames": 1,
+     "at": "0x2f7"
+    },
+    {
+     "comp": 5,
+     "label": "02_t_nextpage",
+     "wire": 22,
+     "frames": 1,
+     "at": "0x313"
+    },
+    {
+     "comp": 6,
+     "label": "01_m_bg",
+     "wire": 8,
+     "frames": 1,
+     "at": "0x334"
+    },
+    {
+     "comp": 7,
+     "label": "01_m_hand",
+     "wire": 9,
+     "frames": 0,
+     "at": "0x34f"
+    },
+    {
+     "comp": 8,
+     "label": "01_m_chang",
+     "wire": 10,
+     "frames": 0,
+     "at": "0x364"
+    },
+    {
+     "comp": 9,
+     "label": "01_m_inven",
+     "wire": 11,
+     "frames": 0,
+     "at": "0x37a"
+    },
+    {
+     "comp": 10,
+     "label": "01_m_collect",
+     "wire": 12,
+     "frames": 0,
+     "at": "0x390"
+    },
+    {
+     "comp": 11,
+     "label": "01_m_time",
+     "wire": 13,
+     "frames": 0,
+     "at": "0x3a8"
+    },
+    {
+     "comp": 12,
+     "label": "01_m_map",
+     "wire": 14,
+     "frames": 0,
+     "at": "0x3bd"
+    },
+    {
+     "comp": 13,
+     "label": "01_m_menu",
+     "wire": 15,
+     "frames": 0,
+     "at": "0x3d1"
+    },
+    {
+     "comp": 14,
+     "label": "02_t_skip",
+     "wire": 19,
+     "frames": 1,
+     "at": "0x3e6"
+    },
+    {
+     "comp": 15,
+     "label": "00_c_choice2",
+     "wire": 4,
+     "frames": 2,
+     "at": "0x403"
+    },
+    {
+     "comp": 16,
+     "label": "00_c_choice2t",
+     "wire": 5,
+     "frames": 2,
+     "at": "0x42b"
+    },
+    {
+     "comp": 17,
+     "label": "00_c_choice3",
+     "wire": 6,
+     "frames": 3,
+     "at": "0x454"
+    },
+    {
+     "comp": 18,
+     "label": "00_c_choice3t",
+     "wire": 7,
+     "frames": 3,
+     "at": "0x484"
+    },
+    {
+     "comp": 19,
+     "label": "03_i_btn_back",
+     "wire": 20,
+     "frames": 1,
+     "at": "0x4b5"
+    },
+    {
+     "comp": 20,
+     "label": "02_t_next_",
+     "wire": 21,
+     "frames": 1,
+     "at": "0x4d6"
+    },
+    {
+     "comp": 21,
+     "label": "02_t_pre_",
+     "wire": 23,
+     "frames": 1,
+     "at": "0x4f4"
+    },
+    {
+     "comp": 22,
+     "label": "btn_ok",
+     "wire": 151,
+     "frames": 1,
+     "at": "0x511"
+    },
+    {
+     "comp": 23,
+     "label": "timer",
+     "wire": 150,
+     "frames": 0,
+     "at": "0x52b"
+    },
+    {
+     "comp": 24,
+     "label": "00_c_popb",
+     "wire": 3,
+     "frames": 0,
+     "at": "0x53c"
+    },
+    {
+     "comp": 25,
+     "label": "00_c_popclos",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x551"
+    },
+    {
+     "comp": 26,
+     "label": "info",
+     "wire": 152,
+     "frames": 1,
+     "at": "0x571"
+    }
+   ]
+  },
+  {
+   "scene": 2,
+   "name": "2_TALK_QUARRAL",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "05_tkq_chbg1",
+     "wire": 82,
+     "frames": 0,
+     "at": "0x59b"
+    },
+    {
+     "comp": 1,
+     "label": "05_tkq_chbg2",
+     "wire": 83,
+     "frames": 0,
+     "at": "0x5b3"
+    },
+    {
+     "comp": 2,
+     "label": "05_tkq_chvs",
+     "wire": 86,
+     "frames": 0,
+     "at": "0x5cb"
+    },
+    {
+     "comp": 3,
+     "label": "05_tkq_gauge",
+     "wire": 81,
+     "frames": 0,
+     "at": "0x5e2"
+    },
+    {
+     "comp": 4,
+     "label": "02_t_bg",
+     "wire": 16,
+     "frames": 0,
+     "at": "0x5fa"
+    },
+    {
+     "comp": 5,
+     "label": "05_tkq_nmbg1",
+     "wire": 84,
+     "frames": 0,
+     "at": "0x60d"
+    },
+    {
+     "comp": 6,
+     "label": "05_tkq_nmbg2",
+     "wire": 85,
+     "frames": 0,
+     "at": "0x625"
+    },
+    {
+     "comp": 7,
+     "label": "01_m_bg",
+     "wire": 8,
+     "frames": 1,
+     "at": "0x63d"
+    },
+    {
+     "comp": 8,
+     "label": "01_m_hand",
+     "wire": 9,
+     "frames": 0,
+     "at": "0x658"
+    },
+    {
+     "comp": 9,
+     "label": "01_m_chang",
+     "wire": 10,
+     "frames": 0,
+     "at": "0x66d"
+    },
+    {
+     "comp": 10,
+     "label": "01_m_inven",
+     "wire": 11,
+     "frames": 0,
+     "at": "0x683"
+    },
+    {
+     "comp": 11,
+     "label": "01_m_collect",
+     "wire": 12,
+     "frames": 0,
+     "at": "0x699"
+    },
+    {
+     "comp": 12,
+     "label": "01_m_time",
+     "wire": 13,
+     "frames": 0,
+     "at": "0x6b1"
+    },
+    {
+     "comp": 13,
+     "label": "01_m_map",
+     "wire": 14,
+     "frames": 0,
+     "at": "0x6c6"
+    },
+    {
+     "comp": 14,
+     "label": "01_m_menu",
+     "wire": 15,
+     "frames": 0,
+     "at": "0x6da"
+    },
+    {
+     "comp": 15,
+     "label": "00_c_choice2",
+     "wire": 153,
+     "frames": 2,
+     "at": "0x6ef"
+    },
+    {
+     "comp": 16,
+     "label": "00_c_choice3",
+     "wire": 154,
+     "frames": 3,
+     "at": "0x717"
+    },
+    {
+     "comp": 17,
+     "label": "02_t_skip",
+     "wire": 19,
+     "frames": 1,
+     "at": "0x747"
+    },
+    {
+     "comp": 18,
+     "label": "02_t_nextpage",
+     "wire": 22,
+     "frames": 1,
+     "at": "0x764"
+    },
+    {
+     "comp": 19,
+     "label": "02_t_next",
+     "wire": 21,
+     "frames": 1,
+     "at": "0x785"
+    },
+    {
+     "comp": 20,
+     "label": "02_t_pre",
+     "wire": 23,
+     "frames": 1,
+     "at": "0x7a2"
+    },
+    {
+     "comp": 21,
+     "label": "info",
+     "wire": 152,
+     "frames": 1,
+     "at": "0x7be"
+    },
+    {
+     "comp": 22,
+     "label": "00_c_popb",
+     "wire": 3,
+     "frames": 0,
+     "at": "0x7d6"
+    },
+    {
+     "comp": 23,
+     "label": "00_c_popclos",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x7eb"
+    }
+   ]
+  },
+  {
+   "scene": 3,
+   "name": "3_INVENTORY",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "03_i_comment",
+     "wire": 25,
+     "frames": 0,
+     "at": "0x81a"
+    },
+    {
+     "comp": 1,
+     "label": "03_i_3btn",
+     "wire": 104,
+     "frames": 3,
+     "at": "0x832"
+    },
+    {
+     "comp": 2,
+     "label": "03_i_item_all",
+     "wire": 24,
+     "frames": 8,
+     "at": "0x85f"
+    },
+    {
+     "comp": 3,
+     "label": "03_i_prolist",
+     "wire": 26,
+     "frames": 1,
+     "at": "0x8b8"
+    },
+    {
+     "comp": 4,
+     "label": "03_i_prolistn",
+     "wire": 27,
+     "frames": 0,
+     "at": "0x8d8"
+    },
+    {
+     "comp": 5,
+     "label": "03_i_next",
+     "wire": 28,
+     "frames": 1,
+     "at": "0x8f1"
+    },
+    {
+     "comp": 6,
+     "label": "03_i_pre",
+     "wire": 29,
+     "frames": 1,
+     "at": "0x90e"
+    },
+    {
+     "comp": 7,
+     "label": "01_m_bg",
+     "wire": 8,
+     "frames": 1,
+     "at": "0x92a"
+    },
+    {
+     "comp": 8,
+     "label": "01_m_hand",
+     "wire": 9,
+     "frames": 0,
+     "at": "0x945"
+    },
+    {
+     "comp": 9,
+     "label": "01_m_chang",
+     "wire": 10,
+     "frames": 0,
+     "at": "0x95a"
+    },
+    {
+     "comp": 10,
+     "label": "01_m_inven",
+     "wire": 11,
+     "frames": 0,
+     "at": "0x970"
+    },
+    {
+     "comp": 11,
+     "label": "01_m_collect",
+     "wire": 12,
+     "frames": 0,
+     "at": "0x986"
+    },
+    {
+     "comp": 12,
+     "label": "01_m_time",
+     "wire": 13,
+     "frames": 0,
+     "at": "0x99e"
+    },
+    {
+     "comp": 13,
+     "label": "01_m_map",
+     "wire": 14,
+     "frames": 0,
+     "at": "0x9b3"
+    },
+    {
+     "comp": 14,
+     "label": "01_m_menu",
+     "wire": 15,
+     "frames": 0,
+     "at": "0x9c7"
+    },
+    {
+     "comp": 15,
+     "label": "03_i_check1",
+     "wire": 88,
+     "frames": 0,
+     "at": "0x9dc"
+    },
+    {
+     "comp": 16,
+     "label": "03_i_check2",
+     "wire": 88,
+     "frames": 0,
+     "at": "0x9f3"
+    },
+    {
+     "comp": 17,
+     "label": "03_i_check3",
+     "wire": 88,
+     "frames": 0,
+     "at": "0xa0a"
+    },
+    {
+     "comp": 18,
+     "label": "03_i_check4",
+     "wire": 88,
+     "frames": 0,
+     "at": "0xa21"
+    },
+    {
+     "comp": 19,
+     "label": "03_i_check5",
+     "wire": 88,
+     "frames": 0,
+     "at": "0xa38"
+    },
+    {
+     "comp": 20,
+     "label": "03_i_check6",
+     "wire": 88,
+     "frames": 0,
+     "at": "0xa4f"
+    },
+    {
+     "comp": 21,
+     "label": "03_i_check7",
+     "wire": 88,
+     "frames": 0,
+     "at": "0xa66"
+    },
+    {
+     "comp": 22,
+     "label": "03_i_check8",
+     "wire": 88,
+     "frames": 0,
+     "at": "0xa7d"
+    },
+    {
+     "comp": 23,
+     "label": "00_c_popb",
+     "wire": 3,
+     "frames": 0,
+     "at": "0xa94"
+    },
+    {
+     "comp": 24,
+     "label": "00_c_popclos",
+     "wire": 2,
+     "frames": 1,
+     "at": "0xaa9"
+    },
+    {
+     "comp": 25,
+     "label": "00_c_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0xac9"
+    },
+    {
+     "comp": 26,
+     "label": "03_i_btn_next",
+     "wire": 105,
+     "frames": 1,
+     "at": "0xae7"
+    },
+    {
+     "comp": 27,
+     "label": "03_i_btn_pre",
+     "wire": 106,
+     "frames": 1,
+     "at": "0xb08"
+    },
+    {
+     "comp": 28,
+     "label": "03_i_btn_back",
+     "wire": 20,
+     "frames": 1,
+     "at": "0xb28"
+    },
+    {
+     "comp": 29,
+     "label": "03_i_check2_1",
+     "wire": 113,
+     "frames": 0,
+     "at": "0xb49"
+    },
+    {
+     "comp": 30,
+     "label": "03_i_check2_2",
+     "wire": 113,
+     "frames": 0,
+     "at": "0xb62"
+    },
+    {
+     "comp": 31,
+     "label": "03_i_check2_3",
+     "wire": 113,
+     "frames": 0,
+     "at": "0xb7b"
+    },
+    {
+     "comp": 32,
+     "label": "03_i_check2_4",
+     "wire": 113,
+     "frames": 0,
+     "at": "0xb94"
+    },
+    {
+     "comp": 33,
+     "label": "03_i_check2_5",
+     "wire": 113,
+     "frames": 0,
+     "at": "0xbad"
+    },
+    {
+     "comp": 34,
+     "label": "03_i_check2_6",
+     "wire": 113,
+     "frames": 0,
+     "at": "0xbc6"
+    },
+    {
+     "comp": 35,
+     "label": "03_i_check2_7",
+     "wire": 113,
+     "frames": 0,
+     "at": "0xbdf"
+    },
+    {
+     "comp": 36,
+     "label": "03_i_check2_8",
+     "wire": 113,
+     "frames": 0,
+     "at": "0xbf8"
+    },
+    {
+     "comp": 37,
+     "label": "03_i_prolistn1",
+     "wire": 27,
+     "frames": 0,
+     "at": "0xc11"
+    },
+    {
+     "comp": 38,
+     "label": "03_i_prolistn2",
+     "wire": 27,
+     "frames": 0,
+     "at": "0xc2b"
+    },
+    {
+     "comp": 39,
+     "label": "03_i_prolistn3",
+     "wire": 27,
+     "frames": 0,
+     "at": "0xc45"
+    },
+    {
+     "comp": 40,
+     "label": "03_i_prolistn4",
+     "wire": 27,
+     "frames": 0,
+     "at": "0xc5f"
+    },
+    {
+     "comp": 41,
+     "label": "03_i_prolistn5",
+     "wire": 27,
+     "frames": 0,
+     "at": "0xc79"
+    },
+    {
+     "comp": 42,
+     "label": "03_i_prolistn6",
+     "wire": 27,
+     "frames": 0,
+     "at": "0xc93"
+    },
+    {
+     "comp": 43,
+     "label": "03_i_prolistn7",
+     "wire": 27,
+     "frames": 0,
+     "at": "0xcad"
+    },
+    {
+     "comp": 44,
+     "label": "03_i_prolistn8",
+     "wire": 27,
+     "frames": 0,
+     "at": "0xcc7"
+    }
+   ]
+  },
+  {
+   "scene": 4,
+   "name": "4_COLLEC_PRO01",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "01_m_bg",
+     "wire": 54,
+     "frames": 0,
+     "at": "0xcf3"
+    },
+    {
+     "comp": 1,
+     "label": "03_i_btn_back",
+     "wire": 54,
+     "frames": 0,
+     "at": "0xd06"
+    },
+    {
+     "comp": 2,
+     "label": "04_c_pro1bg",
+     "wire": 35,
+     "frames": 0,
+     "at": "0xd1f"
+    },
+    {
+     "comp": 3,
+     "label": "04_c_chain",
+     "wire": 34,
+     "frames": 0,
+     "at": "0xd36"
+    },
+    {
+     "comp": 4,
+     "label": "04_c_m_pro",
+     "wire": 30,
+     "frames": 1,
+     "at": "0xd4c"
+    },
+    {
+     "comp": 5,
+     "label": "04_c_m_key",
+     "wire": 31,
+     "frames": 1,
+     "at": "0xd6a"
+    },
+    {
+     "comp": 6,
+     "label": "04_c_m_end",
+     "wire": 32,
+     "frames": 1,
+     "at": "0xd88"
+    },
+    {
+     "comp": 7,
+     "label": "04_c_m_miss",
+     "wire": 33,
+     "frames": 1,
+     "at": "0xda6"
+    },
+    {
+     "comp": 8,
+     "label": "04_c_clothse",
+     "wire": 57,
+     "frames": 1,
+     "at": "0xdc5"
+    },
+    {
+     "comp": 9,
+     "label": "04_c_profile",
+     "wire": 54,
+     "frames": 1,
+     "at": "0xde5"
+    },
+    {
+     "comp": 10,
+     "label": "04_c_prop_net",
+     "wire": 59,
+     "frames": 1,
+     "at": "0xe05"
+    },
+    {
+     "comp": 11,
+     "label": "04_c_prop_pr",
+     "wire": 60,
+     "frames": 1,
+     "at": "0xe26"
+    },
+    {
+     "comp": 12,
+     "label": "04_c_more03",
+     "wire": 62,
+     "frames": 1,
+     "at": "0xe46"
+    },
+    {
+     "comp": 13,
+     "label": "04_c_prop_list",
+     "wire": 63,
+     "frames": 0,
+     "at": "0xe65"
+    },
+    {
+     "comp": 14,
+     "label": "04_c_prolist1",
+     "wire": 65,
+     "frames": 0,
+     "at": "0xe7f"
+    },
+    {
+     "comp": 15,
+     "label": "04_c_prolist2",
+     "wire": 66,
+     "frames": 0,
+     "at": "0xe98"
+    },
+    {
+     "comp": 16,
+     "label": "04_c_prolist3",
+     "wire": 67,
+     "frames": 0,
+     "at": "0xeb1"
+    },
+    {
+     "comp": 17,
+     "label": "04_c_prolist4",
+     "wire": 68,
+     "frames": 0,
+     "at": "0xeca"
+    },
+    {
+     "comp": 18,
+     "label": "04_c_prolist5",
+     "wire": 69,
+     "frames": 0,
+     "at": "0xee3"
+    },
+    {
+     "comp": 19,
+     "label": "04_c_prolist6",
+     "wire": 70,
+     "frames": 0,
+     "at": "0xefc"
+    },
+    {
+     "comp": 20,
+     "label": "04_c_prolist7",
+     "wire": 71,
+     "frames": 0,
+     "at": "0xf15"
+    },
+    {
+     "comp": 21,
+     "label": "04_c_prolist8",
+     "wire": 72,
+     "frames": 0,
+     "at": "0xf2e"
+    },
+    {
+     "comp": 22,
+     "label": "04_c_prolist9",
+     "wire": 73,
+     "frames": 0,
+     "at": "0xf47"
+    },
+    {
+     "comp": 23,
+     "label": "00_c_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0xf60"
+    },
+    {
+     "comp": 24,
+     "label": "04_c_proplists1",
+     "wire": 64,
+     "frames": 0,
+     "at": "0xf7e"
+    },
+    {
+     "comp": 25,
+     "label": "04_c_proplists2",
+     "wire": 64,
+     "frames": 0,
+     "at": "0xf99"
+    },
+    {
+     "comp": 26,
+     "label": "04_c_proplists3",
+     "wire": 64,
+     "frames": 0,
+     "at": "0xfb4"
+    },
+    {
+     "comp": 27,
+     "label": "04_c_proplists4",
+     "wire": 64,
+     "frames": 0,
+     "at": "0xfcf"
+    },
+    {
+     "comp": 28,
+     "label": "04_c_proplists5",
+     "wire": 64,
+     "frames": 0,
+     "at": "0xfea"
+    },
+    {
+     "comp": 29,
+     "label": "04_c_proplists6",
+     "wire": 64,
+     "frames": 0,
+     "at": "0x1005"
+    },
+    {
+     "comp": 30,
+     "label": "04_c_proplists7",
+     "wire": 64,
+     "frames": 0,
+     "at": "0x1020"
+    },
+    {
+     "comp": 31,
+     "label": "04_c_proplists8",
+     "wire": 64,
+     "frames": 0,
+     "at": "0x103b"
+    },
+    {
+     "comp": 32,
+     "label": "04_c_proplists9",
+     "wire": 64,
+     "frames": 0,
+     "at": "0x1056"
+    },
+    {
+     "comp": 33,
+     "label": "03_i_btn_next",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x1071"
+    },
+    {
+     "comp": 34,
+     "label": "03_i_btn_pre",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x108a"
+    }
+   ]
+  },
+  {
+   "scene": 5,
+   "name": "5_COLLEC_PRO02",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "01_m_bg",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x10b4"
+    },
+    {
+     "comp": 1,
+     "label": "03_i_btn_back",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x10c7"
+    },
+    {
+     "comp": 2,
+     "label": "04_c_pro2bg",
+     "wire": 35,
+     "frames": 0,
+     "at": "0x10e0"
+    },
+    {
+     "comp": 3,
+     "label": "04_c_chain",
+     "wire": 34,
+     "frames": 0,
+     "at": "0x10f7"
+    },
+    {
+     "comp": 4,
+     "label": "04_c_m_pro",
+     "wire": 30,
+     "frames": 1,
+     "at": "0x110d"
+    },
+    {
+     "comp": 5,
+     "label": "04_c_m_key",
+     "wire": 31,
+     "frames": 1,
+     "at": "0x112b"
+    },
+    {
+     "comp": 6,
+     "label": "04_c_m_end",
+     "wire": 32,
+     "frames": 1,
+     "at": "0x1149"
+    },
+    {
+     "comp": 7,
+     "label": "04_c_m_miss",
+     "wire": 33,
+     "frames": 1,
+     "at": "0x1167"
+    },
+    {
+     "comp": 8,
+     "label": "04_c_profile",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x1186"
+    },
+    {
+     "comp": 9,
+     "label": "04_c_profilepic",
+     "wire": 55,
+     "frames": 0,
+     "at": "0x119e"
+    },
+    {
+     "comp": 10,
+     "label": "04_c_prolistbg",
+     "wire": 61,
+     "frames": 1,
+     "at": "0x11b9"
+    },
+    {
+     "comp": 11,
+     "label": "04_c_prolist1",
+     "wire": 56,
+     "frames": 1,
+     "at": "0x11db"
+    },
+    {
+     "comp": 12,
+     "label": "04_c_prolist2",
+     "wire": 56,
+     "frames": 1,
+     "at": "0x11fc"
+    },
+    {
+     "comp": 13,
+     "label": "04_c_prolist3",
+     "wire": 56,
+     "frames": 1,
+     "at": "0x121d"
+    },
+    {
+     "comp": 14,
+     "label": "04_c_prolist4",
+     "wire": 56,
+     "frames": 1,
+     "at": "0x123e"
+    },
+    {
+     "comp": 15,
+     "label": "04_c_prolist5",
+     "wire": 56,
+     "frames": 1,
+     "at": "0x125f"
+    },
+    {
+     "comp": 16,
+     "label": "04_c_prolist6",
+     "wire": 56,
+     "frames": 1,
+     "at": "0x1280"
+    },
+    {
+     "comp": 17,
+     "label": "04_c_prolist7",
+     "wire": 56,
+     "frames": 1,
+     "at": "0x12a1"
+    },
+    {
+     "comp": 18,
+     "label": "04_c_prolist8",
+     "wire": 56,
+     "frames": 1,
+     "at": "0x12c2"
+    },
+    {
+     "comp": 19,
+     "label": "04_c_prolist9",
+     "wire": 56,
+     "frames": 1,
+     "at": "0x12e3"
+    },
+    {
+     "comp": 20,
+     "label": "04_c_prolis10",
+     "wire": 56,
+     "frames": 1,
+     "at": "0x1304"
+    },
+    {
+     "comp": 21,
+     "label": "04_c_more02",
+     "wire": 58,
+     "frames": 1,
+     "at": "0x1325"
+    },
+    {
+     "comp": 22,
+     "label": "04_c_back",
+     "wire": 50,
+     "frames": 1,
+     "at": "0x1344"
+    },
+    {
+     "comp": 23,
+     "label": "00_c_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x1361"
+    },
+    {
+     "comp": 24,
+     "label": "03_i_btn_next",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x137f"
+    },
+    {
+     "comp": 25,
+     "label": "03_i_btn_pre",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x1398"
+    }
+   ]
+  },
+  {
+   "scene": 6,
+   "name": "6_COLLEC_DTAIL",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "01_m_bg",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x13c2"
+    },
+    {
+     "comp": 1,
+     "label": "03_i_btn_back",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x13d5"
+    },
+    {
+     "comp": 2,
+     "label": "04_c_detailbg",
+     "wire": 35,
+     "frames": 0,
+     "at": "0x13ee"
+    },
+    {
+     "comp": 3,
+     "label": "04_c_chain",
+     "wire": 34,
+     "frames": 0,
+     "at": "0x1407"
+    },
+    {
+     "comp": 4,
+     "label": "04_c_m_pro",
+     "wire": 30,
+     "frames": 1,
+     "at": "0x141d"
+    },
+    {
+     "comp": 5,
+     "label": "04_c_m_key",
+     "wire": 31,
+     "frames": 1,
+     "at": "0x143b"
+    },
+    {
+     "comp": 6,
+     "label": "04_c_m_end",
+     "wire": 32,
+     "frames": 1,
+     "at": "0x1459"
+    },
+    {
+     "comp": 7,
+     "label": "04_c_m_miss",
+     "wire": 33,
+     "frames": 1,
+     "at": "0x1477"
+    },
+    {
+     "comp": 8,
+     "label": "04_c_titlbg",
+     "wire": 75,
+     "frames": 0,
+     "at": "0x1496"
+    },
+    {
+     "comp": 9,
+     "label": "04_c_nextp",
+     "wire": 76,
+     "frames": 1,
+     "at": "0x14ad"
+    },
+    {
+     "comp": 10,
+     "label": "04_c_prep",
+     "wire": 77,
+     "frames": 1,
+     "at": "0x14cb"
+    },
+    {
+     "comp": 11,
+     "label": "04_c_tnextp",
+     "wire": 78,
+     "frames": 1,
+     "at": "0x14e8"
+    },
+    {
+     "comp": 12,
+     "label": "04_c_tprep",
+     "wire": 79,
+     "frames": 1,
+     "at": "0x1507"
+    },
+    {
+     "comp": 13,
+     "label": "04_c_pic",
+     "wire": 80,
+     "frames": 1,
+     "at": "0x1525"
+    },
+    {
+     "comp": 14,
+     "label": "04_c_back",
+     "wire": 50,
+     "frames": 1,
+     "at": "0x1541"
+    },
+    {
+     "comp": 15,
+     "label": "00_c_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x155e"
+    },
+    {
+     "comp": 16,
+     "label": "03_i_btn_next",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x157c"
+    },
+    {
+     "comp": 17,
+     "label": "03_i_btn_pre",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x1595"
+    },
+    {
+     "comp": 18,
+     "label": "04_c_prep02",
+     "wire": 77,
+     "frames": 1,
+     "at": "0x15ad"
+    },
+    {
+     "comp": 19,
+     "label": "04_c_prep03",
+     "wire": 77,
+     "frames": 1,
+     "at": "0x15cc"
+    }
+   ]
+  },
+  {
+   "scene": 7,
+   "name": "7_COLLEC_KEY",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "01_m_bg",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x15fb"
+    },
+    {
+     "comp": 1,
+     "label": "03_i_btn_back",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x160e"
+    },
+    {
+     "comp": 2,
+     "label": "04_c_keybg",
+     "wire": 35,
+     "frames": 0,
+     "at": "0x1627"
+    },
+    {
+     "comp": 3,
+     "label": "04_c_chain",
+     "wire": 34,
+     "frames": 0,
+     "at": "0x163d"
+    },
+    {
+     "comp": 4,
+     "label": "04_c_m_pro",
+     "wire": 30,
+     "frames": 1,
+     "at": "0x1653"
+    },
+    {
+     "comp": 5,
+     "label": "04_c_m_key",
+     "wire": 31,
+     "frames": 1,
+     "at": "0x1671"
+    },
+    {
+     "comp": 6,
+     "label": "04_c_m_end",
+     "wire": 32,
+     "frames": 1,
+     "at": "0x168f"
+    },
+    {
+     "comp": 7,
+     "label": "04_c_m_miss",
+     "wire": 33,
+     "frames": 1,
+     "at": "0x16ad"
+    },
+    {
+     "comp": 8,
+     "label": "04_c_box",
+     "wire": 36,
+     "frames": 0,
+     "at": "0x16cc"
+    },
+    {
+     "comp": 9,
+     "label": "04_c_tep_all",
+     "wire": 37,
+     "frames": 1,
+     "at": "0x16e0"
+    },
+    {
+     "comp": 10,
+     "label": "04_c_tep_k01",
+     "wire": 38,
+     "frames": 1,
+     "at": "0x1700"
+    },
+    {
+     "comp": 11,
+     "label": "04_c_tep_k02",
+     "wire": 39,
+     "frames": 1,
+     "at": "0x1720"
+    },
+    {
+     "comp": 12,
+     "label": "04_c_tep_k03",
+     "wire": 40,
+     "frames": 1,
+     "at": "0x1740"
+    },
+    {
+     "comp": 13,
+     "label": "04_c_box_nex",
+     "wire": 46,
+     "frames": 1,
+     "at": "0x1760"
+    },
+    {
+     "comp": 14,
+     "label": "04_c_box_pre",
+     "wire": 47,
+     "frames": 1,
+     "at": "0x1780"
+    },
+    {
+     "comp": 15,
+     "label": "04_c_scrollbar",
+     "wire": 48,
+     "frames": 0,
+     "at": "0x17a0"
+    },
+    {
+     "comp": 16,
+     "label": "04_c_boxmore",
+     "wire": 49,
+     "frames": 1,
+     "at": "0x17ba"
+    },
+    {
+     "comp": 17,
+     "label": "04_c_key01",
+     "wire": 51,
+     "frames": 1,
+     "at": "0x17da"
+    },
+    {
+     "comp": 18,
+     "label": "04_c_key02",
+     "wire": 51,
+     "frames": 1,
+     "at": "0x17f8"
+    },
+    {
+     "comp": 19,
+     "label": "04_c_key03",
+     "wire": 51,
+     "frames": 1,
+     "at": "0x1816"
+    },
+    {
+     "comp": 20,
+     "label": "04_c_key04",
+     "wire": 51,
+     "frames": 1,
+     "at": "0x1834"
+    },
+    {
+     "comp": 21,
+     "label": "04_c_key05",
+     "wire": 51,
+     "frames": 1,
+     "at": "0x1852"
+    },
+    {
+     "comp": 22,
+     "label": "04_c_key06",
+     "wire": 51,
+     "frames": 1,
+     "at": "0x1870"
+    },
+    {
+     "comp": 23,
+     "label": "04_c_key07",
+     "wire": 51,
+     "frames": 1,
+     "at": "0x188e"
+    },
+    {
+     "comp": 24,
+     "label": "04_c_key08",
+     "wire": 51,
+     "frames": 1,
+     "at": "0x18ac"
+    },
+    {
+     "comp": 25,
+     "label": "04_c_key09",
+     "wire": 51,
+     "frames": 1,
+     "at": "0x18ca"
+    },
+    {
+     "comp": 26,
+     "label": "04_c_key10",
+     "wire": 51,
+     "frames": 1,
+     "at": "0x18e8"
+    },
+    {
+     "comp": 27,
+     "label": "04_c_key11",
+     "wire": 51,
+     "frames": 1,
+     "at": "0x1906"
+    },
+    {
+     "comp": 28,
+     "label": "04_c_key12",
+     "wire": 51,
+     "frames": 1,
+     "at": "0x1924"
+    },
+    {
+     "comp": 29,
+     "label": "00_c_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x1942"
+    },
+    {
+     "comp": 30,
+     "label": "03_i_btn_next",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x1960"
+    },
+    {
+     "comp": 31,
+     "label": "03_i_btn_pre",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x1979"
+    }
+   ]
+  },
+  {
+   "scene": 8,
+   "name": "8_COLLEC_END",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "01_m_bg",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x19a1"
+    },
+    {
+     "comp": 1,
+     "label": "03_i_btn_back",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x19b4"
+    },
+    {
+     "comp": 2,
+     "label": "04_c_endbg",
+     "wire": 35,
+     "frames": 0,
+     "at": "0x19cd"
+    },
+    {
+     "comp": 3,
+     "label": "04_c_chain",
+     "wire": 34,
+     "frames": 0,
+     "at": "0x19e3"
+    },
+    {
+     "comp": 4,
+     "label": "04_c_m_pro",
+     "wire": 30,
+     "frames": 1,
+     "at": "0x19f9"
+    },
+    {
+     "comp": 5,
+     "label": "04_c_m_key",
+     "wire": 31,
+     "frames": 1,
+     "at": "0x1a17"
+    },
+    {
+     "comp": 6,
+     "label": "04_c_m_end",
+     "wire": 32,
+     "frames": 1,
+     "at": "0x1a35"
+    },
+    {
+     "comp": 7,
+     "label": "04_c_m_miss",
+     "wire": 33,
+     "frames": 1,
+     "at": "0x1a53"
+    },
+    {
+     "comp": 8,
+     "label": "04_c_box",
+     "wire": 36,
+     "frames": 0,
+     "at": "0x1a72"
+    },
+    {
+     "comp": 9,
+     "label": "04_c_tep_all",
+     "wire": 37,
+     "frames": 1,
+     "at": "0x1a86"
+    },
+    {
+     "comp": 10,
+     "label": "04_c_tep_e01",
+     "wire": 41,
+     "frames": 1,
+     "at": "0x1aa6"
+    },
+    {
+     "comp": 11,
+     "label": "04_c_tep_e02",
+     "wire": 42,
+     "frames": 1,
+     "at": "0x1ac6"
+    },
+    {
+     "comp": 12,
+     "label": "04_c_tep_e03",
+     "wire": 43,
+     "frames": 1,
+     "at": "0x1ae6"
+    },
+    {
+     "comp": 13,
+     "label": "04_c_box_nex",
+     "wire": 46,
+     "frames": 1,
+     "at": "0x1b06"
+    },
+    {
+     "comp": 14,
+     "label": "04_c_box_pre",
+     "wire": 47,
+     "frames": 1,
+     "at": "0x1b26"
+    },
+    {
+     "comp": 15,
+     "label": "04_c_scrollbar",
+     "wire": 48,
+     "frames": 0,
+     "at": "0x1b46"
+    },
+    {
+     "comp": 16,
+     "label": "04_c_boxmore",
+     "wire": 49,
+     "frames": 1,
+     "at": "0x1b60"
+    },
+    {
+     "comp": 17,
+     "label": "04_c_end01",
+     "wire": 52,
+     "frames": 1,
+     "at": "0x1b80"
+    },
+    {
+     "comp": 18,
+     "label": "04_c_end02",
+     "wire": 52,
+     "frames": 1,
+     "at": "0x1b9e"
+    },
+    {
+     "comp": 19,
+     "label": "04_c_end03",
+     "wire": 52,
+     "frames": 1,
+     "at": "0x1bbc"
+    },
+    {
+     "comp": 20,
+     "label": "04_c_end04",
+     "wire": 52,
+     "frames": 1,
+     "at": "0x1bda"
+    },
+    {
+     "comp": 21,
+     "label": "04_c_end05",
+     "wire": 52,
+     "frames": 1,
+     "at": "0x1bf8"
+    },
+    {
+     "comp": 22,
+     "label": "04_c_end06",
+     "wire": 52,
+     "frames": 1,
+     "at": "0x1c16"
+    },
+    {
+     "comp": 23,
+     "label": "04_c_end07",
+     "wire": 52,
+     "frames": 1,
+     "at": "0x1c34"
+    },
+    {
+     "comp": 24,
+     "label": "04_c_end08",
+     "wire": 52,
+     "frames": 1,
+     "at": "0x1c52"
+    },
+    {
+     "comp": 25,
+     "label": "04_c_end09",
+     "wire": 52,
+     "frames": 1,
+     "at": "0x1c70"
+    },
+    {
+     "comp": 26,
+     "label": "04_c_end10",
+     "wire": 52,
+     "frames": 1,
+     "at": "0x1c8e"
+    },
+    {
+     "comp": 27,
+     "label": "04_c_end11",
+     "wire": 52,
+     "frames": 1,
+     "at": "0x1cac"
+    },
+    {
+     "comp": 28,
+     "label": "04_c_end12",
+     "wire": 52,
+     "frames": 1,
+     "at": "0x1cca"
+    },
+    {
+     "comp": 29,
+     "label": "00_c_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x1ce8"
+    },
+    {
+     "comp": 30,
+     "label": "03_i_btn_next",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x1d06"
+    },
+    {
+     "comp": 31,
+     "label": "03_i_btn_pre",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x1d1f"
+    }
+   ]
+  },
+  {
+   "scene": 9,
+   "name": "9_COLLEC_MISS",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "01_m_bg",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x1d48"
+    },
+    {
+     "comp": 1,
+     "label": "03_i_btn_back",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x1d5b"
+    },
+    {
+     "comp": 2,
+     "label": "04_c_misbg",
+     "wire": 35,
+     "frames": 0,
+     "at": "0x1d74"
+    },
+    {
+     "comp": 3,
+     "label": "04_c_chain",
+     "wire": 34,
+     "frames": 0,
+     "at": "0x1d8a"
+    },
+    {
+     "comp": 4,
+     "label": "04_c_m_pro",
+     "wire": 30,
+     "frames": 1,
+     "at": "0x1da0"
+    },
+    {
+     "comp": 5,
+     "label": "04_c_m_key",
+     "wire": 31,
+     "frames": 1,
+     "at": "0x1dbe"
+    },
+    {
+     "comp": 6,
+     "label": "04_c_m_end",
+     "wire": 32,
+     "frames": 1,
+     "at": "0x1ddc"
+    },
+    {
+     "comp": 7,
+     "label": "04_c_m_miss",
+     "wire": 33,
+     "frames": 1,
+     "at": "0x1dfa"
+    },
+    {
+     "comp": 8,
+     "label": "04_c_box",
+     "wire": 36,
+     "frames": 0,
+     "at": "0x1e19"
+    },
+    {
+     "comp": 9,
+     "label": "04_c_tep_all",
+     "wire": 37,
+     "frames": 1,
+     "at": "0x1e2d"
+    },
+    {
+     "comp": 10,
+     "label": "04_c_tep_m01",
+     "wire": 44,
+     "frames": 1,
+     "at": "0x1e4d"
+    },
+    {
+     "comp": 11,
+     "label": "04_c_tep_m02",
+     "wire": 45,
+     "frames": 1,
+     "at": "0x1e6d"
+    },
+    {
+     "comp": 12,
+     "label": "04_c_box_nex",
+     "wire": 46,
+     "frames": 1,
+     "at": "0x1e8d"
+    },
+    {
+     "comp": 13,
+     "label": "04_c_box_pre",
+     "wire": 47,
+     "frames": 1,
+     "at": "0x1ead"
+    },
+    {
+     "comp": 14,
+     "label": "04_c_scrollbar",
+     "wire": 48,
+     "frames": 0,
+     "at": "0x1ecd"
+    },
+    {
+     "comp": 15,
+     "label": "04_c_boxmore",
+     "wire": 49,
+     "frames": 1,
+     "at": "0x1ee7"
+    },
+    {
+     "comp": 16,
+     "label": "04_c_miss01",
+     "wire": 53,
+     "frames": 1,
+     "at": "0x1f07"
+    },
+    {
+     "comp": 17,
+     "label": "04_c_miss02",
+     "wire": 53,
+     "frames": 1,
+     "at": "0x1f26"
+    },
+    {
+     "comp": 18,
+     "label": "04_c_miss03",
+     "wire": 53,
+     "frames": 1,
+     "at": "0x1f45"
+    },
+    {
+     "comp": 19,
+     "label": "04_c_miss04",
+     "wire": 53,
+     "frames": 1,
+     "at": "0x1f64"
+    },
+    {
+     "comp": 20,
+     "label": "04_c_miss05",
+     "wire": 53,
+     "frames": 1,
+     "at": "0x1f83"
+    },
+    {
+     "comp": 21,
+     "label": "04_c_miss06",
+     "wire": 53,
+     "frames": 1,
+     "at": "0x1fa2"
+    },
+    {
+     "comp": 22,
+     "label": "04_c_miss07",
+     "wire": 53,
+     "frames": 1,
+     "at": "0x1fc1"
+    },
+    {
+     "comp": 23,
+     "label": "04_c_miss08",
+     "wire": 53,
+     "frames": 1,
+     "at": "0x1fe0"
+    },
+    {
+     "comp": 24,
+     "label": "04_c_miss09",
+     "wire": 53,
+     "frames": 1,
+     "at": "0x1fff"
+    },
+    {
+     "comp": 25,
+     "label": "04_c_miss10",
+     "wire": 53,
+     "frames": 1,
+     "at": "0x201e"
+    },
+    {
+     "comp": 26,
+     "label": "04_c_miss11",
+     "wire": 53,
+     "frames": 1,
+     "at": "0x203d"
+    },
+    {
+     "comp": 27,
+     "label": "04_c_miss12",
+     "wire": 53,
+     "frames": 1,
+     "at": "0x205c"
+    },
+    {
+     "comp": 28,
+     "label": "00_c_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x207b"
+    },
+    {
+     "comp": 29,
+     "label": "03_i_btn_next",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x2099"
+    },
+    {
+     "comp": 30,
+     "label": "03_i_btn_pre",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x20b2"
+    },
+    {
+     "comp": 31,
+     "label": "04_c_tep_m03",
+     "wire": 171,
+     "frames": 1,
+     "at": "0x20ca"
+    }
+   ]
+  },
+  {
+   "scene": 10,
+   "name": "10_GITA_TIMELINE",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "01_m_bg",
+     "wire": 8,
+     "frames": 1,
+     "at": "0x20fe"
+    },
+    {
+     "comp": 1,
+     "label": "01_m_hand",
+     "wire": 9,
+     "frames": 0,
+     "at": "0x2119"
+    },
+    {
+     "comp": 2,
+     "label": "01_m_chang",
+     "wire": 10,
+     "frames": 0,
+     "at": "0x212e"
+    },
+    {
+     "comp": 3,
+     "label": "01_m_inven",
+     "wire": 11,
+     "frames": 0,
+     "at": "0x2144"
+    },
+    {
+     "comp": 4,
+     "label": "01_m_collect",
+     "wire": 12,
+     "frames": 0,
+     "at": "0x215a"
+    },
+    {
+     "comp": 5,
+     "label": "01_m_time",
+     "wire": 13,
+     "frames": 0,
+     "at": "0x2172"
+    },
+    {
+     "comp": 6,
+     "label": "01_m_map",
+     "wire": 14,
+     "frames": 0,
+     "at": "0x2187"
+    },
+    {
+     "comp": 7,
+     "label": "01_m_menu",
+     "wire": 15,
+     "frames": 0,
+     "at": "0x219b"
+    },
+    {
+     "comp": 8,
+     "label": "05_time_bg",
+     "wire": 91,
+     "frames": 0,
+     "at": "0x21b0"
+    },
+    {
+     "comp": 9,
+     "label": "05_time_line",
+     "wire": 95,
+     "frames": 0,
+     "at": "0x21c6"
+    },
+    {
+     "comp": 10,
+     "label": "05_time_chain",
+     "wire": 92,
+     "frames": 0,
+     "at": "0x21de"
+    },
+    {
+     "comp": 11,
+     "label": "05_time_scroll",
+     "wire": 160,
+     "frames": 1,
+     "at": "0x21f7"
+    },
+    {
+     "comp": 12,
+     "label": "05_time_data_n01",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x2219"
+    },
+    {
+     "comp": 13,
+     "label": "05_time_data_n02",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x223d"
+    },
+    {
+     "comp": 14,
+     "label": "05_time_data_n03",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x2261"
+    },
+    {
+     "comp": 15,
+     "label": "05_time_data_n04",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x2285"
+    },
+    {
+     "comp": 16,
+     "label": "05_time_data_n05",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x22a9"
+    },
+    {
+     "comp": 17,
+     "label": "05_time_data_n06",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x22cd"
+    },
+    {
+     "comp": 18,
+     "label": "05_time_data_n07",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x22f1"
+    },
+    {
+     "comp": 19,
+     "label": "05_time_data_n08",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x2315"
+    },
+    {
+     "comp": 20,
+     "label": "05_time_data_n09",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x2339"
+    },
+    {
+     "comp": 21,
+     "label": "05_time_data_n10",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x235d"
+    },
+    {
+     "comp": 22,
+     "label": "05_time_data_n11",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x2381"
+    },
+    {
+     "comp": 23,
+     "label": "05_time_data_n12",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x23a5"
+    },
+    {
+     "comp": 24,
+     "label": "05_time_data_n13",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x23c9"
+    },
+    {
+     "comp": 25,
+     "label": "05_time_data_n14",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x23ed"
+    },
+    {
+     "comp": 26,
+     "label": "05_time_data_n15",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x2411"
+    },
+    {
+     "comp": 27,
+     "label": "05_time_data_n16",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x2435"
+    },
+    {
+     "comp": 28,
+     "label": "05_time_data_n17",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x2459"
+    },
+    {
+     "comp": 29,
+     "label": "05_time_data_n18",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x247d"
+    },
+    {
+     "comp": 30,
+     "label": "05_time_data_n19",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x24a1"
+    },
+    {
+     "comp": 31,
+     "label": "05_time_data_n20",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x24c5"
+    },
+    {
+     "comp": 32,
+     "label": "05_time_data_n21",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x24e9"
+    },
+    {
+     "comp": 33,
+     "label": "05_time_data_n22",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x250d"
+    },
+    {
+     "comp": 34,
+     "label": "05_time_data_n23",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x2531"
+    },
+    {
+     "comp": 35,
+     "label": "05_time_data_n24",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x2555"
+    },
+    {
+     "comp": 36,
+     "label": "05_time_data_n25",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x2579"
+    },
+    {
+     "comp": 37,
+     "label": "05_time_data_n26",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x259d"
+    },
+    {
+     "comp": 38,
+     "label": "05_time_data_n27",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x25c1"
+    },
+    {
+     "comp": 39,
+     "label": "05_time_data_n28",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x25e5"
+    },
+    {
+     "comp": 40,
+     "label": "05_time_data_n29",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x2609"
+    },
+    {
+     "comp": 41,
+     "label": "05_time_data_n30",
+     "wire": 96,
+     "frames": 1,
+     "at": "0x262d"
+    },
+    {
+     "comp": 42,
+     "label": "00_c_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x2651"
+    },
+    {
+     "comp": 43,
+     "label": "05_time_data_i01",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x266f"
+    },
+    {
+     "comp": 44,
+     "label": "05_time_data_i02",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x2693"
+    },
+    {
+     "comp": 45,
+     "label": "05_time_data_i03",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x26b7"
+    },
+    {
+     "comp": 46,
+     "label": "05_time_data_i04",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x26db"
+    },
+    {
+     "comp": 47,
+     "label": "05_time_data_i05",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x26ff"
+    },
+    {
+     "comp": 48,
+     "label": "05_time_data_i06",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x2723"
+    },
+    {
+     "comp": 49,
+     "label": "05_time_data_i07",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x2747"
+    },
+    {
+     "comp": 50,
+     "label": "05_time_data_i08",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x276b"
+    },
+    {
+     "comp": 51,
+     "label": "05_time_data_i09",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x278f"
+    },
+    {
+     "comp": 52,
+     "label": "05_time_data_i10",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x27b3"
+    },
+    {
+     "comp": 53,
+     "label": "05_time_data_i11",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x27d7"
+    },
+    {
+     "comp": 54,
+     "label": "05_time_data_i12",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x27fb"
+    },
+    {
+     "comp": 55,
+     "label": "05_time_data_i13",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x281f"
+    },
+    {
+     "comp": 56,
+     "label": "05_time_data_i14",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x2843"
+    },
+    {
+     "comp": 57,
+     "label": "05_time_data_i15",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x2867"
+    },
+    {
+     "comp": 58,
+     "label": "05_time_data_i16",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x288b"
+    },
+    {
+     "comp": 59,
+     "label": "05_time_data_i17",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x28af"
+    },
+    {
+     "comp": 60,
+     "label": "05_time_data_i18",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x28d3"
+    },
+    {
+     "comp": 61,
+     "label": "05_time_data_i19",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x28f7"
+    },
+    {
+     "comp": 62,
+     "label": "05_time_data_i20",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x291b"
+    },
+    {
+     "comp": 63,
+     "label": "05_time_data_i21",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x293f"
+    },
+    {
+     "comp": 64,
+     "label": "05_time_data_i22",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x2963"
+    },
+    {
+     "comp": 65,
+     "label": "05_time_data_i23",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x2987"
+    },
+    {
+     "comp": 66,
+     "label": "05_time_data_i24",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x29ab"
+    },
+    {
+     "comp": 67,
+     "label": "05_time_data_i25",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x29cf"
+    },
+    {
+     "comp": 68,
+     "label": "05_time_data_i26",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x29f3"
+    },
+    {
+     "comp": 69,
+     "label": "05_time_data_i27",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x2a17"
+    },
+    {
+     "comp": 70,
+     "label": "05_time_data_i28",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x2a3b"
+    },
+    {
+     "comp": 71,
+     "label": "05_time_data_i29",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x2a5f"
+    },
+    {
+     "comp": 72,
+     "label": "05_time_data_i30",
+     "wire": 97,
+     "frames": 1,
+     "at": "0x2a83"
+    },
+    {
+     "comp": 73,
+     "label": "03_i_btn_back",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x2aa7"
+    },
+    {
+     "comp": 74,
+     "label": "05_dot1",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2ac0"
+    },
+    {
+     "comp": 75,
+     "label": "05_dot2",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2adb"
+    },
+    {
+     "comp": 76,
+     "label": "05_dot3",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2af6"
+    },
+    {
+     "comp": 77,
+     "label": "05_dot4",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2b11"
+    },
+    {
+     "comp": 78,
+     "label": "05_dot5",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2b2c"
+    },
+    {
+     "comp": 79,
+     "label": "05_dot6",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2b47"
+    },
+    {
+     "comp": 80,
+     "label": "05_dot7",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2b62"
+    },
+    {
+     "comp": 81,
+     "label": "05_dot8",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2b7d"
+    },
+    {
+     "comp": 82,
+     "label": "05_dot9",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2b98"
+    },
+    {
+     "comp": 83,
+     "label": "05_dot10",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2bb3"
+    },
+    {
+     "comp": 84,
+     "label": "05_dot11",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2bcf"
+    },
+    {
+     "comp": 85,
+     "label": "05_dot12",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2beb"
+    },
+    {
+     "comp": 86,
+     "label": "05_dot13",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2c07"
+    },
+    {
+     "comp": 87,
+     "label": "05_dot14",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2c23"
+    },
+    {
+     "comp": 88,
+     "label": "05_dot15",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2c3f"
+    },
+    {
+     "comp": 89,
+     "label": "05_dot16",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2c5b"
+    },
+    {
+     "comp": 90,
+     "label": "05_dot17",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2c77"
+    },
+    {
+     "comp": 91,
+     "label": "05_dot18",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2c93"
+    },
+    {
+     "comp": 92,
+     "label": "05_dot19",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2caf"
+    },
+    {
+     "comp": 93,
+     "label": "05_dot20",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2ccb"
+    },
+    {
+     "comp": 94,
+     "label": "05_dot21",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2ce7"
+    },
+    {
+     "comp": 95,
+     "label": "05_dot22",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2d03"
+    },
+    {
+     "comp": 96,
+     "label": "05_dot23",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2d1f"
+    },
+    {
+     "comp": 97,
+     "label": "05_dot24",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2d3b"
+    },
+    {
+     "comp": 98,
+     "label": "05_dot25",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2d57"
+    },
+    {
+     "comp": 99,
+     "label": "05_dot26",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2d73"
+    },
+    {
+     "comp": 100,
+     "label": "05_dot27",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2d8f"
+    },
+    {
+     "comp": 101,
+     "label": "05_dot28",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2dab"
+    },
+    {
+     "comp": 102,
+     "label": "05_dot29",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2dc7"
+    },
+    {
+     "comp": 103,
+     "label": "05_dot30",
+     "wire": 158,
+     "frames": 1,
+     "at": "0x2de3"
+    },
+    {
+     "comp": 104,
+     "label": "05_time_scroll02",
+     "wire": 159,
+     "frames": 1,
+     "at": "0x2dff"
+    },
+    {
+     "comp": 105,
+     "label": "05_time_scroll03",
+     "wire": 98,
+     "frames": 1,
+     "at": "0x2e23"
+    }
+   ]
+  },
+  {
+   "scene": 11,
+   "name": "11_GITA_MINIMAP",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "01_m_bg",
+     "wire": 8,
+     "frames": 1,
+     "at": "0x2e5a"
+    },
+    {
+     "comp": 1,
+     "label": "01_m_hand",
+     "wire": 9,
+     "frames": 0,
+     "at": "0x2e75"
+    },
+    {
+     "comp": 2,
+     "label": "01_m_chang",
+     "wire": 10,
+     "frames": 0,
+     "at": "0x2e8a"
+    },
+    {
+     "comp": 3,
+     "label": "01_m_inven",
+     "wire": 11,
+     "frames": 0,
+     "at": "0x2ea0"
+    },
+    {
+     "comp": 4,
+     "label": "01_m_collect",
+     "wire": 12,
+     "frames": 0,
+     "at": "0x2eb6"
+    },
+    {
+     "comp": 5,
+     "label": "01_m_time",
+     "wire": 13,
+     "frames": 0,
+     "at": "0x2ece"
+    },
+    {
+     "comp": 6,
+     "label": "01_m_map",
+     "wire": 14,
+     "frames": 0,
+     "at": "0x2ee3"
+    },
+    {
+     "comp": 7,
+     "label": "01_m_menu",
+     "wire": 15,
+     "frames": 0,
+     "at": "0x2ef7"
+    },
+    {
+     "comp": 8,
+     "label": "06_map_bg",
+     "wire": 91,
+     "frames": 0,
+     "at": "0x2f0c"
+    },
+    {
+     "comp": 9,
+     "label": "06_map_line",
+     "wire": 93,
+     "frames": 0,
+     "at": "0x2f21"
+    },
+    {
+     "comp": 10,
+     "label": "06_map_chain",
+     "wire": 92,
+     "frames": 0,
+     "at": "0x2f38"
+    },
+    {
+     "comp": 11,
+     "label": "06_map_floor",
+     "wire": 94,
+     "frames": 0,
+     "at": "0x2f50"
+    },
+    {
+     "comp": 12,
+     "label": "00_c_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x2f68"
+    },
+    {
+     "comp": 13,
+     "label": "03_i_btn_back",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x2f86"
+    }
+   ]
+  },
+  {
+   "scene": 12,
+   "name": "12_MAIN",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "bg",
+     "wire": 99,
+     "frames": 7,
+     "at": "0x2faa"
+    },
+    {
+     "comp": 1,
+     "label": "01_m_bg",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x2ff0"
+    },
+    {
+     "comp": 2,
+     "label": "03_i_btn_back",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x3003"
+    },
+    {
+     "comp": 3,
+     "label": "down_chapter2",
+     "wire": 166,
+     "frames": 1,
+     "at": "0x301c"
+    },
+    {
+     "comp": 4,
+     "label": "down_chapter3",
+     "wire": 167,
+     "frames": 1,
+     "at": "0x303d"
+    },
+    {
+     "comp": 5,
+     "label": "00_c_popb",
+     "wire": 3,
+     "frames": 0,
+     "at": "0x305e"
+    },
+    {
+     "comp": 6,
+     "label": "00_c_popclos",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x3073"
+    }
+   ]
+  },
+  {
+   "scene": 13,
+   "name": "13_GAMESTART",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "01_m_bg",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x30a3"
+    },
+    {
+     "comp": 1,
+     "label": "05_time_bg",
+     "wire": 91,
+     "frames": 0,
+     "at": "0x30b6"
+    },
+    {
+     "comp": 2,
+     "label": "05_time_chain",
+     "wire": 92,
+     "frames": 0,
+     "at": "0x30cc"
+    },
+    {
+     "comp": 3,
+     "label": "gamestart_bg",
+     "wire": 100,
+     "frames": 4,
+     "at": "0x30e5"
+    },
+    {
+     "comp": 4,
+     "label": "04_c_back",
+     "wire": 50,
+     "frames": 1,
+     "at": "0x311d"
+    },
+    {
+     "comp": 5,
+     "label": "00_c_popb",
+     "wire": 3,
+     "frames": 0,
+     "at": "0x313a"
+    },
+    {
+     "comp": 6,
+     "label": "00_c_popclos",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x314f"
+    },
+    {
+     "comp": 7,
+     "label": "btn_ok",
+     "wire": 102,
+     "frames": 1,
+     "at": "0x316f"
+    },
+    {
+     "comp": 8,
+     "label": "btn_no",
+     "wire": 103,
+     "frames": 1,
+     "at": "0x3189"
+    },
+    {
+     "comp": 9,
+     "label": "00_c_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x31a3"
+    }
+   ]
+  },
+  {
+   "scene": 14,
+   "name": "14_NEW_LOAD",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "01_m_bg",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x31d0"
+    },
+    {
+     "comp": 1,
+     "label": "05_time_bg",
+     "wire": 91,
+     "frames": 0,
+     "at": "0x31e3"
+    },
+    {
+     "comp": 2,
+     "label": "05_time_chain",
+     "wire": 92,
+     "frames": 0,
+     "at": "0x31f9"
+    },
+    {
+     "comp": 3,
+     "label": "04_c_back",
+     "wire": 50,
+     "frames": 1,
+     "at": "0x3212"
+    },
+    {
+     "comp": 4,
+     "label": "newload_01",
+     "wire": 101,
+     "frames": 1,
+     "at": "0x322f"
+    },
+    {
+     "comp": 5,
+     "label": "newload_02",
+     "wire": 101,
+     "frames": 1,
+     "at": "0x324d"
+    },
+    {
+     "comp": 6,
+     "label": "newload_03",
+     "wire": 101,
+     "frames": 1,
+     "at": "0x326b"
+    },
+    {
+     "comp": 7,
+     "label": "00_c_popb",
+     "wire": 3,
+     "frames": 0,
+     "at": "0x3289"
+    },
+    {
+     "comp": 8,
+     "label": "00_c_popclos",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x329e"
+    },
+    {
+     "comp": 9,
+     "label": "btn_ok",
+     "wire": 102,
+     "frames": 1,
+     "at": "0x32be"
+    },
+    {
+     "comp": 10,
+     "label": "btn_no",
+     "wire": 103,
+     "frames": 1,
+     "at": "0x32d8"
+    },
+    {
+     "comp": 11,
+     "label": "00_c_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x32f2"
+    }
+   ]
+  },
+  {
+   "scene": 15,
+   "name": "15_OPTION",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "01_m_bg",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x331d"
+    },
+    {
+     "comp": 1,
+     "label": "05_time_bg",
+     "wire": 91,
+     "frames": 0,
+     "at": "0x3330"
+    },
+    {
+     "comp": 2,
+     "label": "05_time_chain",
+     "wire": 92,
+     "frames": 0,
+     "at": "0x3346"
+    },
+    {
+     "comp": 3,
+     "label": "04_c_back",
+     "wire": 50,
+     "frames": 1,
+     "at": "0x335f"
+    },
+    {
+     "comp": 4,
+     "label": "bg",
+     "wire": 107,
+     "frames": 0,
+     "at": "0x337c"
+    },
+    {
+     "comp": 5,
+     "label": "menu",
+     "wire": 108,
+     "frames": 5,
+     "at": "0x338a"
+    },
+    {
+     "comp": 6,
+     "label": "game date",
+     "wire": 109,
+     "frames": 1,
+     "at": "0x33c2"
+    },
+    {
+     "comp": 7,
+     "label": "opt_01_sound",
+     "wire": 110,
+     "frames": 7,
+     "at": "0x33df"
+    },
+    {
+     "comp": 8,
+     "label": "00_c_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x342f"
+    },
+    {
+     "comp": 9,
+     "label": "speed_fast_slow",
+     "wire": 156,
+     "frames": 1,
+     "at": "0x344d"
+    },
+    {
+     "comp": 10,
+     "label": "opt_02_graphic",
+     "wire": 161,
+     "frames": 6,
+     "at": "0x3470"
+    },
+    {
+     "comp": 11,
+     "label": "opt_03_speed",
+     "wire": 162,
+     "frames": 7,
+     "at": "0x34ba"
+    },
+    {
+     "comp": 12,
+     "label": "opt_04_vibration",
+     "wire": 163,
+     "frames": 2,
+     "at": "0x350a"
+    },
+    {
+     "comp": 13,
+     "label": "opt_05_screen",
+     "wire": 164,
+     "frames": 2,
+     "at": "0x3536"
+    },
+    {
+     "comp": 14,
+     "label": "check01_sound_bg",
+     "wire": 112,
+     "frames": 1,
+     "at": "0x355f"
+    },
+    {
+     "comp": 15,
+     "label": "check02_speed_menu_ef",
+     "wire": 112,
+     "frames": 1,
+     "at": "0x3583"
+    },
+    {
+     "comp": 16,
+     "label": "check03_breath",
+     "wire": 112,
+     "frames": 1,
+     "at": "0x35ac"
+    },
+    {
+     "comp": 17,
+     "label": "check04_particle",
+     "wire": 112,
+     "frames": 1,
+     "at": "0x35ce"
+    },
+    {
+     "comp": 18,
+     "label": "check05_map_ani",
+     "wire": 112,
+     "frames": 1,
+     "at": "0x35f2"
+    },
+    {
+     "comp": 19,
+     "label": "check06_vibration_screen",
+     "wire": 112,
+     "frames": 1,
+     "at": "0x3615"
+    },
+    {
+     "comp": 20,
+     "label": "check07_sound_ef",
+     "wire": 112,
+     "frames": 1,
+     "at": "0x3641"
+    },
+    {
+     "comp": 21,
+     "label": "small",
+     "wire": 155,
+     "frames": 1,
+     "at": "0x3665"
+    },
+    {
+     "comp": 22,
+     "label": "sound_point",
+     "wire": 111,
+     "frames": 1,
+     "at": "0x367e"
+    },
+    {
+     "comp": 23,
+     "label": "00_c_popb",
+     "wire": 3,
+     "frames": 0,
+     "at": "0x369d"
+    },
+    {
+     "comp": 24,
+     "label": "00_c_popclos",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x36b2"
+    },
+    {
+     "comp": 25,
+     "label": "loading",
+     "wire": 168,
+     "frames": 0,
+     "at": "0x36d2"
+    },
+    {
+     "comp": 26,
+     "label": "update",
+     "wire": 170,
+     "frames": 1,
+     "at": "0x36e5"
+    },
+    {
+     "comp": 27,
+     "label": "speed_point",
+     "wire": 111,
+     "frames": 1,
+     "at": "0x36ff"
+    },
+    {
+     "comp": 28,
+     "label": "check_x",
+     "wire": 173,
+     "frames": 1,
+     "at": "0x371e"
+    },
+    {
+     "comp": 29,
+     "label": "check02",
+     "wire": 173,
+     "frames": 0,
+     "at": "0x3739"
+    }
+   ]
+  },
+  {
+   "scene": 16,
+   "name": "16_SAVE SLOT_KEY",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "01_m_bg",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x3760"
+    },
+    {
+     "comp": 1,
+     "label": "05_time_bg",
+     "wire": 91,
+     "frames": 0,
+     "at": "0x3773"
+    },
+    {
+     "comp": 2,
+     "label": "05_time_chain",
+     "wire": 92,
+     "frames": 1,
+     "at": "0x3789"
+    },
+    {
+     "comp": 3,
+     "label": "04_c_back",
+     "wire": 50,
+     "frames": 2,
+     "at": "0x37aa"
+    },
+    {
+     "comp": 4,
+     "label": "menu_slot_",
+     "wire": 123,
+     "frames": 2,
+     "at": "0x37cf"
+    },
+    {
+     "comp": 5,
+     "label": "menu_key_",
+     "wire": 124,
+     "frames": 2,
+     "at": "0x37f5"
+    },
+    {
+     "comp": 6,
+     "label": "menu_costu_",
+     "wire": 125,
+     "frames": 1,
+     "at": "0x381a"
+    },
+    {
+     "comp": 7,
+     "label": "newload_01",
+     "wire": 101,
+     "frames": 1,
+     "at": "0x3839"
+    },
+    {
+     "comp": 8,
+     "label": "slot01",
+     "wire": 115,
+     "frames": 2,
+     "at": "0x3857"
+    },
+    {
+     "comp": 9,
+     "label": "slot02",
+     "wire": 115,
+     "frames": 1,
+     "at": "0x3879"
+    },
+    {
+     "comp": 10,
+     "label": "slot03",
+     "wire": 115,
+     "frames": 1,
+     "at": "0x3893"
+    },
+    {
+     "comp": 11,
+     "label": "slot04",
+     "wire": 115,
+     "frames": 1,
+     "at": "0x38ad"
+    },
+    {
+     "comp": 12,
+     "label": "slot05",
+     "wire": 115,
+     "frames": 1,
+     "at": "0x38c7"
+    },
+    {
+     "comp": 13,
+     "label": "buy01",
+     "wire": 116,
+     "frames": 1,
+     "at": "0x38e1"
+    },
+    {
+     "comp": 14,
+     "label": "buy02",
+     "wire": 116,
+     "frames": 1,
+     "at": "0x38fa"
+    },
+    {
+     "comp": 15,
+     "label": "buy03",
+     "wire": 116,
+     "frames": 1,
+     "at": "0x3913"
+    },
+    {
+     "comp": 16,
+     "label": "buy04",
+     "wire": 116,
+     "frames": 1,
+     "at": "0x392c"
+    },
+    {
+     "comp": 17,
+     "label": "buy04",
+     "wire": 116,
+     "frames": 1,
+     "at": "0x3945"
+    },
+    {
+     "comp": 18,
+     "label": "btn_ok",
+     "wire": 102,
+     "frames": 1,
+     "at": "0x395e"
+    },
+    {
+     "comp": 19,
+     "label": "btn_no",
+     "wire": 103,
+     "frames": 1,
+     "at": "0x3978"
+    },
+    {
+     "comp": 20,
+     "label": "00_c_popb",
+     "wire": 3,
+     "frames": 0,
+     "at": "0x3992"
+    },
+    {
+     "comp": 21,
+     "label": "00_c_popclos",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x39a7"
+    },
+    {
+     "comp": 22,
+     "label": "00_c_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x39c7"
+    },
+    {
+     "comp": 23,
+     "label": "03_i_btn_next",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x39e5"
+    },
+    {
+     "comp": 24,
+     "label": "03_i_btn_pre",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x39fe"
+    },
+    {
+     "comp": 25,
+     "label": "menu_episode",
+     "wire": 165,
+     "frames": 1,
+     "at": "0x3a16"
+    },
+    {
+     "comp": 26,
+     "label": "loading",
+     "wire": 168,
+     "frames": 0,
+     "at": "0x3a36"
+    },
+    {
+     "comp": 27,
+     "label": "menu_gift",
+     "wire": 172,
+     "frames": 1,
+     "at": "0x3a49"
+    }
+   ]
+  },
+  {
+   "scene": 17,
+   "name": "17_COSTUME01",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "01_m_bg",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x3a76"
+    },
+    {
+     "comp": 1,
+     "label": "05_time_bg",
+     "wire": 91,
+     "frames": 0,
+     "at": "0x3a89"
+    },
+    {
+     "comp": 2,
+     "label": "05_time_chain",
+     "wire": 92,
+     "frames": 0,
+     "at": "0x3a9f"
+    },
+    {
+     "comp": 3,
+     "label": "04_c_back",
+     "wire": 50,
+     "frames": 1,
+     "at": "0x3ab8"
+    },
+    {
+     "comp": 4,
+     "label": "menu_slot",
+     "wire": 123,
+     "frames": 1,
+     "at": "0x3ad5"
+    },
+    {
+     "comp": 5,
+     "label": "menu_key",
+     "wire": 124,
+     "frames": 1,
+     "at": "0x3af2"
+    },
+    {
+     "comp": 6,
+     "label": "menu_costu",
+     "wire": 125,
+     "frames": 1,
+     "at": "0x3b0e"
+    },
+    {
+     "comp": 7,
+     "label": "04_c_profile",
+     "wire": 54,
+     "frames": 1,
+     "at": "0x3b2c"
+    },
+    {
+     "comp": 8,
+     "label": "04_c_prop_list",
+     "wire": 63,
+     "frames": 0,
+     "at": "0x3b4c"
+    },
+    {
+     "comp": 9,
+     "label": "04_c_proplists1",
+     "wire": 129,
+     "frames": 0,
+     "at": "0x3b66"
+    },
+    {
+     "comp": 10,
+     "label": "04_c_proplists2",
+     "wire": 130,
+     "frames": 0,
+     "at": "0x3b81"
+    },
+    {
+     "comp": 11,
+     "label": "04_c_proplists3",
+     "wire": 131,
+     "frames": 0,
+     "at": "0x3b9c"
+    },
+    {
+     "comp": 12,
+     "label": "04_c_proplists4",
+     "wire": 132,
+     "frames": 0,
+     "at": "0x3bb7"
+    },
+    {
+     "comp": 13,
+     "label": "04_c_proplists5",
+     "wire": 133,
+     "frames": 0,
+     "at": "0x3bd2"
+    },
+    {
+     "comp": 14,
+     "label": "04_c_proplists6",
+     "wire": 134,
+     "frames": 0,
+     "at": "0x3bed"
+    },
+    {
+     "comp": 15,
+     "label": "04_c_proplists7",
+     "wire": 135,
+     "frames": 0,
+     "at": "0x3c08"
+    },
+    {
+     "comp": 16,
+     "label": "04_c_proplists8",
+     "wire": 136,
+     "frames": 0,
+     "at": "0x3c23"
+    },
+    {
+     "comp": 17,
+     "label": "04_c_proplists9",
+     "wire": 137,
+     "frames": 0,
+     "at": "0x3c3e"
+    },
+    {
+     "comp": 18,
+     "label": "04_c_proplists1_",
+     "wire": 64,
+     "frames": 0,
+     "at": "0x3c59"
+    },
+    {
+     "comp": 19,
+     "label": "04_c_proplists2_",
+     "wire": 64,
+     "frames": 0,
+     "at": "0x3c75"
+    },
+    {
+     "comp": 20,
+     "label": "04_c_proplists3_",
+     "wire": 64,
+     "frames": 0,
+     "at": "0x3c91"
+    },
+    {
+     "comp": 21,
+     "label": "04_c_proplists4_",
+     "wire": 64,
+     "frames": 0,
+     "at": "0x3cad"
+    },
+    {
+     "comp": 22,
+     "label": "04_c_proplists5_",
+     "wire": 64,
+     "frames": 0,
+     "at": "0x3cc9"
+    },
+    {
+     "comp": 23,
+     "label": "04_c_proplists6_",
+     "wire": 64,
+     "frames": 0,
+     "at": "0x3ce5"
+    },
+    {
+     "comp": 24,
+     "label": "04_c_proplists7_",
+     "wire": 64,
+     "frames": 0,
+     "at": "0x3d01"
+    },
+    {
+     "comp": 25,
+     "label": "04_c_proplists8_",
+     "wire": 64,
+     "frames": 0,
+     "at": "0x3d1d"
+    },
+    {
+     "comp": 26,
+     "label": "04_c_proplists9_",
+     "wire": 64,
+     "frames": 0,
+     "at": "0x3d39"
+    },
+    {
+     "comp": 27,
+     "label": "04_c_prop_net",
+     "wire": 59,
+     "frames": 1,
+     "at": "0x3d55"
+    },
+    {
+     "comp": 28,
+     "label": "04_c_prop_pr",
+     "wire": 60,
+     "frames": 1,
+     "at": "0x3d76"
+    },
+    {
+     "comp": 29,
+     "label": "00_c_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x3d96"
+    },
+    {
+     "comp": 30,
+     "label": "03_i_btn_next",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x3db4"
+    },
+    {
+     "comp": 31,
+     "label": "03_i_btn_pre",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x3dcd"
+    },
+    {
+     "comp": 32,
+     "label": "04_c_more03",
+     "wire": 62,
+     "frames": 1,
+     "at": "0x3de5"
+    },
+    {
+     "comp": 33,
+     "label": "menu_episode",
+     "wire": 165,
+     "frames": 1,
+     "at": "0x3e04"
+    },
+    {
+     "comp": 34,
+     "label": "menu_gift",
+     "wire": 172,
+     "frames": 1,
+     "at": "0x3e24"
+    }
+   ]
+  },
+  {
+   "scene": 18,
+   "name": "18_COSTUME02",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "01_m_bg",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x3e51"
+    },
+    {
+     "comp": 1,
+     "label": "05_time_bg",
+     "wire": 91,
+     "frames": 0,
+     "at": "0x3e64"
+    },
+    {
+     "comp": 2,
+     "label": "05_time_chain",
+     "wire": 92,
+     "frames": 0,
+     "at": "0x3e7a"
+    },
+    {
+     "comp": 3,
+     "label": "04_c_back",
+     "wire": 50,
+     "frames": 1,
+     "at": "0x3e93"
+    },
+    {
+     "comp": 4,
+     "label": "menu_slot",
+     "wire": 123,
+     "frames": 1,
+     "at": "0x3eb0"
+    },
+    {
+     "comp": 5,
+     "label": "menu_key",
+     "wire": 124,
+     "frames": 1,
+     "at": "0x3ecd"
+    },
+    {
+     "comp": 6,
+     "label": "menu_costu",
+     "wire": 125,
+     "frames": 1,
+     "at": "0x3ee9"
+    },
+    {
+     "comp": 7,
+     "label": "set01",
+     "wire": 117,
+     "frames": 1,
+     "at": "0x3f07"
+    },
+    {
+     "comp": 8,
+     "label": "set02",
+     "wire": 117,
+     "frames": 1,
+     "at": "0x3f20"
+    },
+    {
+     "comp": 9,
+     "label": "set03",
+     "wire": 117,
+     "frames": 1,
+     "at": "0x3f39"
+    },
+    {
+     "comp": 10,
+     "label": "set04",
+     "wire": 117,
+     "frames": 1,
+     "at": "0x3f52"
+    },
+    {
+     "comp": 11,
+     "label": "set05",
+     "wire": 117,
+     "frames": 1,
+     "at": "0x3f6b"
+    },
+    {
+     "comp": 12,
+     "label": "set06",
+     "wire": 117,
+     "frames": 1,
+     "at": "0x3f84"
+    },
+    {
+     "comp": 13,
+     "label": "default",
+     "wire": 120,
+     "frames": 1,
+     "at": "0x3f9d"
+    },
+    {
+     "comp": 14,
+     "label": "set_on01",
+     "wire": 118,
+     "frames": 0,
+     "at": "0x3fb8"
+    },
+    {
+     "comp": 15,
+     "label": "set_on02",
+     "wire": 118,
+     "frames": 0,
+     "at": "0x3fcc"
+    },
+    {
+     "comp": 16,
+     "label": "set_on03",
+     "wire": 118,
+     "frames": 0,
+     "at": "0x3fe0"
+    },
+    {
+     "comp": 17,
+     "label": "set_on04",
+     "wire": 118,
+     "frames": 0,
+     "at": "0x3ff4"
+    },
+    {
+     "comp": 18,
+     "label": "set_on05",
+     "wire": 118,
+     "frames": 0,
+     "at": "0x4008"
+    },
+    {
+     "comp": 19,
+     "label": "set_on06",
+     "wire": 118,
+     "frames": 0,
+     "at": "0x401c"
+    },
+    {
+     "comp": 20,
+     "label": "set_on07",
+     "wire": 118,
+     "frames": 0,
+     "at": "0x4030"
+    },
+    {
+     "comp": 21,
+     "label": "set_on08",
+     "wire": 118,
+     "frames": 0,
+     "at": "0x4044"
+    },
+    {
+     "comp": 22,
+     "label": "set_on09",
+     "wire": 118,
+     "frames": 0,
+     "at": "0x4058"
+    },
+    {
+     "comp": 23,
+     "label": "set_on10",
+     "wire": 118,
+     "frames": 0,
+     "at": "0x406c"
+    },
+    {
+     "comp": 24,
+     "label": "set_on11",
+     "wire": 118,
+     "frames": 0,
+     "at": "0x4080"
+    },
+    {
+     "comp": 25,
+     "label": "set_on12",
+     "wire": 118,
+     "frames": 0,
+     "at": "0x4094"
+    },
+    {
+     "comp": 26,
+     "label": "set_on13",
+     "wire": 118,
+     "frames": 1,
+     "at": "0x40a8"
+    },
+    {
+     "comp": 27,
+     "label": "set_on14",
+     "wire": 118,
+     "frames": 0,
+     "at": "0x40c4"
+    },
+    {
+     "comp": 28,
+     "label": "set_on15",
+     "wire": 118,
+     "frames": 0,
+     "at": "0x40d8"
+    },
+    {
+     "comp": 29,
+     "label": "set_on16",
+     "wire": 118,
+     "frames": 0,
+     "at": "0x40ec"
+    },
+    {
+     "comp": 30,
+     "label": "set_on17",
+     "wire": 118,
+     "frames": 0,
+     "at": "0x4100"
+    },
+    {
+     "comp": 31,
+     "label": "set_on18",
+     "wire": 118,
+     "frames": 0,
+     "at": "0x4114"
+    },
+    {
+     "comp": 32,
+     "label": "changed",
+     "wire": 119,
+     "frames": 1,
+     "at": "0x4128"
+    },
+    {
+     "comp": 33,
+     "label": "hfb",
+     "wire": 128,
+     "frames": 0,
+     "at": "0x4143"
+    },
+    {
+     "comp": 34,
+     "label": "00_c_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x4152"
+    },
+    {
+     "comp": 35,
+     "label": "03_i_btn_next",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x4170"
+    },
+    {
+     "comp": 36,
+     "label": "03_i_btn_pre",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x4189"
+    },
+    {
+     "comp": 37,
+     "label": "menu_episode",
+     "wire": 165,
+     "frames": 1,
+     "at": "0x41a1"
+    },
+    {
+     "comp": 38,
+     "label": "00_c_popb",
+     "wire": 3,
+     "frames": 0,
+     "at": "0x41c1"
+    },
+    {
+     "comp": 39,
+     "label": "00_c_popclos",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x41d6"
+    },
+    {
+     "comp": 40,
+     "label": "menu_gift",
+     "wire": 172,
+     "frames": 1,
+     "at": "0x41f6"
+    }
+   ]
+  },
+  {
+   "scene": 19,
+   "name": "19_COSTUME03",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "01_m_bg",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x4223"
+    },
+    {
+     "comp": 1,
+     "label": "05_time_bg",
+     "wire": 91,
+     "frames": 0,
+     "at": "0x4236"
+    },
+    {
+     "comp": 2,
+     "label": "05_time_chain",
+     "wire": 92,
+     "frames": 0,
+     "at": "0x424c"
+    },
+    {
+     "comp": 3,
+     "label": "04_c_back",
+     "wire": 50,
+     "frames": 1,
+     "at": "0x4265"
+    },
+    {
+     "comp": 4,
+     "label": "menu_slot",
+     "wire": 123,
+     "frames": 1,
+     "at": "0x4282"
+    },
+    {
+     "comp": 5,
+     "label": "menu_key",
+     "wire": 124,
+     "frames": 1,
+     "at": "0x429f"
+    },
+    {
+     "comp": 6,
+     "label": "menu_costu",
+     "wire": 125,
+     "frames": 1,
+     "at": "0x42bb"
+    },
+    {
+     "comp": 7,
+     "label": "component",
+     "wire": 121,
+     "frames": 0,
+     "at": "0x42d9"
+    },
+    {
+     "comp": 8,
+     "label": "set",
+     "wire": 117,
+     "frames": 0,
+     "at": "0x42ee"
+    },
+    {
+     "comp": 9,
+     "label": "set_on01",
+     "wire": 118,
+     "frames": 0,
+     "at": "0x42fd"
+    },
+    {
+     "comp": 10,
+     "label": "set_on02",
+     "wire": 118,
+     "frames": 0,
+     "at": "0x4311"
+    },
+    {
+     "comp": 11,
+     "label": "set_on03",
+     "wire": 118,
+     "frames": 0,
+     "at": "0x4325"
+    },
+    {
+     "comp": 12,
+     "label": "btn_ok",
+     "wire": 102,
+     "frames": 1,
+     "at": "0x4339"
+    },
+    {
+     "comp": 13,
+     "label": "btn_no",
+     "wire": 103,
+     "frames": 1,
+     "at": "0x4353"
+    },
+    {
+     "comp": 14,
+     "label": "00_c_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x436d"
+    },
+    {
+     "comp": 15,
+     "label": "03_i_btn_next",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x438b"
+    },
+    {
+     "comp": 16,
+     "label": "03_i_btn_pre",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x43a4"
+    },
+    {
+     "comp": 17,
+     "label": "menu_episode",
+     "wire": 165,
+     "frames": 1,
+     "at": "0x43bc"
+    },
+    {
+     "comp": 18,
+     "label": "loading",
+     "wire": 168,
+     "frames": 0,
+     "at": "0x43dc"
+    },
+    {
+     "comp": 19,
+     "label": "menu_gift",
+     "wire": 172,
+     "frames": 1,
+     "at": "0x43ef"
+    }
+   ]
+  },
+  {
+   "scene": 20,
+   "name": "20_COSTUME04",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "01_m_bg",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x441c"
+    },
+    {
+     "comp": 1,
+     "label": "05_time_bg",
+     "wire": 91,
+     "frames": 0,
+     "at": "0x442f"
+    },
+    {
+     "comp": 2,
+     "label": "05_time_chain",
+     "wire": 92,
+     "frames": 0,
+     "at": "0x4445"
+    },
+    {
+     "comp": 3,
+     "label": "04_c_back",
+     "wire": 50,
+     "frames": 1,
+     "at": "0x445e"
+    },
+    {
+     "comp": 4,
+     "label": "menu_slot",
+     "wire": 123,
+     "frames": 1,
+     "at": "0x447b"
+    },
+    {
+     "comp": 5,
+     "label": "menu_key",
+     "wire": 124,
+     "frames": 1,
+     "at": "0x4498"
+    },
+    {
+     "comp": 6,
+     "label": "menu_costu",
+     "wire": 125,
+     "frames": 1,
+     "at": "0x44b4"
+    },
+    {
+     "comp": 7,
+     "label": "set",
+     "wire": 117,
+     "frames": 0,
+     "at": "0x44d2"
+    },
+    {
+     "comp": 8,
+     "label": "box",
+     "wire": 122,
+     "frames": 9,
+     "at": "0x44e1"
+    },
+    {
+     "comp": 9,
+     "label": "on01",
+     "wire": 126,
+     "frames": 0,
+     "at": "0x4538"
+    },
+    {
+     "comp": 10,
+     "label": "on02",
+     "wire": 126,
+     "frames": 0,
+     "at": "0x4548"
+    },
+    {
+     "comp": 11,
+     "label": "on03",
+     "wire": 126,
+     "frames": 0,
+     "at": "0x4558"
+    },
+    {
+     "comp": 12,
+     "label": "on04",
+     "wire": 126,
+     "frames": 0,
+     "at": "0x4568"
+    },
+    {
+     "comp": 13,
+     "label": "on05",
+     "wire": 126,
+     "frames": 0,
+     "at": "0x4578"
+    },
+    {
+     "comp": 14,
+     "label": "on06",
+     "wire": 126,
+     "frames": 0,
+     "at": "0x4588"
+    },
+    {
+     "comp": 15,
+     "label": "check01",
+     "wire": 127,
+     "frames": 0,
+     "at": "0x4598"
+    },
+    {
+     "comp": 16,
+     "label": "check02",
+     "wire": 127,
+     "frames": 0,
+     "at": "0x45ab"
+    },
+    {
+     "comp": 17,
+     "label": "check03",
+     "wire": 127,
+     "frames": 0,
+     "at": "0x45be"
+    },
+    {
+     "comp": 18,
+     "label": "check04",
+     "wire": 127,
+     "frames": 0,
+     "at": "0x45d1"
+    },
+    {
+     "comp": 19,
+     "label": "check05",
+     "wire": 127,
+     "frames": 0,
+     "at": "0x45e4"
+    },
+    {
+     "comp": 20,
+     "label": "check06",
+     "wire": 127,
+     "frames": 0,
+     "at": "0x45f7"
+    },
+    {
+     "comp": 21,
+     "label": "00_c_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x460a"
+    },
+    {
+     "comp": 22,
+     "label": "03_i_btn_next",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x4628"
+    },
+    {
+     "comp": 23,
+     "label": "03_i_btn_pre",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x4641"
+    },
+    {
+     "comp": 24,
+     "label": "menu_episode",
+     "wire": 165,
+     "frames": 1,
+     "at": "0x4659"
+    },
+    {
+     "comp": 25,
+     "label": "menu_gift",
+     "wire": 172,
+     "frames": 1,
+     "at": "0x4679"
+    }
+   ]
+  },
+  {
+   "scene": 21,
+   "name": "21_HELP_CONTACT",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "01_m_bg",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x46a9"
+    },
+    {
+     "comp": 1,
+     "label": "05_time_bg",
+     "wire": 91,
+     "frames": 0,
+     "at": "0x46bc"
+    },
+    {
+     "comp": 2,
+     "label": "05_time_chain",
+     "wire": 92,
+     "frames": 0,
+     "at": "0x46d2"
+    },
+    {
+     "comp": 3,
+     "label": "04_c_back",
+     "wire": 50,
+     "frames": 1,
+     "at": "0x46eb"
+    },
+    {
+     "comp": 4,
+     "label": "listbg",
+     "wire": 138,
+     "frames": 0,
+     "at": "0x4708"
+    },
+    {
+     "comp": 5,
+     "label": "btn_next",
+     "wire": 139,
+     "frames": 1,
+     "at": "0x471a"
+    },
+    {
+     "comp": 6,
+     "label": "btn_pre",
+     "wire": 140,
+     "frames": 1,
+     "at": "0x4736"
+    },
+    {
+     "comp": 7,
+     "label": "04_c_tnextp",
+     "wire": 78,
+     "frames": 1,
+     "at": "0x4751"
+    },
+    {
+     "comp": 8,
+     "label": "04_c_tprep",
+     "wire": 79,
+     "frames": 1,
+     "at": "0x4770"
+    },
+    {
+     "comp": 9,
+     "label": "list01",
+     "wire": 141,
+     "frames": 1,
+     "at": "0x478e"
+    },
+    {
+     "comp": 10,
+     "label": "list02",
+     "wire": 141,
+     "frames": 1,
+     "at": "0x47a8"
+    },
+    {
+     "comp": 11,
+     "label": "list03",
+     "wire": 141,
+     "frames": 1,
+     "at": "0x47c2"
+    },
+    {
+     "comp": 12,
+     "label": "list04",
+     "wire": 141,
+     "frames": 1,
+     "at": "0x47dc"
+    },
+    {
+     "comp": 13,
+     "label": "list05",
+     "wire": 141,
+     "frames": 1,
+     "at": "0x47f6"
+    },
+    {
+     "comp": 14,
+     "label": "00_c_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x4810"
+    },
+    {
+     "comp": 15,
+     "label": "btn_pre02",
+     "wire": 140,
+     "frames": 1,
+     "at": "0x482e"
+    },
+    {
+     "comp": 16,
+     "label": "btn_pre03",
+     "wire": 140,
+     "frames": 1,
+     "at": "0x484b"
+    }
+   ]
+  },
+  {
+   "scene": 22,
+   "name": "22_COMMUNITY",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "01_m_bg",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x4878"
+    },
+    {
+     "comp": 1,
+     "label": "05_time_bg",
+     "wire": 91,
+     "frames": 0,
+     "at": "0x488b"
+    },
+    {
+     "comp": 2,
+     "label": "05_time_chain",
+     "wire": 92,
+     "frames": 0,
+     "at": "0x48a1"
+    },
+    {
+     "comp": 3,
+     "label": "04_c_back",
+     "wire": 50,
+     "frames": 1,
+     "at": "0x48ba"
+    },
+    {
+     "comp": 4,
+     "label": "bg",
+     "wire": 107,
+     "frames": 0,
+     "at": "0x48d7"
+    },
+    {
+     "comp": 5,
+     "label": "menu",
+     "wire": 142,
+     "frames": 4,
+     "at": "0x48e5"
+    },
+    {
+     "comp": 6,
+     "label": "title",
+     "wire": 143,
+     "frames": 0,
+     "at": "0x4915"
+    },
+    {
+     "comp": 7,
+     "label": "line01",
+     "wire": 144,
+     "frames": 0,
+     "at": "0x4926"
+    },
+    {
+     "comp": 8,
+     "label": "line02",
+     "wire": 145,
+     "frames": 0,
+     "at": "0x4938"
+    },
+    {
+     "comp": 9,
+     "label": "myrank",
+     "wire": 146,
+     "frames": 0,
+     "at": "0x494a"
+    },
+    {
+     "comp": 10,
+     "label": "00_c_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x495c"
+    },
+    {
+     "comp": 11,
+     "label": "clear",
+     "wire": 157,
+     "frames": 0,
+     "at": "0x497a"
+    },
+    {
+     "comp": 12,
+     "label": "clear_",
+     "wire": 157,
+     "frames": 0,
+     "at": "0x498b"
+    },
+    {
+     "comp": 13,
+     "label": "clear__",
+     "wire": 157,
+     "frames": 0,
+     "at": "0x499d"
+    },
+    {
+     "comp": 14,
+     "label": "loading_",
+     "wire": 168,
+     "frames": 0,
+     "at": "0x49b0"
+    },
+    {
+     "comp": 15,
+     "label": "clear___",
+     "wire": 157,
+     "frames": 0,
+     "at": "0x49c4"
+    }
+   ]
+  },
+  {
+   "scene": 23,
+   "name": "23_MINIGAME",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "01_m_bg",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x49e7"
+    },
+    {
+     "comp": 1,
+     "label": "05_time_bg",
+     "wire": 91,
+     "frames": 0,
+     "at": "0x49fa"
+    },
+    {
+     "comp": 2,
+     "label": "05_time_chain",
+     "wire": 92,
+     "frames": 0,
+     "at": "0x4a10"
+    },
+    {
+     "comp": 3,
+     "label": "04_c_back",
+     "wire": 50,
+     "frames": 1,
+     "at": "0x4a29"
+    },
+    {
+     "comp": 4,
+     "label": "newload_01",
+     "wire": 101,
+     "frames": 0,
+     "at": "0x4a46"
+    },
+    {
+     "comp": 5,
+     "label": "myrank",
+     "wire": 146,
+     "frames": 0,
+     "at": "0x4a5c"
+    },
+    {
+     "comp": 6,
+     "label": "newrecord",
+     "wire": 147,
+     "frames": 0,
+     "at": "0x4a6e"
+    },
+    {
+     "comp": 7,
+     "label": "start",
+     "wire": 148,
+     "frames": 1,
+     "at": "0x4a83"
+    },
+    {
+     "comp": 8,
+     "label": "ranking",
+     "wire": 149,
+     "frames": 1,
+     "at": "0x4a9c"
+    },
+    {
+     "comp": 9,
+     "label": "00_c_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x4ab7"
+    },
+    {
+     "comp": 10,
+     "label": "loading",
+     "wire": 168,
+     "frames": 0,
+     "at": "0x4ad5"
+    }
+   ]
+  },
+  {
+   "scene": 24,
+   "name": "24_LOAD",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "loading_sub",
+     "wire": 168,
+     "frames": 0,
+     "at": "0x4af3"
+    },
+    {
+     "comp": 1,
+     "label": "01_m_bg",
+     "wire": 8,
+     "frames": 1,
+     "at": "0x4b0a"
+    },
+    {
+     "comp": 2,
+     "label": "03_i_btn_back",
+     "wire": 20,
+     "frames": 1,
+     "at": "0x4b25"
+    },
+    {
+     "comp": 3,
+     "label": "loading_center",
+     "wire": 168,
+     "frames": 0,
+     "at": "0x4b46"
+    }
+   ]
+  },
+  {
+   "scene": 25,
+   "name": "25_TITLE",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "00",
+     "wire": 169,
+     "frames": 0,
+     "at": "0x4b6c"
+    }
+   ]
+  },
+  {
+   "scene": 26,
+   "name": "26_REDEEM",
+   "comps": [
+    {
+     "comp": 0,
+     "label": "01_m_bg",
+     "wire": 54,
+     "frames": 0,
+     "at": "0x4b87"
+    },
+    {
+     "comp": 1,
+     "label": "05_time_bg",
+     "wire": 91,
+     "frames": 0,
+     "at": "0x4b9a"
+    },
+    {
+     "comp": 2,
+     "label": "05_time_chain",
+     "wire": 92,
+     "frames": 1,
+     "at": "0x4bb0"
+    },
+    {
+     "comp": 3,
+     "label": "04_c_back",
+     "wire": 50,
+     "frames": 2,
+     "at": "0x4bd1"
+    },
+    {
+     "comp": 4,
+     "label": "menu_slot_",
+     "wire": 123,
+     "frames": 2,
+     "at": "0x4bf6"
+    },
+    {
+     "comp": 5,
+     "label": "menu_key_",
+     "wire": 124,
+     "frames": 2,
+     "at": "0x4c1c"
+    },
+    {
+     "comp": 6,
+     "label": "menu_costu_",
+     "wire": 125,
+     "frames": 1,
+     "at": "0x4c41"
+    },
+    {
+     "comp": 7,
+     "label": "newload_01",
+     "wire": 101,
+     "frames": 1,
+     "at": "0x4c60"
+    },
+    {
+     "comp": 8,
+     "label": "slot03",
+     "wire": 115,
+     "frames": 1,
+     "at": "0x4c7e"
+    },
+    {
+     "comp": 9,
+     "label": "00_c_close",
+     "wire": 2,
+     "frames": 1,
+     "at": "0x4c98"
+    },
+    {
+     "comp": 10,
+     "label": "menu_episode",
+     "wire": 165,
+     "frames": 1,
+     "at": "0x4cb6"
+    },
+    {
+     "comp": 11,
+     "label": "loading",
+     "wire": 168,
+     "frames": 0,
+     "at": "0x4cd6"
+    },
+    {
+     "comp": 12,
+     "label": "menu_gift",
+     "wire": 172,
+     "frames": 1,
+     "at": "0x4ce9"
+    }
+   ]
+  }
+ ]
+}

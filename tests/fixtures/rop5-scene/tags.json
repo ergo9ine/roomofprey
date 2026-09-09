@@ -1,0 +1,53 @@
+{
+  "kind": "rop5.sceneTags",
+  "single": {
+    "chunk": 1,
+    "block": 11,
+    "stroff": 2660,
+    "text": "\u00077의미없는 짓이다. 다른 방법이 있을 것 같은데..!\u000b"
+  },
+  "multi": {
+    "chunk": 2,
+    "block": 1001,
+    "stroff": 64,
+    "text": "\u00074엔딩 목록은 엑스트라에서 볼 수 있습니다.\u000b\n\u00074여러 시도로 모든 엔딩을 수집해 보세요.\u000b"
+  },
+  "nested": {
+    "chunk": 2,
+    "block": 1013,
+    "stroff": 4074,
+    "text": "\u00077잘 된 것인지도 모른다.\n\u00072사건을 조작하는 일\u000b 따위를 하느니...\u000b"
+  },
+  "ecLetter": {
+    "chunk": 95,
+    "block": 93052,
+    "stroff": 949,
+    "text": "\u00072R\u000b\u00077이라고 적혀 있다.\u000b\n\u0007옥상을 표시하는 것 같다.\u000b"
+  },
+  "twoSpans": {
+    "chunk": 2,
+    "block": 1012,
+    "stroff": 3527,
+    "text": "\u00072남은 시간\u000b\u00077은, 그렇게 서서히 바닥을 드러내고 있었다..\u000b"
+  },
+  "poolUnclosed": [
+    {
+      "poolOff": 219586,
+      "text": "\u00074박근태는 이미\n종적을 감추었다"
+    },
+    {
+      "poolOff": 247353,
+      "text": "우편함의 선물을 받았습니다.\n\u00072"
+    }
+  ],
+  "poolClosed": {
+    "poolOff": 75228,
+    "text": "\u00074SUB\u000b 물건에 손대지 않는다"
+  },
+  "answerShape": {
+    "n": 296,
+    "withLF": 0,
+    "withTag": 0,
+    "maxLen": 55
+  }
+}

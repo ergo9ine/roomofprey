@@ -1,0 +1,41 @@
+{
+ "ending": 39,
+ "status": "VERIFIED-STATIC",
+ "site": {
+  "bank": "system",
+  "scene": null,
+  "asset": 383,
+  "funcChunk": 5,
+  "byteOffset": 10,
+  "rawHex": "6f27"
+ },
+ "gate": {
+  "condChunk": 5,
+  "refOffset": 6
+ },
+ "guardClass": "unconditional",
+ "satisfiedBy": [],
+ "arrival": {
+  "verb": "system-chain",
+  "evidence": "system bank 383 cond 5 via system-bank chaining (op35 tail / op41 routes / op34 family per the routeselect + entry-edges closures); unlock path @0x93020 -> @0x92f7c"
+ },
+ "steps": [
+  {
+   "dispatch": 5,
+   "via": "system-chain",
+   "bank": "system:383",
+   "gate": [],
+   "gateNote": "gate holds vacuously (empty dominating preds)"
+  },
+  {
+   "run": 5,
+   "op": 111,
+   "ending": 39,
+   "byteOffset": 10,
+   "rawHex": "6f27",
+   "note": "op111[39] unlock (SetSwitchEndOn, auto-quicksave tail) re-found bytes-in-chunk at F5@10"
+  }
+ ],
+ "alternatives": 44,
+ "provenance": "static derivation from scenario bytes only (derive.mjs); no VM, no session"
+}

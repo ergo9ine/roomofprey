@@ -1,0 +1,520 @@
+{
+  "provenance": "unexecuted_sites copied verbatim from docs/rop1-continuation-evidence-2026-09-23.json at f1901c512 (file removed by e9ca16f61 chore(rop1): remove historical validation evidence); input list only, no evidence claim",
+  "unexecuted_sites": [
+    {
+      "map": 0,
+      "chunk": 3,
+      "offset": 0,
+      "opcode": 46,
+      "operands": [
+        1
+      ]
+    },
+    {
+      "map": 0,
+      "chunk": 3,
+      "offset": 2,
+      "opcode": 25,
+      "operands": [
+        105
+      ]
+    },
+    {
+      "map": 2,
+      "chunk": 12,
+      "offset": 0,
+      "opcode": 37,
+      "operands": [
+        255,
+        23
+      ]
+    },
+    {
+      "map": 2,
+      "chunk": 16,
+      "offset": 0,
+      "opcode": 37,
+      "operands": [
+        255,
+        32
+      ]
+    },
+    {
+      "map": 15,
+      "chunk": 13,
+      "offset": 0,
+      "opcode": 2,
+      "operands": [
+        58,
+        0,
+        126,
+        0
+      ]
+    },
+    {
+      "map": 15,
+      "chunk": 13,
+      "offset": 5,
+      "opcode": 37,
+      "operands": [
+        255,
+        31
+      ]
+    },
+    {
+      "map": 19,
+      "chunk": 28,
+      "offset": 0,
+      "opcode": 47,
+      "operands": [
+        0,
+        5
+      ]
+    },
+    {
+      "map": 19,
+      "chunk": 28,
+      "offset": 3,
+      "opcode": 32,
+      "operands": [
+        100
+      ]
+    },
+    {
+      "map": 19,
+      "chunk": 28,
+      "offset": 5,
+      "opcode": 36,
+      "operands": [
+        17,
+        0
+      ]
+    },
+    {
+      "map": 19,
+      "chunk": 28,
+      "offset": 8,
+      "opcode": 37,
+      "operands": [
+        0,
+        1
+      ]
+    },
+    {
+      "map": 19,
+      "chunk": 28,
+      "offset": 11,
+      "opcode": 35,
+      "operands": [
+        108,
+        2,
+        58
+      ]
+    },
+    {
+      "map": 19,
+      "chunk": 28,
+      "offset": 15,
+      "opcode": 55,
+      "operands": [
+        80,
+        1
+      ]
+    },
+    {
+      "map": 19,
+      "chunk": 28,
+      "offset": 18,
+      "opcode": 55,
+      "operands": [
+        105,
+        0
+      ]
+    },
+    {
+      "map": 19,
+      "chunk": 28,
+      "offset": 21,
+      "opcode": 23,
+      "operands": [
+        35
+      ]
+    },
+    {
+      "map": 19,
+      "chunk": 28,
+      "offset": 23,
+      "opcode": 56,
+      "operands": [
+        40,
+        2
+      ]
+    },
+    {
+      "map": 22,
+      "chunk": 25,
+      "offset": 0,
+      "opcode": 47,
+      "operands": [
+        0,
+        5
+      ]
+    },
+    {
+      "map": 22,
+      "chunk": 25,
+      "offset": 3,
+      "opcode": 14,
+      "operands": [
+        2
+      ]
+    },
+    {
+      "map": 22,
+      "chunk": 25,
+      "offset": 5,
+      "opcode": 37,
+      "operands": [
+        255,
+        0
+      ]
+    },
+    {
+      "map": 22,
+      "chunk": 25,
+      "offset": 8,
+      "opcode": 2,
+      "operands": [
+        176,
+        0,
+        99,
+        0
+      ]
+    },
+    {
+      "map": 22,
+      "chunk": 25,
+      "offset": 13,
+      "opcode": 14,
+      "operands": [
+        2
+      ]
+    },
+    {
+      "map": 22,
+      "chunk": 25,
+      "offset": 15,
+      "opcode": 30,
+      "operands": [
+        0,
+        1
+      ]
+    },
+    {
+      "map": 22,
+      "chunk": 25,
+      "offset": 18,
+      "opcode": 52,
+      "operands": [
+        3
+      ]
+    },
+    {
+      "map": 22,
+      "chunk": 25,
+      "offset": 20,
+      "opcode": 14,
+      "operands": [
+        2
+      ]
+    },
+    {
+      "map": 22,
+      "chunk": 25,
+      "offset": 22,
+      "opcode": 37,
+      "operands": [
+        0,
+        1
+      ]
+    },
+    {
+      "map": 22,
+      "chunk": 25,
+      "offset": 25,
+      "opcode": 35,
+      "operands": [
+        105,
+        2,
+        2
+      ]
+    },
+    {
+      "map": 22,
+      "chunk": 25,
+      "offset": 29,
+      "opcode": 37,
+      "operands": [
+        255,
+        3
+      ]
+    },
+    {
+      "map": 22,
+      "chunk": 25,
+      "offset": 32,
+      "opcode": 35,
+      "operands": [
+        108,
+        2,
+        59
+      ]
+    },
+    {
+      "map": 22,
+      "chunk": 25,
+      "offset": 36,
+      "opcode": 35,
+      "operands": [
+        2,
+        6,
+        4
+      ]
+    },
+    {
+      "map": 22,
+      "chunk": 25,
+      "offset": 40,
+      "opcode": 35,
+      "operands": [
+        108,
+        2,
+        60
+      ]
+    },
+    {
+      "map": 22,
+      "chunk": 25,
+      "offset": 44,
+      "opcode": 35,
+      "operands": [
+        2,
+        4,
+        61
+      ]
+    },
+    {
+      "map": 22,
+      "chunk": 25,
+      "offset": 48,
+      "opcode": 37,
+      "operands": [
+        0,
+        62
+      ]
+    },
+    {
+      "map": 22,
+      "chunk": 25,
+      "offset": 51,
+      "opcode": 37,
+      "operands": [
+        255,
+        6
+      ]
+    },
+    {
+      "map": 22,
+      "chunk": 25,
+      "offset": 54,
+      "opcode": 12,
+      "operands": [
+        43
+      ]
+    },
+    {
+      "map": 22,
+      "chunk": 25,
+      "offset": 56,
+      "opcode": 55,
+      "operands": [
+        108,
+        0
+      ]
+    },
+    {
+      "map": 22,
+      "chunk": 25,
+      "offset": 59,
+      "opcode": 55,
+      "operands": [
+        103,
+        1
+      ]
+    },
+    {
+      "map": 22,
+      "chunk": 25,
+      "offset": 62,
+      "opcode": 32,
+      "operands": [
+        0
+      ]
+    },
+    {
+      "map": 23,
+      "chunk": 2,
+      "offset": 0,
+      "opcode": 47,
+      "operands": [
+        0,
+        5
+      ]
+    },
+    {
+      "map": 23,
+      "chunk": 3,
+      "offset": 0,
+      "opcode": 47,
+      "operands": [
+        1,
+        5
+      ]
+    },
+    {
+      "map": 23,
+      "chunk": 3,
+      "offset": 3,
+      "opcode": 25,
+      "operands": [
+        20
+      ]
+    },
+    {
+      "map": 24,
+      "chunk": 21,
+      "offset": 0,
+      "opcode": 2,
+      "operands": [
+        110,
+        0,
+        45,
+        0
+      ]
+    },
+    {
+      "map": 24,
+      "chunk": 21,
+      "offset": 5,
+      "opcode": 14,
+      "operands": [
+        5
+      ]
+    },
+    {
+      "map": 24,
+      "chunk": 21,
+      "offset": 7,
+      "opcode": 37,
+      "operands": [
+        255,
+        56
+      ]
+    },
+    {
+      "map": 27,
+      "chunk": 2,
+      "offset": 0,
+      "opcode": 46,
+      "operands": [
+        1
+      ]
+    },
+    {
+      "map": 27,
+      "chunk": 2,
+      "offset": 2,
+      "opcode": 5,
+      "operands": [
+        1
+      ]
+    },
+    {
+      "map": 27,
+      "chunk": 2,
+      "offset": 4,
+      "opcode": 30,
+      "operands": [
+        2,
+        1
+      ]
+    },
+    {
+      "map": 27,
+      "chunk": 2,
+      "offset": 7,
+      "opcode": 47,
+      "operands": [
+        0,
+        5
+      ]
+    },
+    {
+      "map": 27,
+      "chunk": 2,
+      "offset": 10,
+      "opcode": 32,
+      "operands": [
+        0
+      ]
+    },
+    {
+      "map": 27,
+      "chunk": 2,
+      "offset": 12,
+      "opcode": 32,
+      "operands": [
+        1
+      ]
+    },
+    {
+      "map": 27,
+      "chunk": 2,
+      "offset": 14,
+      "opcode": 28,
+      "operands": []
+    },
+    {
+      "map": 28,
+      "chunk": 12,
+      "offset": 0,
+      "opcode": 7,
+      "operands": [
+        177,
+        0,
+        114,
+        0
+      ]
+    },
+    {
+      "map": 28,
+      "chunk": 12,
+      "offset": 5,
+      "opcode": 37,
+      "operands": [
+        255,
+        10
+      ]
+    },
+    {
+      "map": 29,
+      "chunk": 6,
+      "offset": 0,
+      "opcode": 37,
+      "operands": [
+        255,
+        9
+      ]
+    }
+  ]
+}

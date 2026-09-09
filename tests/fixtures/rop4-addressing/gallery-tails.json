@@ -1,0 +1,26 @@
+{
+ "note": "ending-catalog scene column (df1588 csv6 row layout b b t t t t s) is a DIFFERENT namespace from op80 operands; numerals 211/287/288 coincide and prove nothing.",
+ "tails": [
+  {
+   "id": 35,
+   "scene": -1
+  },
+  {
+   "id": 36,
+   "scene": 203
+  },
+  {
+   "id": 37,
+   "scene": 287
+  },
+  {
+   "id": 38,
+   "scene": 288
+  },
+  {
+   "id": 39,
+   "scene": 211
+  }
+ ],
+ "maxSceneBank": 171
+}

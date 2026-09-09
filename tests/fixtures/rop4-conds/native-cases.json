@@ -1,0 +1,100 @@
+{
+ "cases": [
+  {
+   "bank": "gd+0x10b 2-bit MSB-first (@0x8fe70); writer guard id<=199 (@0x90494)",
+   "callees": [
+    "EventMgr::GetCondByteToken @0x88d0c",
+    "GameData::GetSwitchKeyword @0x90474",
+    "Get2BitSwitch @0x8fe70"
+   ],
+   "case": "0x8bcdc",
+   "code": 7,
+   "corpusSites": 19,
+   "name": "keywordSwitchEq",
+   "note": "Polarity u8 op1: {1,2} -> field != 0 (@0x8be88 arm); else field == 0 (rsbs/movlo arm). Reader id u8 (ldrb), no negative floor-map. Writer op114 = SetSwitch 0x72 arm @0x87d7c.",
+   "reachableSites": 1,
+   "width": 2,
+   "writer": "op114 (SetSwitch number 0x72 -> @0x87d7c via SetSwitchKeyword @0x90494)"
+  },
+  {
+   "bank": "s8 cells [g90+0x2fa+id] via @0x909a4; 15-cell save extent (loader r2=#0xf copies, memcpy-shape analogy flagged); no script writer",
+   "callees": [
+    "EventMgr::GetCondByteToken @0x88d0c"
+   ],
+   "case": "0x8bd18",
+   "code": 8,
+   "corpusSites": 141,
+   "mode": {
+    "0": "mem < threshold (movlt #1)",
+    "nonzero": "mem >= threshold (movge #1)"
+   },
+   "name": "checkParamValue",
+   "note": "All operands s8 (ldrsb). Tail branch B @0x8bd40 -> @0x909a4. Negative index floor-maps natively (port halts). Default-zero bank: mode-1 sites false, mode-0 sites true.",
+   "reachableSites": 132,
+   "tail": "@0x909a4",
+   "width": 3
+  },
+  {
+   "bank": "[g90+0x18c4] flag + GameData::GetCurRemainTime @0x91c44 (contract unaudited)",
+   "callees": [
+    "EventMgr::GetCondByteToken @0x88d0c",
+    "GameData::GetCurRemainTime @0x91c44"
+   ],
+   "case": "0x8bde0",
+   "code": 12,
+   "corpusSites": 0,
+   "name": "timerRemain",
+   "note": "Operands [limitSec u8, mode u8]; limitSec*0x3e8 vs 64-bit @0x91c44 value (@0x8be10-@0x8bee0), mode selects direction. Off-guard (@0x8be9c) only portable piece; timer4 bank already homes it. ZERO corpus sites: stays fail-closed.",
+   "reachableSites": 0,
+   "width": 2
+  },
+  {
+   "bank": "none: s8 cell [token+0xc0], identity/writer UNKNOWN",
+   "callees": [
+    "EventMgr::GetCondByteToken @0x88d0c"
+   ],
+   "case": "0x8be44",
+   "code": 13,
+   "corpusSites": 0,
+   "name": "eventFlag",
+   "note": "u8 op0 vs ldrsb [token+0xc0] (pre-existing token state, not a fetched operand). eventFlag is a shape-only census label. ZERO corpus sites: stays fail-closed.",
+   "reachableSites": 0,
+   "width": 1
+  },
+  {
+   "bank": "none: Map effect (Map+0x64/0x70/0x74, reload @0xaaa90); always true; effect-not-state (no reader)",
+   "callees": [
+    "EventMgr::GetCondByteToken @0x88d0c",
+    "Token::getNextInt @0xa06b4 (fixed r2=#4)"
+   ],
+   "case": "0x8bb0c",
+   "code": 16,
+   "corpusSites": 0,
+   "name": "setBgiType",
+   "note": "2 fetched s8 bytes + getNextInt int -> @0xaab80(map,a,b,int); mov r0,#1. ZERO corpus sites: stays fail-closed.",
+   "reachableSites": 0,
+   "width": 6
+  },
+  {
+   "bank": "none: Map effect (Map+0x10..0x13, reload @0xaaa90); always true; effect-not-state (no reader)",
+   "callees": [
+    "EventMgr::GetCondByteToken @0x88d0c"
+   ],
+   "case": "0x8bb54",
+   "code": 17,
+   "corpusSites": 0,
+   "name": "setFgiRgbType",
+   "note": "4 fetched ldrsb bytes -> @0xaabf8(map,a,b,c,d); mov r0,#1. ZERO corpus sites: stays fail-closed.",
+   "reachableSites": 0,
+   "width": 4
+  }
+ ],
+ "dispatch": {
+  "addls": "0x8ba88",
+  "base": "0x8ba90",
+  "cmp": "cmp r1,#0x12 @0x8ba84",
+  "default": "0x8ba8c -> 0x8bb00 (mov r0,#0; also case 15 target)",
+  "func": "EventMgr::onCondition @0x8ba6c"
+ },
+ "note": "Native case addresses for the six unimplemented RoP4 cond codes; corpusSites/reachableSites from a live byte-walk of rop4-scenario/scenario.json (closure.json reachability). 12/13/16/17 have zero corpus sites: native-shape-only."
+}

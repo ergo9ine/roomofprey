@@ -1,0 +1,1748 @@
+[
+  {
+    "map": 7,
+    "clearCount": 1,
+    "unlocked": 0,
+    "wait": "dialogue",
+    "payload": {
+      "version": 1,
+      "stateVersion": 1,
+      "game": {
+        "version": 1,
+        "clearCount": 1,
+        "triggerType": 255,
+        "eventBytes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          16
+        ],
+        "underBytes": [],
+        "charBytes": [],
+        "questBytes": [],
+        "keywordBytes": [],
+        "minimapBytes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        "itemSlots": [],
+        "useData": [
+          -1,
+          -1,
+          -1
+        ],
+        "cursorType": 0,
+        "cursorVisible": false,
+        "cursorDefSpd": 5,
+        "cursorFastSpd": 9,
+        "useCursorIdx": -1,
+        "cursor": {
+          "x": 175,
+          "y": 103
+        },
+        "edgeMap": [
+          -1,
+          2,
+          -1,
+          -1
+        ],
+        "doors": [
+          {
+            "x": 12,
+            "y": 75,
+            "eventId": 3,
+            "imageIndex": -1,
+            "w": 24,
+            "h": 90,
+            "state": 1,
+            "unconfigured": false
+          },
+          {
+            "x": 78,
+            "y": 90,
+            "eventId": 4,
+            "imageIndex": -1,
+            "w": 25,
+            "h": 60,
+            "state": 1,
+            "unconfigured": false
+          },
+          {
+            "x": 128,
+            "y": 91,
+            "eventId": 5,
+            "imageIndex": -1,
+            "w": 22,
+            "h": 52,
+            "state": 1,
+            "unconfigured": false
+          },
+          {
+            "x": 188,
+            "y": 87,
+            "eventId": 6,
+            "imageIndex": -1,
+            "w": 21,
+            "h": 37,
+            "state": 1,
+            "unconfigured": false
+          },
+          {
+            "x": 232,
+            "y": 91,
+            "eventId": 7,
+            "imageIndex": -1,
+            "w": 18,
+            "h": 34,
+            "state": 1,
+            "unconfigured": false
+          },
+          {
+            "x": 323,
+            "y": 90,
+            "eventId": 8,
+            "imageIndex": -1,
+            "w": 16,
+            "h": 64,
+            "state": 0,
+            "unconfigured": false
+          }
+        ],
+        "zones": [
+          {
+            "x": 194,
+            "y": 30,
+            "w": 42,
+            "h": 35,
+            "eventId": 9,
+            "enabled": true
+          },
+          {
+            "x": 159,
+            "y": 131,
+            "w": 115,
+            "h": 24,
+            "eventId": 10,
+            "enabled": true
+          }
+        ],
+        "objPos": {},
+        "objShow": {},
+        "spriteMotions": {},
+        "npcSwitches": {},
+        "selectedBgm": 255,
+        "bgmId": null,
+        "bgmEnabled": 1,
+        "timer": {
+          "minutes": 0,
+          "running": false
+        },
+        "titleCounter": null,
+        "flashlight": false,
+        "mapInverted": false,
+        "bgInvertCount": 0,
+        "bgImageId": null,
+        "focus": null,
+        "focusMove": null,
+        "blind": {
+          "mode": 0,
+          "type": 5
+        },
+        "cover": null,
+        "covered": false,
+        "flash": null,
+        "shake": null,
+        "screenAlpha": null,
+        "statusChanged": false
+      },
+      "mapId": 7,
+      "funcQueue": [
+        {
+          "id": 0,
+          "pc": 2
+        }
+      ],
+      "wait": "dialogue",
+      "yieldTo": null,
+      "delayTicks": 0,
+      "effectImage": null,
+      "effectSprite": null,
+      "dialogue": {
+        "rawText": "얼마나 자는거야? 누가 보면 죽은 줄 알겠어.",
+        "profileId": 108,
+        "mode": 0,
+        "side": "right",
+        "textId": 0,
+        "face": {
+          "a": 108,
+          "faceId": 8,
+          "motion": 2,
+          "speaker": 108
+        }
+      },
+      "black": false,
+      "alpha": -1,
+      "screenColor": {
+        "r": 0,
+        "g": 0,
+        "b": 0
+      },
+      "skipping": false,
+      "mapFx": null,
+      "covered": false,
+      "cursorGlide": null,
+      "camera": {
+        "x": 55,
+        "y": 0
+      },
+      "cameraTarget": null,
+      "cameraKind": null,
+      "cameraEffOn": false,
+      "cameraPhase": null,
+      "cursorCameraTarget": null,
+      "viewport": {
+        "dims": {
+          "w": 350,
+          "h": 206
+        },
+        "displayed": {
+          "w": 240,
+          "h": 206
+        },
+        "origin": {
+          "x": 0,
+          "y": 97
+        },
+        "maxscroll": {
+          "x": 110,
+          "y": 0
+        }
+      },
+      "fade": null,
+      "popup": null,
+      "select": null,
+      "selectGen": 0,
+      "pendingRequest": null,
+      "pendingMapId": null,
+      "pendingLoader": null
+    }
+  },
+  {
+    "map": 7,
+    "clearCount": 1,
+    "unlocked": 1,
+    "wait": "dialogue",
+    "payload": {
+      "version": 1,
+      "stateVersion": 1,
+      "game": {
+        "version": 1,
+        "clearCount": 1,
+        "triggerType": 255,
+        "eventBytes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          20
+        ],
+        "underBytes": [],
+        "charBytes": [],
+        "questBytes": [],
+        "keywordBytes": [],
+        "minimapBytes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        "itemSlots": [],
+        "useData": [
+          -1,
+          -1,
+          -1
+        ],
+        "cursorType": 0,
+        "cursorVisible": false,
+        "cursorDefSpd": 5,
+        "cursorFastSpd": 9,
+        "useCursorIdx": -1,
+        "cursor": {
+          "x": 175,
+          "y": 103
+        },
+        "edgeMap": [
+          -1,
+          2,
+          -1,
+          -1
+        ],
+        "doors": [
+          {
+            "x": 12,
+            "y": 75,
+            "eventId": 3,
+            "imageIndex": -1,
+            "w": 24,
+            "h": 90,
+            "state": 1,
+            "unconfigured": false
+          },
+          {
+            "x": 78,
+            "y": 90,
+            "eventId": 4,
+            "imageIndex": -1,
+            "w": 25,
+            "h": 60,
+            "state": 1,
+            "unconfigured": false
+          },
+          {
+            "x": 128,
+            "y": 91,
+            "eventId": 5,
+            "imageIndex": -1,
+            "w": 22,
+            "h": 52,
+            "state": 1,
+            "unconfigured": false
+          },
+          {
+            "x": 188,
+            "y": 87,
+            "eventId": 6,
+            "imageIndex": -1,
+            "w": 21,
+            "h": 37,
+            "state": 1,
+            "unconfigured": false
+          },
+          {
+            "x": 232,
+            "y": 91,
+            "eventId": 7,
+            "imageIndex": -1,
+            "w": 18,
+            "h": 34,
+            "state": 1,
+            "unconfigured": false
+          },
+          {
+            "x": 323,
+            "y": 90,
+            "eventId": 8,
+            "imageIndex": -1,
+            "w": 16,
+            "h": 64,
+            "state": 1,
+            "unconfigured": false
+          }
+        ],
+        "zones": [
+          {
+            "x": 194,
+            "y": 30,
+            "w": 42,
+            "h": 35,
+            "eventId": 9,
+            "enabled": true
+          },
+          {
+            "x": 159,
+            "y": 131,
+            "w": 115,
+            "h": 24,
+            "eventId": 10,
+            "enabled": true
+          }
+        ],
+        "objPos": {},
+        "objShow": {},
+        "spriteMotions": {},
+        "npcSwitches": {},
+        "selectedBgm": 255,
+        "bgmId": null,
+        "bgmEnabled": 1,
+        "timer": {
+          "minutes": 0,
+          "running": false
+        },
+        "titleCounter": null,
+        "flashlight": false,
+        "mapInverted": false,
+        "bgInvertCount": 0,
+        "bgImageId": null,
+        "focus": null,
+        "focusMove": null,
+        "blind": {
+          "mode": 0,
+          "type": 5
+        },
+        "cover": null,
+        "covered": false,
+        "flash": null,
+        "shake": null,
+        "screenAlpha": null,
+        "statusChanged": false
+      },
+      "mapId": 7,
+      "funcQueue": [
+        {
+          "id": 0,
+          "pc": 2
+        }
+      ],
+      "wait": "dialogue",
+      "yieldTo": null,
+      "delayTicks": 0,
+      "effectImage": null,
+      "effectSprite": null,
+      "dialogue": {
+        "rawText": "얼마나 자는거야? 누가 보면 죽은 줄 알겠어.",
+        "profileId": 108,
+        "mode": 0,
+        "side": "right",
+        "textId": 0,
+        "face": {
+          "a": 108,
+          "faceId": 8,
+          "motion": 2,
+          "speaker": 108
+        }
+      },
+      "black": false,
+      "alpha": -1,
+      "screenColor": {
+        "r": 0,
+        "g": 0,
+        "b": 0
+      },
+      "skipping": false,
+      "mapFx": null,
+      "covered": false,
+      "cursorGlide": null,
+      "camera": {
+        "x": 55,
+        "y": 0
+      },
+      "cameraTarget": null,
+      "cameraKind": null,
+      "cameraEffOn": false,
+      "cameraPhase": null,
+      "cursorCameraTarget": null,
+      "viewport": {
+        "dims": {
+          "w": 350,
+          "h": 206
+        },
+        "displayed": {
+          "w": 240,
+          "h": 206
+        },
+        "origin": {
+          "x": 0,
+          "y": 97
+        },
+        "maxscroll": {
+          "x": 110,
+          "y": 0
+        }
+      },
+      "fade": null,
+      "popup": null,
+      "select": null,
+      "selectGen": 0,
+      "pendingRequest": null,
+      "pendingMapId": null,
+      "pendingLoader": null
+    }
+  },
+  {
+    "map": 7,
+    "clearCount": 0,
+    "unlocked": 0,
+    "wait": "dialogue",
+    "payload": {
+      "version": 1,
+      "stateVersion": 1,
+      "game": {
+        "version": 1,
+        "clearCount": 0,
+        "triggerType": 255,
+        "eventBytes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          16
+        ],
+        "underBytes": [],
+        "charBytes": [],
+        "questBytes": [],
+        "keywordBytes": [],
+        "minimapBytes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        "itemSlots": [],
+        "useData": [
+          -1,
+          -1,
+          -1
+        ],
+        "cursorType": 0,
+        "cursorVisible": false,
+        "cursorDefSpd": 5,
+        "cursorFastSpd": 9,
+        "useCursorIdx": -1,
+        "cursor": {
+          "x": 175,
+          "y": 103
+        },
+        "edgeMap": [
+          -1,
+          2,
+          -1,
+          -1
+        ],
+        "doors": [
+          {
+            "x": 12,
+            "y": 75,
+            "eventId": 3,
+            "imageIndex": -1,
+            "w": 24,
+            "h": 90,
+            "state": 1,
+            "unconfigured": false
+          },
+          {
+            "x": 78,
+            "y": 90,
+            "eventId": 4,
+            "imageIndex": -1,
+            "w": 25,
+            "h": 60,
+            "state": 1,
+            "unconfigured": false
+          },
+          {
+            "x": 128,
+            "y": 91,
+            "eventId": 5,
+            "imageIndex": -1,
+            "w": 22,
+            "h": 52,
+            "state": 1,
+            "unconfigured": false
+          },
+          {
+            "x": 188,
+            "y": 87,
+            "eventId": 6,
+            "imageIndex": -1,
+            "w": 21,
+            "h": 37,
+            "state": 1,
+            "unconfigured": false
+          },
+          {
+            "x": 232,
+            "y": 91,
+            "eventId": 7,
+            "imageIndex": -1,
+            "w": 18,
+            "h": 34,
+            "state": 1,
+            "unconfigured": false
+          },
+          {
+            "x": 323,
+            "y": 90,
+            "eventId": 8,
+            "imageIndex": -1,
+            "w": 16,
+            "h": 64,
+            "state": 0,
+            "unconfigured": false
+          }
+        ],
+        "zones": [
+          {
+            "x": 194,
+            "y": 30,
+            "w": 42,
+            "h": 35,
+            "eventId": 9,
+            "enabled": true
+          },
+          {
+            "x": 159,
+            "y": 131,
+            "w": 115,
+            "h": 24,
+            "eventId": 10,
+            "enabled": true
+          }
+        ],
+        "objPos": {},
+        "objShow": {},
+        "spriteMotions": {},
+        "npcSwitches": {},
+        "selectedBgm": 255,
+        "bgmId": null,
+        "bgmEnabled": 1,
+        "timer": {
+          "minutes": 0,
+          "running": false
+        },
+        "titleCounter": null,
+        "flashlight": false,
+        "mapInverted": false,
+        "bgInvertCount": 0,
+        "bgImageId": null,
+        "focus": null,
+        "focusMove": null,
+        "blind": {
+          "mode": 0,
+          "type": 5
+        },
+        "cover": null,
+        "covered": false,
+        "flash": null,
+        "shake": null,
+        "screenAlpha": null,
+        "statusChanged": false
+      },
+      "mapId": 7,
+      "funcQueue": [
+        {
+          "id": 1,
+          "pc": 2
+        }
+      ],
+      "wait": "dialogue",
+      "yieldTo": null,
+      "delayTicks": 0,
+      "effectImage": null,
+      "effectSprite": null,
+      "dialogue": {
+        "rawText": "}밖으로 나오자 사람들이 모여 있었다.&",
+        "profileId": 255,
+        "mode": 0,
+        "side": "none",
+        "textId": 8,
+        "face": null
+      },
+      "black": false,
+      "alpha": -1,
+      "screenColor": {
+        "r": 0,
+        "g": 0,
+        "b": 0
+      },
+      "skipping": false,
+      "mapFx": null,
+      "covered": false,
+      "cursorGlide": null,
+      "camera": {
+        "x": 55,
+        "y": 0
+      },
+      "cameraTarget": null,
+      "cameraKind": null,
+      "cameraEffOn": false,
+      "cameraPhase": null,
+      "cursorCameraTarget": null,
+      "viewport": {
+        "dims": {
+          "w": 350,
+          "h": 206
+        },
+        "displayed": {
+          "w": 240,
+          "h": 206
+        },
+        "origin": {
+          "x": 0,
+          "y": 97
+        },
+        "maxscroll": {
+          "x": 110,
+          "y": 0
+        }
+      },
+      "fade": null,
+      "popup": null,
+      "select": null,
+      "selectGen": 0,
+      "pendingRequest": null,
+      "pendingMapId": null,
+      "pendingLoader": null
+    }
+  },
+  {
+    "map": 7,
+    "clearCount": 0,
+    "unlocked": 1,
+    "wait": "dialogue",
+    "payload": {
+      "version": 1,
+      "stateVersion": 1,
+      "game": {
+        "version": 1,
+        "clearCount": 0,
+        "triggerType": 255,
+        "eventBytes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          20
+        ],
+        "underBytes": [],
+        "charBytes": [],
+        "questBytes": [],
+        "keywordBytes": [],
+        "minimapBytes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        "itemSlots": [],
+        "useData": [
+          -1,
+          -1,
+          -1
+        ],
+        "cursorType": 0,
+        "cursorVisible": false,
+        "cursorDefSpd": 5,
+        "cursorFastSpd": 9,
+        "useCursorIdx": -1,
+        "cursor": {
+          "x": 175,
+          "y": 103
+        },
+        "edgeMap": [
+          -1,
+          2,
+          -1,
+          -1
+        ],
+        "doors": [
+          {
+            "x": 12,
+            "y": 75,
+            "eventId": 3,
+            "imageIndex": -1,
+            "w": 24,
+            "h": 90,
+            "state": 1,
+            "unconfigured": false
+          },
+          {
+            "x": 78,
+            "y": 90,
+            "eventId": 4,
+            "imageIndex": -1,
+            "w": 25,
+            "h": 60,
+            "state": 1,
+            "unconfigured": false
+          },
+          {
+            "x": 128,
+            "y": 91,
+            "eventId": 5,
+            "imageIndex": -1,
+            "w": 22,
+            "h": 52,
+            "state": 1,
+            "unconfigured": false
+          },
+          {
+            "x": 188,
+            "y": 87,
+            "eventId": 6,
+            "imageIndex": -1,
+            "w": 21,
+            "h": 37,
+            "state": 1,
+            "unconfigured": false
+          },
+          {
+            "x": 232,
+            "y": 91,
+            "eventId": 7,
+            "imageIndex": -1,
+            "w": 18,
+            "h": 34,
+            "state": 1,
+            "unconfigured": false
+          },
+          {
+            "x": 323,
+            "y": 90,
+            "eventId": 8,
+            "imageIndex": -1,
+            "w": 16,
+            "h": 64,
+            "state": 1,
+            "unconfigured": false
+          }
+        ],
+        "zones": [
+          {
+            "x": 194,
+            "y": 30,
+            "w": 42,
+            "h": 35,
+            "eventId": 9,
+            "enabled": true
+          },
+          {
+            "x": 159,
+            "y": 131,
+            "w": 115,
+            "h": 24,
+            "eventId": 10,
+            "enabled": true
+          }
+        ],
+        "objPos": {},
+        "objShow": {},
+        "spriteMotions": {},
+        "npcSwitches": {},
+        "selectedBgm": 255,
+        "bgmId": null,
+        "bgmEnabled": 1,
+        "timer": {
+          "minutes": 0,
+          "running": false
+        },
+        "titleCounter": null,
+        "flashlight": false,
+        "mapInverted": false,
+        "bgInvertCount": 0,
+        "bgImageId": null,
+        "focus": null,
+        "focusMove": null,
+        "blind": {
+          "mode": 0,
+          "type": 5
+        },
+        "cover": null,
+        "covered": false,
+        "flash": null,
+        "shake": null,
+        "screenAlpha": null,
+        "statusChanged": false
+      },
+      "mapId": 7,
+      "funcQueue": [
+        {
+          "id": 1,
+          "pc": 2
+        }
+      ],
+      "wait": "dialogue",
+      "yieldTo": null,
+      "delayTicks": 0,
+      "effectImage": null,
+      "effectSprite": null,
+      "dialogue": {
+        "rawText": "}밖으로 나오자 사람들이 모여 있었다.&",
+        "profileId": 255,
+        "mode": 0,
+        "side": "none",
+        "textId": 8,
+        "face": null
+      },
+      "black": false,
+      "alpha": -1,
+      "screenColor": {
+        "r": 0,
+        "g": 0,
+        "b": 0
+      },
+      "skipping": false,
+      "mapFx": null,
+      "covered": false,
+      "cursorGlide": null,
+      "camera": {
+        "x": 55,
+        "y": 0
+      },
+      "cameraTarget": null,
+      "cameraKind": null,
+      "cameraEffOn": false,
+      "cameraPhase": null,
+      "cursorCameraTarget": null,
+      "viewport": {
+        "dims": {
+          "w": 350,
+          "h": 206
+        },
+        "displayed": {
+          "w": 240,
+          "h": 206
+        },
+        "origin": {
+          "x": 0,
+          "y": 97
+        },
+        "maxscroll": {
+          "x": 110,
+          "y": 0
+        }
+      },
+      "fade": null,
+      "popup": null,
+      "select": null,
+      "selectGen": 0,
+      "pendingRequest": null,
+      "pendingMapId": null,
+      "pendingLoader": null
+    }
+  },
+  {
+    "map": 15,
+    "clearCount": 1,
+    "unlocked": 0,
+    "wait": "title",
+    "payload": {
+      "version": 1,
+      "stateVersion": 1,
+      "game": {
+        "version": 1,
+        "clearCount": 1,
+        "triggerType": 255,
+        "eventBytes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          16
+        ],
+        "underBytes": [],
+        "charBytes": [],
+        "questBytes": [],
+        "keywordBytes": [],
+        "minimapBytes": [
+          0,
+          0,
+          0,
+          64
+        ],
+        "itemSlots": [],
+        "useData": [
+          -1,
+          -1,
+          -1
+        ],
+        "cursorType": 0,
+        "cursorVisible": false,
+        "cursorDefSpd": 5,
+        "cursorFastSpd": 9,
+        "useCursorIdx": -1,
+        "cursor": {
+          "x": 88,
+          "y": 103
+        },
+        "edgeMap": [
+          -1,
+          -1,
+          -1,
+          -1
+        ],
+        "doors": [
+          {
+            "x": 135,
+            "y": 95,
+            "eventId": 2,
+            "imageIndex": -1,
+            "w": 23,
+            "h": 84,
+            "state": 0,
+            "unconfigured": false
+          }
+        ],
+        "zones": [
+          {
+            "x": 62,
+            "y": 78,
+            "w": 12,
+            "h": 10,
+            "eventId": 3,
+            "enabled": true
+          },
+          {
+            "x": 5,
+            "y": 80,
+            "w": 7,
+            "h": 34,
+            "eventId": 4,
+            "enabled": true
+          },
+          {
+            "x": 8,
+            "y": 159,
+            "w": 20,
+            "h": 28,
+            "eventId": 5,
+            "enabled": true
+          },
+          {
+            "x": 152,
+            "y": 179,
+            "w": 24,
+            "h": 25,
+            "eventId": 6,
+            "enabled": true
+          },
+          {
+            "x": 83,
+            "y": 172,
+            "w": 33,
+            "h": 16,
+            "eventId": 7,
+            "enabled": true
+          },
+          {
+            "x": 52,
+            "y": 121,
+            "w": 12,
+            "h": 45,
+            "eventId": 8,
+            "enabled": true
+          },
+          {
+            "x": 51,
+            "y": 127,
+            "w": 12,
+            "h": 11,
+            "eventId": 9,
+            "enabled": true
+          },
+          {
+            "x": 52,
+            "y": 146,
+            "w": 13,
+            "h": 20,
+            "eventId": 10,
+            "enabled": true
+          },
+          {
+            "x": 65,
+            "y": 1,
+            "w": 32,
+            "h": 23,
+            "eventId": 11,
+            "enabled": true
+          },
+          {
+            "x": 101,
+            "y": 116,
+            "w": 8,
+            "h": 14,
+            "eventId": 12,
+            "enabled": true
+          }
+        ],
+        "objPos": {},
+        "objShow": {
+          "6:6": false,
+          "6:7": false
+        },
+        "spriteMotions": {},
+        "npcSwitches": {},
+        "selectedBgm": 255,
+        "bgmId": null,
+        "bgmEnabled": 1,
+        "timer": {
+          "minutes": 0,
+          "running": false
+        },
+        "titleCounter": 23,
+        "flashlight": false,
+        "mapInverted": false,
+        "bgInvertCount": 0,
+        "bgImageId": null,
+        "focus": null,
+        "focusMove": null,
+        "blind": null,
+        "cover": null,
+        "covered": false,
+        "flash": {
+          "param": 3
+        },
+        "shake": null,
+        "screenAlpha": null,
+        "statusChanged": false
+      },
+      "mapId": 15,
+      "funcQueue": [
+        {
+          "id": 3,
+          "pc": 38
+        }
+      ],
+      "wait": "title",
+      "yieldTo": null,
+      "delayTicks": 0,
+      "effectImage": null,
+      "effectSprite": null,
+      "dialogue": null,
+      "black": true,
+      "alpha": 255,
+      "screenColor": {
+        "r": 255,
+        "g": 255,
+        "b": 255
+      },
+      "skipping": false,
+      "mapFx": null,
+      "covered": false,
+      "cursorGlide": null,
+      "camera": {
+        "x": 0,
+        "y": 0
+      },
+      "cameraTarget": {
+        "x": 0,
+        "y": 0
+      },
+      "cameraKind": "direct",
+      "cameraEffOn": false,
+      "cameraPhase": null,
+      "cursorCameraTarget": null,
+      "viewport": {
+        "dims": {
+          "w": 176,
+          "h": 206
+        },
+        "displayed": {
+          "w": 176,
+          "h": 206
+        },
+        "origin": {
+          "x": 32,
+          "y": 97
+        },
+        "maxscroll": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      "fade": {
+        "kind": 2,
+        "color": "white",
+        "duration": 2,
+        "alpha": 255,
+        "step": 0,
+        "odd": false,
+        "phase": "done",
+        "dx": 0
+      },
+      "popup": null,
+      "select": null,
+      "selectGen": 0,
+      "pendingRequest": null,
+      "pendingMapId": null,
+      "pendingLoader": null
+    }
+  },
+  {
+    "map": 15,
+    "clearCount": 0,
+    "unlocked": 0,
+    "wait": "title",
+    "payload": {
+      "version": 1,
+      "stateVersion": 1,
+      "game": {
+        "version": 1,
+        "clearCount": 0,
+        "triggerType": 255,
+        "eventBytes": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          16
+        ],
+        "underBytes": [],
+        "charBytes": [],
+        "questBytes": [],
+        "keywordBytes": [],
+        "minimapBytes": [
+          0,
+          0,
+          0,
+          64
+        ],
+        "itemSlots": [],
+        "useData": [
+          -1,
+          -1,
+          -1
+        ],
+        "cursorType": 0,
+        "cursorVisible": false,
+        "cursorDefSpd": 5,
+        "cursorFastSpd": 9,
+        "useCursorIdx": -1,
+        "cursor": {
+          "x": 88,
+          "y": 103
+        },
+        "edgeMap": [
+          -1,
+          -1,
+          -1,
+          -1
+        ],
+        "doors": [
+          {
+            "x": 135,
+            "y": 95,
+            "eventId": 2,
+            "imageIndex": -1,
+            "w": 23,
+            "h": 84,
+            "state": 0,
+            "unconfigured": false
+          }
+        ],
+        "zones": [
+          {
+            "x": 62,
+            "y": 78,
+            "w": 12,
+            "h": 10,
+            "eventId": 3,
+            "enabled": true
+          },
+          {
+            "x": 5,
+            "y": 80,
+            "w": 7,
+            "h": 34,
+            "eventId": 4,
+            "enabled": true
+          },
+          {
+            "x": 8,
+            "y": 159,
+            "w": 20,
+            "h": 28,
+            "eventId": 5,
+            "enabled": true
+          },
+          {
+            "x": 152,
+            "y": 179,
+            "w": 24,
+            "h": 25,
+            "eventId": 6,
+            "enabled": true
+          },
+          {
+            "x": 83,
+            "y": 172,
+            "w": 33,
+            "h": 16,
+            "eventId": 7,
+            "enabled": true
+          },
+          {
+            "x": 52,
+            "y": 121,
+            "w": 12,
+            "h": 45,
+            "eventId": 8,
+            "enabled": true
+          },
+          {
+            "x": 51,
+            "y": 127,
+            "w": 12,
+            "h": 11,
+            "eventId": 9,
+            "enabled": true
+          },
+          {
+            "x": 52,
+            "y": 146,
+            "w": 13,
+            "h": 20,
+            "eventId": 10,
+            "enabled": true
+          },
+          {
+            "x": 65,
+            "y": 1,
+            "w": 32,
+            "h": 23,
+            "eventId": 11,
+            "enabled": true
+          },
+          {
+            "x": 101,
+            "y": 116,
+            "w": 8,
+            "h": 14,
+            "eventId": 12,
+            "enabled": true
+          }
+        ],
+        "objPos": {},
+        "objShow": {
+          "6:6": false,
+          "6:7": false
+        },
+        "spriteMotions": {},
+        "npcSwitches": {},
+        "selectedBgm": 255,
+        "bgmId": null,
+        "bgmEnabled": 1,
+        "timer": {
+          "minutes": 0,
+          "running": false
+        },
+        "titleCounter": 23,
+        "flashlight": false,
+        "mapInverted": false,
+        "bgInvertCount": 0,
+        "bgImageId": null,
+        "focus": null,
+        "focusMove": null,
+        "blind": null,
+        "cover": null,
+        "covered": false,
+        "flash": {
+          "param": 3
+        },
+        "shake": null,
+        "screenAlpha": null,
+        "statusChanged": false
+      },
+      "mapId": 15,
+      "funcQueue": [
+        {
+          "id": 4,
+          "pc": 38
+        }
+      ],
+      "wait": "title",
+      "yieldTo": null,
+      "delayTicks": 0,
+      "effectImage": null,
+      "effectSprite": null,
+      "dialogue": null,
+      "black": true,
+      "alpha": 255,
+      "screenColor": {
+        "r": 255,
+        "g": 255,
+        "b": 255
+      },
+      "skipping": false,
+      "mapFx": null,
+      "covered": false,
+      "cursorGlide": null,
+      "camera": {
+        "x": 0,
+        "y": 0
+      },
+      "cameraTarget": {
+        "x": 0,
+        "y": 0
+      },
+      "cameraKind": "direct",
+      "cameraEffOn": false,
+      "cameraPhase": null,
+      "cursorCameraTarget": null,
+      "viewport": {
+        "dims": {
+          "w": 176,
+          "h": 206
+        },
+        "displayed": {
+          "w": 176,
+          "h": 206
+        },
+        "origin": {
+          "x": 32,
+          "y": 97
+        },
+        "maxscroll": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      "fade": {
+        "kind": 2,
+        "color": "white",
+        "duration": 2,
+        "alpha": 255,
+        "step": 0,
+        "odd": false,
+        "phase": "done",
+        "dx": 0
+      },
+      "popup": null,
+      "select": null,
+      "selectGen": 0,
+      "pendingRequest": null,
+      "pendingMapId": null,
+      "pendingLoader": null
+    }
+  },
+  {
+    "map": 47,
+    "clearCount": 1,
+    "unlocked": 0,
+    "wait": "fade",
+    "payload": {
+      "version": 1,
+      "stateVersion": 1,
+      "game": {
+        "version": 1,
+        "clearCount": 1,
+        "triggerType": 255,
+        "eventBytes": [],
+        "underBytes": [
+          0
+        ],
+        "charBytes": [],
+        "questBytes": [],
+        "keywordBytes": [],
+        "minimapBytes": [],
+        "itemSlots": [],
+        "useData": [
+          -1,
+          -1,
+          -1
+        ],
+        "cursorType": 0,
+        "cursorVisible": false,
+        "cursorDefSpd": 5,
+        "cursorFastSpd": 9,
+        "useCursorIdx": -1,
+        "cursor": {
+          "x": 120,
+          "y": 103
+        },
+        "edgeMap": [
+          -1,
+          3,
+          -1,
+          -1
+        ],
+        "doors": [
+          {
+            "x": 105,
+            "y": 98,
+            "eventId": 2,
+            "imageIndex": -1,
+            "w": 25,
+            "h": 63,
+            "state": 0,
+            "unconfigured": false
+          }
+        ],
+        "zones": [],
+        "objPos": {},
+        "objShow": {},
+        "spriteMotions": {
+          "0": 1,
+          "1": 1,
+          "2": 1
+        },
+        "npcSwitches": {
+          "47": {
+            "0": 1,
+            "1": 1,
+            "2": 1
+          }
+        },
+        "selectedBgm": 255,
+        "bgmId": null,
+        "bgmEnabled": 1,
+        "timer": {
+          "minutes": 0,
+          "running": false
+        },
+        "titleCounter": null,
+        "flashlight": true,
+        "mapInverted": false,
+        "bgInvertCount": 0,
+        "bgImageId": null,
+        "focus": null,
+        "focusMove": null,
+        "blind": null,
+        "cover": null,
+        "covered": false,
+        "flash": null,
+        "shake": null,
+        "screenAlpha": null,
+        "statusChanged": false
+      },
+      "mapId": 47,
+      "funcQueue": [
+        {
+          "id": 1,
+          "pc": 6
+        }
+      ],
+      "wait": "fade",
+      "yieldTo": null,
+      "delayTicks": 0,
+      "effectImage": null,
+      "effectSprite": null,
+      "dialogue": null,
+      "black": true,
+      "alpha": 1,
+      "screenColor": {
+        "r": 0,
+        "g": 0,
+        "b": 0
+      },
+      "skipping": false,
+      "mapFx": null,
+      "covered": false,
+      "cursorGlide": null,
+      "camera": {
+        "x": 0,
+        "y": 0
+      },
+      "cameraTarget": null,
+      "cameraKind": null,
+      "cameraEffOn": false,
+      "cameraPhase": null,
+      "cursorCameraTarget": null,
+      "viewport": {
+        "dims": {
+          "w": 240,
+          "h": 206
+        },
+        "displayed": {
+          "w": 240,
+          "h": 206
+        },
+        "origin": {
+          "x": 0,
+          "y": 97
+        },
+        "maxscroll": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      "fade": {
+        "kind": 0,
+        "color": "black",
+        "duration": 3,
+        "alpha": 1,
+        "step": 21,
+        "odd": false,
+        "phase": "fading"
+      },
+      "popup": null,
+      "select": null,
+      "selectGen": 0,
+      "pendingRequest": null,
+      "pendingMapId": null,
+      "pendingLoader": null
+    }
+  },
+  {
+    "map": 47,
+    "clearCount": 1,
+    "unlocked": 1,
+    "wait": "fade",
+    "payload": {
+      "version": 1,
+      "stateVersion": 1,
+      "game": {
+        "version": 1,
+        "clearCount": 1,
+        "triggerType": 255,
+        "eventBytes": [],
+        "underBytes": [
+          2
+        ],
+        "charBytes": [],
+        "questBytes": [],
+        "keywordBytes": [],
+        "minimapBytes": [],
+        "itemSlots": [],
+        "useData": [
+          -1,
+          -1,
+          -1
+        ],
+        "cursorType": 0,
+        "cursorVisible": false,
+        "cursorDefSpd": 5,
+        "cursorFastSpd": 9,
+        "useCursorIdx": -1,
+        "cursor": {
+          "x": 120,
+          "y": 103
+        },
+        "edgeMap": [
+          -1,
+          3,
+          -1,
+          -1
+        ],
+        "doors": [
+          {
+            "x": 105,
+            "y": 98,
+            "eventId": 2,
+            "imageIndex": -1,
+            "w": 25,
+            "h": 63,
+            "state": 1,
+            "unconfigured": false
+          }
+        ],
+        "zones": [],
+        "objPos": {},
+        "objShow": {},
+        "spriteMotions": {
+          "0": 1,
+          "1": 1,
+          "2": 1
+        },
+        "npcSwitches": {
+          "47": {
+            "0": 1,
+            "1": 1,
+            "2": 1
+          }
+        },
+        "selectedBgm": 255,
+        "bgmId": null,
+        "bgmEnabled": 1,
+        "timer": {
+          "minutes": 0,
+          "running": false
+        },
+        "titleCounter": null,
+        "flashlight": true,
+        "mapInverted": false,
+        "bgInvertCount": 0,
+        "bgImageId": null,
+        "focus": null,
+        "focusMove": null,
+        "blind": null,
+        "cover": null,
+        "covered": false,
+        "flash": null,
+        "shake": null,
+        "screenAlpha": null,
+        "statusChanged": false
+      },
+      "mapId": 47,
+      "funcQueue": [
+        {
+          "id": 1,
+          "pc": 6
+        }
+      ],
+      "wait": "fade",
+      "yieldTo": null,
+      "delayTicks": 0,
+      "effectImage": null,
+      "effectSprite": null,
+      "dialogue": null,
+      "black": true,
+      "alpha": 1,
+      "screenColor": {
+        "r": 0,
+        "g": 0,
+        "b": 0
+      },
+      "skipping": false,
+      "mapFx": null,
+      "covered": false,
+      "cursorGlide": null,
+      "camera": {
+        "x": 0,
+        "y": 0
+      },
+      "cameraTarget": null,
+      "cameraKind": null,
+      "cameraEffOn": false,
+      "cameraPhase": null,
+      "cursorCameraTarget": null,
+      "viewport": {
+        "dims": {
+          "w": 240,
+          "h": 206
+        },
+        "displayed": {
+          "w": 240,
+          "h": 206
+        },
+        "origin": {
+          "x": 0,
+          "y": 97
+        },
+        "maxscroll": {
+          "x": 0,
+          "y": 0
+        }
+      },
+      "fade": {
+        "kind": 0,
+        "color": "black",
+        "duration": 3,
+        "alpha": 1,
+        "step": 21,
+        "odd": false,
+        "phase": "fading"
+      },
+      "popup": null,
+      "select": null,
+      "selectGen": 0,
+      "pendingRequest": null,
+      "pendingMapId": null,
+      "pendingLoader": null
+    }
+  }
+]

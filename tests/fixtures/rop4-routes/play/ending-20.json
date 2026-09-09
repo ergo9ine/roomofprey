@@ -1,0 +1,79 @@
+{
+  "ending": 20,
+  "source": "ending-20.json",
+  "status": "GUARD-HELD",
+  "corpusStatus": "VERIFIED-STATIC",
+  "steps": [
+    {
+      "at": "title",
+      "act": "newgame",
+      "target": {
+        "control": "newgame"
+      },
+      "expect": {
+        "scene": "boot scene (163)"
+      },
+      "evidence": "title shell NEW GAME button -> runToIdle; the from-title walk into scene 86 is not derived (see unresolved)"
+    },
+    {
+      "at": "scene:85",
+      "act": "tap",
+      "target": {
+        "site": "scene:85",
+        "kind": "door",
+        "index": 1,
+        "evtIdx": 9,
+        "cursorType": 1
+      },
+      "expect": {
+        "scene": 86
+      },
+      "evidence": "op80 transition @0x8b32c -> ChangeLoadRes @0x96944 -> Scene::LoadScene @0xab4bc; door1/colAni2 evt 9 -> cond9 -> op80 86, guard cursorTypeEq(1) = item-use cursor armed (player toggle)"
+    },
+    {
+      "at": "scene:86",
+      "act": "tap",
+      "target": {
+        "site": "scene:86",
+        "wantCond": 20,
+        "producingCell": "NONE"
+      },
+      "expect": {
+        "blocked": "NO-PRODUCER"
+      },
+      "evidence": "cond 20 is a runnable chunk (tap trigger 2: DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010 -> getToken(cond bank +0x18) @0x9fa74 -> doEvent @0x9fc94) and its vacuous gate routes F2 (site op111[20]@F2@112 raw 6f14), but map file 68 decodes 0 doors/0 zones/0 colAni and no op35[20]/op34/op38/op41 re-dispatches evt 20 -> no real tap produces cond 20 (missing-dispatch, class of ending 22 per spec-reach/ending22.md S1)"
+    },
+    {
+      "at": "wait:scene:86/F2",
+      "act": "advance",
+      "target": {
+        "runFunc": 2,
+        "site": "F2@112"
+      },
+      "expect": {
+        "ending": 20,
+        "endBit": 1
+      },
+      "evidence": "op111 SetSwitchEndOn @0x93020 -> @0x92f7c (auto-quicksave tail); replayEnding(20,{satisfy:false}) === ARRIVED proves the terminal chain is intact once cond 20 is dispatched (facade dispatchEvent(2,20))"
+    }
+  ],
+  "guards": [],
+  "terminal": {
+    "site": {
+      "bank": "scene",
+      "scene": 86,
+      "asset": 258,
+      "funcChunk": 2,
+      "byteOffset": 112,
+      "rawHex": "6f14"
+    },
+    "presentation": "quicksave",
+    "returnBy": "state"
+  },
+  "alternatives": [],
+  "unresolved": [
+    "arrival cond 20 has NO player-reachable producer: map 68 has zero tap surface (0 doors/zones/colAni) and no op35/op34/op38/op41 dispatches evt 20 (measured via committed scene4/mapfile4/events4). Same missing-dispatch class as ending 22.",
+    "scene 86 entry chain parks on a battle wait (resolveBattle) which is outside the host real-input release set (route-choice.md B2); the arrival leg is not reachable by the brief player verbs.",
+    "title -> scene 85 -> 86 on-foot chain not derived: boot scene 163 has zero placement edges in graph.json (route-choice.md B1), so no real-input walk reaches scene 85 yet (corridor H7 lane)."
+  ]
+}

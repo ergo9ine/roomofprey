@@ -1,0 +1,82 @@
+{
+  "pack": 4,
+  "binary": ".analysis/rop4/native/libroomofprey4.arm32",
+  "appliedPcPlus8": [
+    "MenuFrame::SelectMenu addls @0xac0c8 base 0xac0d0 (slot @0xac0cc = DEFAULT -> @0xac0ec)",
+    "TitleFrame::SetNextState addls @0xcd6b8 base 0xcd6c0 (slot @0xcd6bc = DEFAULT -> @0xcd71c)",
+    "ColEnd::CE_GetAttainmentCnt addls @0xd31f4 base 0xd31fc (slot @0xd31f8 = DEFAULT -> @0xd3448)",
+    "ColEnd::CE_TabInit addls @0xd4238 base 0xd4240 (slot @0xd423c = DEFAULT -> @0xd4264)",
+    "CharMenu::onReleasedComponent addls @0x507f4 base 0x507fc (slot @0x507f8 = DEFAULT -> @0x50854)",
+    "Keyword::KW_TabInit addls @0xa59dc base 0xa59e4 (slot @0xa59e0 = DEFAULT -> @0xa5a08)",
+    "Keyword::KW_GetKeyListMaxCount addls @0xa4644 base 0xa464c (slot @0xa4648 = DEFAULT -> @0xa4678)"
+  ],
+  "titleMenuRows": {
+    "dispatch": "MenuFrame::SelectMenu @0xac0b4 (title menu = MenuFrame (1,0) after splash ChangeFrame(1,0) @0xcd844; TitleFrame itself has no rows)",
+    "rows": [
+      { "index": 0, "arm": "0xac0f0", "bl": "0xac0f8", "changeFrame": [1, 10], "native": "GameStart", "port": "ROP4_MENUFRAME_ENTRIES[0] @0xac0f0", "match": true },
+      { "index": 1, "arm": "0xac114", "gate": "FS_isExist @0x8d22c; loads @0x8d4a4/@0x8d1c4/@0x8e6c4; no-save popup @0xac1d0 (SetPopupState+InitPopupState)", "changeFrame": [2, 4], "target": "0xac144", "native": "CharMenu collection hub (save-gated)", "port": "ROP4_MENUFRAME_ENTRIES[1] @0xac144 gate save-files", "match": true },
+      { "index": 2, "arm": "0xac150", "changeFrame": [2, 27], "native": "Option", "port": "ROP4_MENUFRAME_ENTRIES[2] @0xac150", "match": true },
+      { "index": 3, "arm": "0xac15c", "changeFrame": [2, 20], "bl": "0xac174", "sideEffect": "[g+0x7d]=0 @0xac170", "native": "BuyCollection (excluded)", "port": "ROP4_MENUFRAME_ENTRIES[3] @0xac174", "match": true },
+      { "index": 4, "arm": "0xac190", "changeFrame": [2, 25], "sideEffect": "[g+0x7b]=4 @0xac194", "native": "Help", "port": "ROP4_MENUFRAME_ENTRIES[4] @0xac190", "match": true },
+      { "index": 5, "arm": "0xac1a4", "changeFrame": [2, 24], "native": "Contact (excluded)", "port": "ROP4_MENUFRAME_ENTRIES[5] @0xac1a4", "match": true },
+      { "index": 6, "arm": "0xac1b0", "changeFrame": [2, 23], "sideEffect": "[g+0x7b]=6 @0xac1b4", "native": "Community (excluded)", "port": "ROP4_MENUFRAME_ENTRIES[6] @0xac1b0", "match": true }
+    ],
+    "labels": "no text ids: MenuFrame::PostRender @0xac414 paints ONLY the popup (text id 0x96 via @0xd2920 -> @0x9dc1c -> DrawPopup @0xabf90); rows are 12_MAIN scene-blob comps (baked art)",
+    "positions": "draw-context halves read live ([r4,#0x20]/[r4,#0x24] @0xac440/@0xac444)",
+    "touch": "MenuFrame::onReleasedComponent @0xac248: popup gate @0xabd64==0, comp 0 press-idx -> SelectMenu(r7) tail @0xac280; comps 3/4 -> GoEpisode @0xabfd8 @0xac33c"
+  },
+  "gallery": {
+    "unlockReader": "GameData::GetSwitchEnd @0x90458 = Get2BitSwitch(gd+0x100 @0xe2801100, id) @0x8fe70, 11-byte record, 2-bit MSB-first; row membership iff != 0 (tst #0xff @0xd3244); art by value 1->comp state 1 @0xd2fa4, 2->state 0 @0xd3038, 0/3->state 4 @0xd2f40",
+    "markSeen": "tapping a switch==1 cell writes SetSwitchEnd(id,2) @0x92f7c at @0xd4c8c (call gate cmp==1 @0xd48f4); port has NO caller",
+    "render": "12 cells/page comps 0x11..0x1c (mov #0xc @0xd2ee8/mul @0xd2ef4; hide loop bound cmp #0x1d @0xd3160); page from ui-list [this,#0x7c] via @0xab750; list = filtered UNLOCKED-ONLY ids at [this,#0x80], counts [this,#0x88] unlocked / [this,#0x9a] total",
+    "tabs": "episode/category tab buttons comps 9..12 -> CE_TabInit @0xd4228: 9->tab3(all 40, SFX 198), 10->tab0(cat0 deaths 32, SFX 199), 11->tab1(cat1 clears 4, SFX 200), 12->tab2(cat{2,3} 4, SFX 201); filter dispatch CE_GetAttainmentCnt @0xd31bc arms @0xd3398 (cat==0) @0xd3458 (cat==1) @0xd32e0 (cat-2<=1) @0xd320c (all); NO CG/character cells — profiles/keywords/missions are SIBLING frames: comp4->(5,4) @0xd4588, comp5->(5,7) @0xd4598, comp7->(5,9) @0xd45a8, comp6 no-op; cell tap -> CollectDetail (2,6) @0xd4904; back comp 0x1d -> TopState (4,0) @0xd4548",
+    "countText": "CE_DrawAchievement @0xd3600: pct = unlocked*100/total (@0xd3674/#0x64, smulbb @0xd3678, div @0xd3680), bar scale #0xd8 @0xd3684, string \"n/m\" ('/' #0x2f @0xd3a18) painted at live W/2-0x50, H/2-0x2d (halves @0xd3a6c/@0xd3a74)",
+    "port": {
+      "model": "src/render/rop4/collection.js SAME bit (GetSwitchEnd @0x90458, 11-byte bank, tab cats {0}{1}{2,3}{all}, 12/page)",
+      "app": "ABSENT — buildRoP4CollectionModel has zero importers in src/; no grid/pitch/percent paint; no mark-seen",
+      "defect": "src/game/rop4/titleflow.js ROP4_GALLERY_TABS invents tabs 'profiles/keywords/endings/missions' and attaches the CE_GetAttainmentCnt FILTER arms (@0xd3398/@0xd3458/@0xd32e0/@0xd3448) as tab caseAddr; openGallery paints labels from content.endings.slice(0,12) though native cells carry no title text"
+    }
+  },
+  "charHub": {
+    "paint": "CharMenu (2,4) @0x4faec: comps 2..7 character buttons (Init @0x50ca4 @0x50d90-@0x50de0), slot comps 0xe..0x16 (9 slots, cmp #9 @0x50564) gated by byte array @gd+0x1848 (@0x50218 #0x1840+8/@0x5021c; UI_InitCharacter @0x50488); portrait pitch #0x48 (@0x502a0/@0x502a4, @0x50b2c/@0x50b30) with live W/2 (@0x50b3c/@0x50b50); name = LoadGbm text id 0x85A+charCode (@0x5024c #0x850, @0x50250 #0xa); 5-part costume sprites GetCostume @0x9110c + @0xc978c/@0xc97d8/@0xcb014; digit/name paint @0x9e7a8 @0x50b1c; bonus popup CM_CheckCollectBonus @0x4ff4c (CheckCollectBonus @0x92b24 bits 0x80/0x40/0x20/0x10)",
+    "countReader": "GetCountEnableChar(gd,1) @0x9027c at @0x50ce4 -> charIdx [this,#0x81]",
+    "touch": "onReleasedComponent @0x507cc (sub #5 @0x507ec, cmp #0x12 @0x507f0): comp5->Keyword (5,7) @0x508a8, comp6->ColEnd (5,8) @0x508d8, comp7->Mission (5,9) @0x508e4, comp8->CostumePage (2,17) via ClosePage @0x4fd64, comps 9/12-> ProfileBase (2,5) @0x4fd10 iff GetCountEnableProfile(gd,idx) @0x908f0 (call @0x50904) else CM_PopupState(1) locked popup @0x4fd80, comps 10/11 arrows (@0xab980(8)/(4) @0x50954/@0x509b0), comp 0x17 back -> ChangeFrame(3,0)/(3,2) @0x4fd34/@0x4fd44",
+    "port": "ABSENT — src/render/rop4/charactermenu.js models the GameFrame in-game submenu (dispatch @0x974c8, scene 0_COMMON comps 4..12), a DIFFERENT surface; zero port code references @0x507cc/@0x502a0/gd+0x1848; titleflow only pushes the (2,4) transition"
+  },
+  "keywordFrame": {
+    "pageModel": "12 key cells/page comps 0x11..0x1c (KW_PageSet @0xa53a0 hide loop cmp #0x1d @0xa53d0; page pitch #0xc @0xa5404/@0xa540c), page lives in ui-list [this,#0x7c] (@0xab750); 200 ids -> 17 pages host-side (constant)",
+    "tabs": "4 banks = keyword type 0..3 (GetKeywordType @0x904c0); buttons comps 9..12 -> KW_TabInit @0xa59c0: 9->tab3 SFX 0xc2, 10->tab0 SFX 0xc3, 11->tab1 SFX 0xc4, 12->tab2 SFX 0xc5; per-tab row maxima halfword [gd+0x1938+2*tab] via KW_GetKeyListMaxCount @0xa4638",
+    "unlockReader": "GetSwitchKeyword @0x90474 = Get2BitSwitch(gd+0x10b (#0x108 + #3 @0x90478/@0x90480), id<=199 @0x90494); cell tap reads it at @0xa5eec/@0xa61fc before ChangeFrame @0xa5f04/@0xa6214",
+    "port": "src/render/rop4/notebook.js MATCHES (bank 2-bit gd+0x10b, 200/199, comps 0x10..0x1d, 12/page, 17 pages, four display states)"
+  },
+  "classifications": {
+    "IMMEDIATE": ["7 rows", "12 cells/page (0xc)", "portrait pitch 0x48", "comp ids", "SFX 198..201/0xc2..0xc5", "text id 0x96", "name id base 0x85A", "pct scale 0x64, bar 0xd8", "char slot count 9", "keyword id max 199", "offsets -0x50/-0x2d/-0x56", "tab->filter maps"],
+    "CONSTANT-RAM": ["gd+0x100 ending bank (11B)", "gd+0x10b keyword bank (0x33B)", "gd+0x1848 char slots", "gd+0x1938.. keyword maxima", "[g+0x7b]/[g+0x7d] mode bytes", "ui-list page [this,#0x7c]"],
+    "DEVICE-DERIVED": ["every centre: W/2,H/2 read live from the draw context (@0xac440, @0x50b3c, @0xd3a6c) — never baked; port paint must keep reading fitGeometry live"]
+  },
+  "wordTable": {
+    "0xac0c4": "e3510006", "0xac0c8": "908ff101", "0xac0cc": "ea000006",
+    "0xac0f0": "e3a0100a", "0xac0f4": "e3a00001", "0xac144": "e3a01004", "0xac148": "e3a00002",
+    "0xac150": "e3a0101b", "0xac16c": "e3a01014", "0xac198": "e3a01019", "0xac1a4": "e3a01018", "0xac1b8": "e3a01017",
+    "0xcd6b4": "e3530016", "0xcd6b8": "908ff103", "0xcd6bc": "ea000016",
+    "0xcd838": "e3a00001", "0xcd844": "eaff28df", "0xcd85c": "e3a01014",
+    "0xd31f0": "e3560003", "0xd31f4": "908ff106", "0xd31f8": "ea000092",
+    "0xd33c0": "e3530000", "0xd3480": "e3530001", "0xd3308": "e2433002", "0xd330c": "e3530001",
+    "0xd323c": "ebfef485", "0xd2f20": "ebfef54c", "0xd2ee8": "e3a0500c", "0xd2ef4": "e0050590", "0xd315c": "e354001d",
+    "0xd4228": "e2411009", "0xd4234": "e3510003", "0xd4238": "908ff101", "0xd4240": "ea000033", "0xd4314": "e3a01003", "0xd42fc": "e3a01000", "0xd42e4": "e3a01001", "0xd4250": "e3a01002",
+    "0xd48f4": "e3500401", "0xd4c8c": "ebfef8ba", "0xd4900": "e3a01006", "0xd4544": "e3a00004",
+    "0xd3674": "e3a03064", "0xd3678": "e1600380", "0xd3684": "e3a030d8", "0xd3a18": "e3a0e02f", "0xd3a6c": "e5986024", "0xd3a74": "e5988020",
+    "0x90458": "e1a02001", "0x90460": "e2801c01", "0x90464": "ebfffe81",
+    "0x507ec": "e2413005", "0x507f0": "e3530012", "0x507f4": "908ff103", "0x507f8": "ea000015",
+    "0x508a0": "e3a00005", "0x508a4": "e3a01007", "0x508d4": "e3a01008", "0x508e0": "e3a01009", "0x508f0": "e5938090", "0x50904": "eb00fff9",
+    "0x50218": "e3a02d61", "0x5021c": "e2822008", "0x5024c": "e2800e85", "0x50250": "e280000a",
+    "0x502a0": "e3a02048", "0x50564": "e3550009", "0x50b2c": "e3a01048", "0x50b3c": "e595e020",
+    "0x4fd0c": "e3a00002", "0x4fd10": "e3a01005", "0x4fd64": "e3a00002", "0x4fd68": "e3a01011",
+    "0xa59c8": "e2413009", "0xa59d8": "e3530003", "0xa59dc": "908ff103", "0xa59e0": "ea000008",
+    "0xa5b04": "e3a01003", "0xa5b10": "e3a000c2", "0xa5aec": "e3a01000", "0xa5af8": "e3a000c3",
+    "0xa5ad4": "e3a01001", "0xa5ae0": "e3a000c4", "0xa59f4": "e3a01002", "0xa59fc": "e3a000c5",
+    "0x90478": "e2801f42", "0x90480": "e2811003",
+    "0xa4640": "e3510003", "0xa4644": "908ff101", "0xa4648": "ea00000a",
+    "0xa53d0": "e354001d", "0xa5404": "e3a0400c", "0xa540c": "e0070794", "0xa4850": "e2413010", "0xa4860": "e353000d"
+  }
+}

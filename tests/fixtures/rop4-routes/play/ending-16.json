@@ -1,0 +1,209 @@
+{
+  "ending": 16,
+  "source": "ending-16.json",
+  "status": "GUARD-HELD",
+  "corpusStatus": "VERIFIED-STATIC",
+  "steps": [
+    {
+      "at": "title",
+      "act": "newgame",
+      "target": {
+        "control": "newgame",
+        "slot": 1
+      },
+      "expect": {
+        "map": 163,
+        "transition": "0->163"
+      },
+      "evidence": "shell NEW GAME -> boot enterScene(firstSceneId=0) -> loadMap(0); scene 0 entry cond 0 getBuyItem case @0x8bbc4 reads buyItems[1] (no in-port writer, spec-play/roots.md S3) -> default F0 -> op80[163,0] @0x8b32c -> ChangeLoadRes @0x96944 -> Scene::LoadScene @0xab4bc"
+    },
+    {
+      "at": "scene:163",
+      "act": "tap",
+      "target": {
+        "site": "scene:163",
+        "cond": 6,
+        "cells": [
+          "zones#0@(1,24)",
+          "zones#1@(18,73)",
+          "colAni#0@(77,84)"
+        ]
+      },
+      "expect": {
+        "event": 167,
+        "map": 163
+      },
+      "evidence": "tap trigger 2 DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010 -> doEvent @0x9fc94; s163 c6 fresh bank else-arm queues F3: op112[167,0,1] SetSwitchEvent @0x8b4c8 + chunk-final op35[25] (TickEvent latch @0x89434)"
+    },
+    {
+      "at": "scene:163",
+      "act": "tap",
+      "target": {
+        "site": "scene:163",
+        "cond": 8,
+        "cells": [
+          "zones#2@(107,86)",
+          "zones#18@(161,111)",
+          "colAni#3@(135,115)"
+        ]
+      },
+      "expect": {
+        "event": 170,
+        "map": 163
+      },
+      "evidence": "c8 else-arm F6: op112[170,0,1] + op35[25]"
+    },
+    {
+      "at": "scene:163",
+      "act": "tap",
+      "target": {
+        "site": "scene:163",
+        "cond": 9,
+        "cells": [
+          "zones#22@(76,148)",
+          "colAni#2@(86,157)"
+        ]
+      },
+      "expect": {
+        "event": 169,
+        "map": 163
+      },
+      "evidence": "c9 else-arm F8: op112[169,0,1] + op35[25]"
+    },
+    {
+      "at": "scene:163",
+      "act": "tap",
+      "target": {
+        "site": "scene:163",
+        "cond": 10,
+        "cells": [
+          "zones#14@(198,143)",
+          "zones#15@(250,131)",
+          "colAni#1@(217,165)"
+        ]
+      },
+      "expect": {
+        "map": 28,
+        "transitions": [
+          "163->176",
+          "176->28"
+        ],
+        "wait": "route"
+      },
+      "evidence": "c10 else-arm F10: op112[168,0,1] + op35[25] -> c25 arm0 [167,170,169]+arm1 [168] -> F25 chunk-final op80[176,0]@F25@190 -> value 176 loads asset 348 (add r0,r8,#0xac pairing) -> b348 entry -> op80[28] -> scene 28 entry c0 fresh: arms [event 456]/[event 415] closed -> else F0 -> op41[0] LoadRouteSelect @0x87774 parks routeId 0, ONE bar, dst [1]"
+    },
+    {
+      "at": "wait:route",
+      "act": "route",
+      "target": {
+        "routeId": 0,
+        "bar": 0,
+        "dst": 1
+      },
+      "expect": {
+        "map": 1,
+        "transition": "28->1"
+      },
+      "evidence": "product route-bar tap (render/rop4/routeselect.js table -> respondRoute, TickEvent latch-0x29 @0x893F0-41C consumes CheckAndDoEvent(255, s8(dst))) -> s28 c1 -> F1 -> op80[1,0] -> scene 1 entry c0 [event 22] closed -> else F1 (no transition)"
+    },
+    {
+      "at": "scene:1",
+      "act": "tap",
+      "target": {
+        "site": "scene:1",
+        "cond": 11,
+        "cells": [
+          "doors#0@(294,8+13x119)",
+          "colAni#3@(303,67)"
+        ]
+      },
+      "expect": {
+        "blocked": "scene-1 corridor door: c11 arm1 [event 39] unmet, no transition to 22"
+      },
+      "evidence": "BLOCKING GUARD of every step below. c11 arm1 -> F30 (op114[1,31,1]@F30@110 keyword-popup park, then chunk-final op80[22,0]@F30@162). Event 39 SOLE op112 writer corpus-wide s1 F45@66; F45 only from c27 else; c27 only from the F44 QTE win event 27 (op38[80,48,1,3,27,28]@s1F44@0); F44 = c24 [keyword 12] / c26 else; c24 only via op35[24]@s1F9@46; F9 = c7 arm0 useItemEq(3) (cond 14 @0x8badc/@0x8be64); item 3 only via op48[3]@s1F47@63 = c29 else = F49 QTE win(evt 29); F49 = c31, SOLE referrer F26 = c10 arm0 [event 38]+useItemEq(4); ITEM 4 HAS ZERO op48/op49 GRANTERS CORPUS-WIDE -> unsatisfiable; live 3-round sweep of every tappable cond on map 1 leaves event 39 = 0, no transition beyond map 1"
+    },
+    {
+      "at": "scene:1",
+      "act": "walk",
+      "target": {
+        "via": "trunk",
+        "chain": [
+          "22 ... 70/53 ... 71 -> 72 -> 73(DEADLOCK) -> 74 -> 75 -> (74 c8 [707] arms 126) -> 74 c9 [126] -> F13 -> 56"
+        ]
+      },
+      "expect": {
+        "blocked": "every trunk hop sits behind the sealed scene-1 door"
+      },
+      "evidence": "derived trunk into 56 (the gate switch 132 writer room): 56 is entered from 75 c30 [select(10,1)] -> F51 -> op80[56] or from 74 c9 arm [event 126] -> F13 -> op80[56]; 126 is armed by s74 F8 (c8 arm [707]) - 707 by the s75 entry cascade"
+    },
+    {
+      "at": "scene:56",
+      "act": "walk",
+      "target": {
+        "via": "entry-cascade",
+        "chain": [
+          "56 -> F0 arms event 132 -> op80[71]",
+          "71 -> entry c0 [setEdgeMap(1,1)+event 132] -> F3 -> op80[77]",
+          "77 -> entry gate arm -> F2 -> op26 park"
+        ]
+      },
+      "expect": {
+        "ending": 16,
+        "endBit": 1,
+        "presentation": "gameover",
+        "map": 77
+      },
+      "evidence": "VM PROVEN (E2 test): loader-frame enter 56 -> F0 (op112[132,0,1]@F0 + chunk-final op80[71,0]) -> 71 entry cond 0 arm0 setEdgeMap case @0x8bb88 (always true, edge slot 1 := evt 1) + [event 132] -> F3 -> op80[77,0] -> 77 entry cond 0 gated arm -> F2 -> op26@167 park -> gameover tap -> op111[16]@F2@168 raw 6f10; measured transitions 56->71, 71->77; end-bit 1"
+    },
+    {
+      "at": "wait:gameover",
+      "act": "advance",
+      "target": {
+        "release": "gameover tap lane"
+      },
+      "expect": {
+        "ending": 16,
+        "endBit": 1
+      },
+      "evidence": "the park was already consumed inside the cascade drain (the test asserts bit 1 directly); release = product gameover tap (confirmGameOver -> resolveGameOver @0x809a0)"
+    }
+  ],
+  "guards": [
+    {
+      "kind": "switch",
+      "id": "event 39 (scene-1 door)",
+      "satisfiedBy": "scene 1 F45 (op112[39,0,1]@F45@66), queued only by cond 27 else, produced only by the F44 QTE win event 27 - F44 needs the F9 item-use chain, which needs the F49 QTE, which needs cond 31, which needs useItemEq(4)",
+      "evidence": "sole-writer scan over 311 banks: event 39 only s1F45@66; op38@F44@0 (27/28); op38@F49@0 (29/30); cond 14 useItemEq case @0x8badc/@0x8be64"
+    },
+    {
+      "kind": "item",
+      "id": "item 4 (the door root)",
+      "satisfiedBy": "NOT SATISFIABLE: zero op48/op49 granters corpus-wide (E7-shape dead content, spec-reach/gate-satisfiable.md S7)",
+      "evidence": "full-scenario instruction scan (test asserts); useItemSlot4 @0xa370c-@0xa3758 arms only held slots"
+    },
+    {
+      "kind": "switch",
+      "id": "event 132 (s16le 132:0)",
+      "satisfiedBy": "scene 56 ENTRY F0 (op112[132,0,1]) - fires automatically when the player enters 56; no bank writer used",
+      "evidence": "op112 SetSwitchEvent @0x8b4c8 @s56F0; cond 3 read @0x88d4c; VM: enter 56 arms it and the 71/77 entry gates open the same frame"
+    }
+  ],
+  "terminal": {
+    "site": {
+      "bank": "scene",
+      "scene": 77,
+      "asset": 249,
+      "funcChunk": 2,
+      "byteOffset": 168,
+      "rawHex": "6f10"
+    },
+    "presentation": "gameover",
+    "returnBy": "state"
+  },
+  "alternatives": [
+    "the frozen route enters 77 directly (cond 0 entry, gate [132]); the REAL arrival is one room earlier: entering 56 auto-arms 132 and the cascade lands in 77 UNLOCKING - the scripts hand the corridor job the 56 entry as the single facade to replace with a walk"
+  ],
+  "unresolved": [
+    "the walk into 56 (via 74/75/E14 circuit) is not derivable behind the sealed door; entering 56 itself was the only facade step of the VM proof"
+  ]
+}

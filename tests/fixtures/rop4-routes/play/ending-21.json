@@ -1,0 +1,79 @@
+{
+  "ending": 21,
+  "source": "ending-21.json",
+  "status": "GUARD-HELD",
+  "corpusStatus": "VERIFIED-STATIC",
+  "steps": [
+    {
+      "at": "title",
+      "act": "newgame",
+      "target": {
+        "control": "newgame"
+      },
+      "expect": {
+        "scene": "boot scene (163)"
+      },
+      "evidence": "title shell NEW GAME button -> runToIdle; from-title walk not derived (see unresolved)"
+    },
+    {
+      "at": "scene:85",
+      "act": "tap",
+      "target": {
+        "site": "scene:85",
+        "kind": "door",
+        "index": 1,
+        "evtIdx": 9,
+        "cursorType": 1
+      },
+      "expect": {
+        "scene": 86
+      },
+      "evidence": "op80 transition @0x8b32c -> ChangeLoadRes @0x96944 -> Scene::LoadScene @0xab4bc; door1/colAni2 evt 9 -> cond9 -> op80 86, guard cursorTypeEq(1)"
+    },
+    {
+      "at": "scene:86",
+      "act": "tap",
+      "target": {
+        "site": "scene:86",
+        "wantCond": 5,
+        "producingCell": "NONE"
+      },
+      "expect": {
+        "blocked": "NO-PRODUCER"
+      },
+      "evidence": "cond 5 runnable chunk (tap trigger 2: DoingOkKey @0x5f38c -> OnEventMsgOkKey @0x8a428 -> CheckAndDoEvent @0x88eb8 -> DoEvent @0xa0010 -> getToken(cond bank +0x18) @0x9fa74 -> doEvent @0x9fc94); its vacuous gate routes F1 (site op111[21]@F1@281 raw 6f15); map 68 zero tap surface + scene-86 op35 operands are {1,2,3,4,6,7,8,9} (no 5) -> no real tap produces cond 5 (missing-dispatch, spec-reach/ending22.md S1)"
+    },
+    {
+      "at": "wait:scene:86/F1",
+      "act": "advance",
+      "target": {
+        "runFunc": 1,
+        "site": "F1@281"
+      },
+      "expect": {
+        "ending": 21,
+        "endBit": 1
+      },
+      "evidence": "op111 SetSwitchEndOn @0x93020 -> @0x92f7c (auto-quicksave tail); replayEnding(21,{satisfy:false}) === ARRIVED proves the terminal chain once cond 5 is dispatched (facade)"
+    }
+  ],
+  "guards": [],
+  "terminal": {
+    "site": {
+      "bank": "scene",
+      "scene": 86,
+      "asset": 258,
+      "funcChunk": 1,
+      "byteOffset": 281,
+      "rawHex": "6f15"
+    },
+    "presentation": "quicksave",
+    "returnBy": "state"
+  },
+  "alternatives": [],
+  "unresolved": [
+    "arrival cond 5 has NO player producer (map 68 zero tap surface; scene-86 op35 set excludes 5). Missing-dispatch class.",
+    "scene 86 entry parks on a battle wait outside the real-input release set.",
+    "title -> 85 -> 86 on-foot chain not derived (boot 163 has no placement edges)."
+  ]
+}

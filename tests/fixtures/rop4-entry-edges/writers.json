@@ -1,0 +1,43 @@
+{
+ "note": "transition cell = GOT+0x328 struct +2 (slot literal 0x328); script writer op80; native writers from full-binary STRH sweep",
+ "cell": {
+  "gotSlot": "GOT+0x328",
+  "offset": 2
+ },
+ "scriptWriter": {
+  "op": 80,
+  "caseAddr": "0x8b32c",
+  "insns": [
+   "0x8b32c mov r2,r5",
+   "0x8b338 bl GetFuncByteToken(2)",
+   "0x8b344 bl UM_ByteToInt16",
+   "0x8b348 ldr r3,[pc] (slot 0x328)",
+   "0x8b350 ldr r3,[r7,r3]",
+   "0x8b354 strh r0,[r3,#2]"
+  ]
+ },
+ "nativeWriters": [
+  {
+   "addr": "0x8f910",
+   "func": "0x8f8e8",
+   "kind": "zeroing reset (r4=0 -> [r6,#2]; also +0xb0/+0xb4/bytes +0/+6)",
+   "callers": [
+    "0x8fcb0",
+    "0x8fd24"
+   ]
+  }
+ ],
+ "reader": {
+  "func": "GameFrame::ChangeLoadRes",
+  "addr": "0x96944",
+  "insn": "0x9695c ldrsh r1,[r4,#2]",
+  "caller": "0x96e48 (in SetGFState @0x96d00)"
+ },
+ "sweep": {
+  "strhImm2SitesAnyPU": 241,
+  "strhOffsetPlus2Preindexed": 72,
+  "viaGot328": 2,
+  "noStrOrStrbViaGot328": true,
+  "windows": "base-load<=400B, slot-ref<=800B"
+ }
+}

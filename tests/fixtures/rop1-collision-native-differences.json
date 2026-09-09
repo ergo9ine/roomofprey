@@ -1,0 +1,329 @@
+{
+ "source": "native collision rectangles of the original ARM audit (commit 9e7bf5832), formerly docs/rop1-collision-evidence-2026-09-23.json collision.differences (removed by e9ca16f61)",
+ "differences": [
+  {
+   "map": 0,
+   "index": 1,
+   "motion": 0,
+   "kind": "secondary-only-collision",
+   "native": {
+    "x": 83,
+    "y": 130,
+    "w": 0,
+    "h": 0
+   }
+  },
+  {
+   "map": 0,
+   "index": 1,
+   "motion": 1,
+   "kind": "secondary-only-collision",
+   "native": {
+    "x": 83,
+    "y": 130,
+    "w": 0,
+    "h": 0
+   }
+  },
+  {
+   "map": 1,
+   "index": 0,
+   "motion": 0,
+   "kind": "secondary-only-collision",
+   "native": {
+    "x": 65,
+    "y": 97,
+    "w": 0,
+    "h": 0
+   }
+  },
+  {
+   "map": 1,
+   "index": 0,
+   "motion": 1,
+   "kind": "secondary-only-collision",
+   "native": {
+    "x": 65,
+    "y": 97,
+    "w": 0,
+    "h": 0
+   }
+  },
+  {
+   "map": 3,
+   "index": 0,
+   "motion": 0,
+   "kind": "secondary-only-collision",
+   "native": {
+    "x": 184,
+    "y": 69,
+    "w": 0,
+    "h": 0
+   }
+  },
+  {
+   "map": 3,
+   "index": 0,
+   "motion": 1,
+   "kind": "secondary-only-collision",
+   "native": {
+    "x": 184,
+    "y": 69,
+    "w": 0,
+    "h": 0
+   }
+  },
+  {
+   "map": 4,
+   "index": 3,
+   "motion": 0,
+   "kind": "secondary-only-collision",
+   "native": {
+    "x": 206,
+    "y": 164,
+    "w": 0,
+    "h": 0
+   }
+  },
+  {
+   "map": 4,
+   "index": 3,
+   "motion": 1,
+   "kind": "secondary-only-collision",
+   "native": {
+    "x": 206,
+    "y": 164,
+    "w": 0,
+    "h": 0
+   }
+  },
+  {
+   "map": 24,
+   "index": 1,
+   "motion": 1,
+   "kind": "signed-extent",
+   "native": {
+    "x": 141,
+    "y": 192,
+    "w": -1,
+    "h": -1
+   }
+  },
+  {
+   "map": 24,
+   "index": 7,
+   "motion": 1,
+   "kind": "signed-extent",
+   "native": {
+    "x": 119,
+    "y": 96,
+    "w": -20,
+    "h": -13
+   }
+  },
+  {
+   "map": 32,
+   "index": 3,
+   "motion": 0,
+   "kind": "signed-extent",
+   "native": {
+    "x": 33,
+    "y": 129,
+    "w": -1,
+    "h": -1
+   }
+  },
+  {
+   "map": 32,
+   "index": 3,
+   "motion": 1,
+   "kind": "signed-extent",
+   "native": {
+    "x": 33,
+    "y": 130,
+    "w": -1,
+    "h": -1
+   }
+  },
+  {
+   "map": 32,
+   "index": 3,
+   "motion": 2,
+   "kind": "signed-extent",
+   "native": {
+    "x": 33,
+    "y": 130,
+    "w": -1,
+    "h": -1
+   }
+  },
+  {
+   "map": 32,
+   "index": 4,
+   "motion": 0,
+   "kind": "signed-extent",
+   "native": {
+    "x": 72,
+    "y": 97,
+    "w": -1,
+    "h": -1
+   }
+  },
+  {
+   "map": 32,
+   "index": 4,
+   "motion": 1,
+   "kind": "signed-extent",
+   "native": {
+    "x": 72,
+    "y": 97,
+    "w": -1,
+    "h": -1
+   }
+  },
+  {
+   "map": 32,
+   "index": 4,
+   "motion": 2,
+   "kind": "signed-extent",
+   "native": {
+    "x": 72,
+    "y": 97,
+    "w": -1,
+    "h": -1
+   }
+  },
+  {
+   "map": 32,
+   "index": 5,
+   "motion": 0,
+   "kind": "signed-extent",
+   "native": {
+    "x": 96,
+    "y": 80,
+    "w": -1,
+    "h": -1
+   }
+  },
+  {
+   "map": 32,
+   "index": 5,
+   "motion": 1,
+   "kind": "signed-extent",
+   "native": {
+    "x": 96,
+    "y": 80,
+    "w": -1,
+    "h": -1
+   }
+  },
+  {
+   "map": 32,
+   "index": 5,
+   "motion": 2,
+   "kind": "signed-extent",
+   "native": {
+    "x": 96,
+    "y": 80,
+    "w": -1,
+    "h": -1
+   }
+  },
+  {
+   "map": 43,
+   "index": 0,
+   "motion": 0,
+   "kind": "known-empty-frame-fallback",
+   "native": {
+    "x": 120,
+    "y": 160,
+    "w": 0,
+    "h": 0
+   }
+  },
+  {
+   "map": 44,
+   "index": 0,
+   "motion": 0,
+   "kind": "known-empty-frame-fallback",
+   "native": {
+    "x": 120,
+    "y": 160,
+    "w": 0,
+    "h": 0
+   }
+  },
+  {
+   "map": 45,
+   "index": 0,
+   "motion": 0,
+   "kind": "known-empty-frame-fallback",
+   "native": {
+    "x": 120,
+    "y": 160,
+    "w": 0,
+    "h": 0
+   }
+  },
+  {
+   "map": 46,
+   "index": 0,
+   "motion": 0,
+   "kind": "known-empty-frame-fallback",
+   "native": {
+    "x": 120,
+    "y": 160,
+    "w": 0,
+    "h": 0
+   }
+  },
+  {
+   "map": 48,
+   "index": 2,
+   "motion": 0,
+   "kind": "known-empty-frame-fallback",
+   "native": {
+    "x": 120,
+    "y": 160,
+    "w": 0,
+    "h": 0
+   }
+  },
+  {
+   "map": 49,
+   "index": 0,
+   "motion": 0,
+   "kind": "known-empty-frame-fallback",
+   "native": {
+    "x": 120,
+    "y": 160,
+    "w": 0,
+    "h": 0
+   }
+  },
+  {
+   "map": 107,
+   "index": 0,
+   "motion": 0,
+   "kind": "secondary-only-collision",
+   "native": {
+    "x": 205,
+    "y": 165,
+    "w": 0,
+    "h": 0
+   }
+  },
+  {
+   "map": 107,
+   "index": 0,
+   "motion": 1,
+   "kind": "secondary-only-collision",
+   "native": {
+    "x": 205,
+    "y": 165,
+    "w": 0,
+    "h": 0
+   }
+  }
+ ]
+}

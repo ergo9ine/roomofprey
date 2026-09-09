@@ -1,0 +1,256 @@
+{
+  "format": "roomofprey2-minigames-v1",
+  "schemaVersion": 1,
+  "sourceApkSha256": "c7615b8bb8f1d70e39c247d0b734d127e8d01603a0ecda1ab5d88d38f7783ec2",
+  "source": {
+    "name": "t/T_MINI",
+    "recordIndex": 1107,
+    "hash": "764cce28",
+    "size": 790,
+    "sha256": "a4494248b9df00d9c2ec8d25cc807756ec088e016ad7c9d30d9ad76102504f9f",
+    "count": 40
+  },
+  "entries": [
+    {
+      "id": 0,
+      "byteOffset": 84,
+      "size": 16,
+      "text": "아날로그 도어락"
+    },
+    {
+      "id": 1,
+      "byteOffset": 100,
+      "size": 46,
+      "text": "숫자를 좌우로 움직여;네 자리 암호를 입력하라!"
+    },
+    {
+      "id": 2,
+      "byteOffset": 146,
+      "size": 52,
+      "text": "---;상/하: 위치변경;좌/우: 숫자변경;OK 키: 정답입력"
+    },
+    {
+      "id": 3,
+      "byteOffset": 198,
+      "size": 10,
+      "text": "해제 성공"
+    },
+    {
+      "id": 4,
+      "byteOffset": 208,
+      "size": 10,
+      "text": "해제 실패"
+    },
+    {
+      "id": 5,
+      "byteOffset": 218,
+      "size": 1,
+      "text": ""
+    },
+    {
+      "id": 6,
+      "byteOffset": 219,
+      "size": 1,
+      "text": ""
+    },
+    {
+      "id": 7,
+      "byteOffset": 220,
+      "size": 1,
+      "text": ""
+    },
+    {
+      "id": 8,
+      "byteOffset": 221,
+      "size": 1,
+      "text": ""
+    },
+    {
+      "id": 9,
+      "byteOffset": 222,
+      "size": 1,
+      "text": ""
+    },
+    {
+      "id": 10,
+      "byteOffset": 223,
+      "size": 14,
+      "text": "디지털 도어락"
+    },
+    {
+      "id": 11,
+      "byteOffset": 237,
+      "size": 42,
+      "text": "숫자 버튼을 눌러;세 자리 암호를 입력하라!"
+    },
+    {
+      "id": 12,
+      "byteOffset": 279,
+      "size": 39,
+      "text": "---;번호키: 번호 입력;OK 키: 정답 입력"
+    },
+    {
+      "id": 13,
+      "byteOffset": 318,
+      "size": 10,
+      "text": "해제 성공"
+    },
+    {
+      "id": 14,
+      "byteOffset": 328,
+      "size": 10,
+      "text": "해제 실패"
+    },
+    {
+      "id": 15,
+      "byteOffset": 338,
+      "size": 1,
+      "text": ""
+    },
+    {
+      "id": 16,
+      "byteOffset": 339,
+      "size": 1,
+      "text": ""
+    },
+    {
+      "id": 17,
+      "byteOffset": 340,
+      "size": 1,
+      "text": ""
+    },
+    {
+      "id": 18,
+      "byteOffset": 341,
+      "size": 1,
+      "text": ""
+    },
+    {
+      "id": 19,
+      "byteOffset": 342,
+      "size": 1,
+      "text": ""
+    },
+    {
+      "id": 20,
+      "byteOffset": 343,
+      "size": 12,
+      "text": "순간 키입력"
+    },
+    {
+      "id": 21,
+      "byteOffset": 355,
+      "size": 50,
+      "text": "제한 시간이 끝나기 전에;화면의 커맨드를 입력하라!"
+    },
+    {
+      "id": 22,
+      "byteOffset": 405,
+      "size": 25,
+      "text": "---;키 입력: 커맨드 입력"
+    },
+    {
+      "id": 23,
+      "byteOffset": 430,
+      "size": 17,
+      "text": "커맨드 입력 성공"
+    },
+    {
+      "id": 24,
+      "byteOffset": 447,
+      "size": 17,
+      "text": "커맨드 입력 실패"
+    },
+    {
+      "id": 25,
+      "byteOffset": 464,
+      "size": 14,
+      "text": "의문의 전광판"
+    },
+    {
+      "id": 26,
+      "byteOffset": 478,
+      "size": 35,
+      "text": "정체불명의 전광판은;무슨 의미일까?"
+    },
+    {
+      "id": 27,
+      "byteOffset": 513,
+      "size": 20,
+      "text": "---;OK/CLR : 나가기"
+    },
+    {
+      "id": 28,
+      "byteOffset": 533,
+      "size": 1,
+      "text": ""
+    },
+    {
+      "id": 29,
+      "byteOffset": 534,
+      "size": 1,
+      "text": ""
+    },
+    {
+      "id": 30,
+      "byteOffset": 535,
+      "size": 12,
+      "text": "균형 맞추기"
+    },
+    {
+      "id": 31,
+      "byteOffset": 547,
+      "size": 65,
+      "text": "회색 영역에 커서를 맞춰라;제한시간이 끝날때까지;반드시 유지하라!"
+    },
+    {
+      "id": 32,
+      "byteOffset": 612,
+      "size": 20,
+      "text": "---;좌/우: 커서이동"
+    },
+    {
+      "id": 33,
+      "byteOffset": 632,
+      "size": 15,
+      "text": "균형 유지 성공"
+    },
+    {
+      "id": 34,
+      "byteOffset": 647,
+      "size": 15,
+      "text": "균형 유지 실패"
+    },
+    {
+      "id": 35,
+      "byteOffset": 662,
+      "size": 10,
+      "text": "석판 퍼즐"
+    },
+    {
+      "id": 36,
+      "byteOffset": 672,
+      "size": 43,
+      "text": "여러 조각을 흩어진;16조각의 석판을 맞춰라!"
+    },
+    {
+      "id": 37,
+      "byteOffset": 715,
+      "size": 53,
+      "text": "---;OK: 블록 선택/교체;방향키: 커서 이동;CLR: 나가기"
+    },
+    {
+      "id": 38,
+      "byteOffset": 768,
+      "size": 10,
+      "text": "석판 완성"
+    },
+    {
+      "id": 39,
+      "byteOffset": 778,
+      "size": 12,
+      "text": "석판 미완성"
+    }
+  ],
+  "note": "MiniGame popup-card strings (instruction/control/success/failure rows); the runtime reads the same bank through content.json textBanks['t/T_MINI']"
+}
