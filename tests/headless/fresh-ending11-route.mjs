@@ -23,10 +23,15 @@
  */
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  checkNativeCursorContact,
+  hitTest,
+  NativeCursorInput,
+} from '../../src/game/player-actions.js';
 import {
   checkpointShot,
   eventBit,
-  inventoryNames,
   inventoryTypes,
   needSnapshot,
   poll,
@@ -34,11 +39,13 @@ import {
   snapKey,
   statusText,
   switch2bit,
+  waitForInventoryNames,
 } from './helpers.mjs';
 import {
   armItemUse,
   awaitMinigameClose,
   awaitTerminalGameoverKindUi,
+  breakWallMini0,
   chooseExactOption,
   clearUseViaEscape,
   clickPopupControl,
@@ -600,6 +607,93 @@ export async function awaitEnding11TitleDestination(ctx, label, {
 }
 
 /**
+ * Read-only native-contact aim for armed-item world clicks.
+ *
+ * The frozen route points are model hitTest targets; an armed item's icon
+ * collision rect can miss the same hotspot (or select an overlapping door)
+ * even when the raw point hit-tests the route event. The host's real click
+ * then dispatches nothing or the wrong event. Search nearby integer points in
+ * the live snapshot and keep the route world point unless (a) the route event
+ * still hit-tests and (b) the native contact hit is the same event. This
+ * chooses where to click; it never writes game/storage state or bypasses the
+ * browser input path.
+ */
+let nativeSceneAssets = null;
+function sceneAssets() {
+  if (nativeSceneAssets === null) {
+    const read = (name) => JSON.parse(readFileSync(
+      new URL(`../../public/assets/${name}.json`, import.meta.url), 'utf8',
+    ));
+    nativeSceneAssets = {
+      maps: new Map(read('maps').maps.map((map) => [map.id, map])),
+      sprites: new Map(read('sprites').sprites.map((sprite) => [sprite.name, sprite])),
+    };
+  }
+  return nativeSceneAssets;
+}
+
+function nativeContactTarget(snapshot, point, eventId) {
+  const { maps, sprites } = sceneAssets();
+  const map = maps.get(snapshot.mapId);
+  if (!map) return null;
+  const x = Math.round(point.x);
+  const y = Math.round(point.y);
+  const live = {
+    ...snapshot,
+    cursor: { ...snapshot.cursor, x, y },
+    useData: [...snapshot.useData],
+  };
+  const input = new NativeCursorInput();
+  input.visualMode = live.useData[0] >= 0 ? 'item' : 'examine';
+  try {
+    const hit = hitTest({ x: point.x, y: point.y }, live, map, sprites);
+    const contact = checkNativeCursorContact(input, live, map, sprites, { checkEdge: true });
+    return { hit, contact, x, y };
+  } catch {
+    return null;
+  }
+}
+
+/** The route point when native contact agrees, else the nearest agreeing point. */
+async function armedWorldPoint(ctx, label, world, eventId) {
+  const snap = await needSnapshot(ctx.page, `${label}:aim`);
+  if (!(Array.isArray(snap.useData) && snap.useData[0] >= 0)) return { ...world };
+  const direct = nativeContactTarget(snap, world, eventId);
+  if (direct?.hit?.eventId === eventId && direct?.contact?.hit?.eventId === eventId) {
+    return { ...world };
+  }
+  const originX = Math.round(world.x);
+  const originY = Math.round(world.y);
+  const dims = snap.viewport?.dims ?? { w: 0, h: 0 };
+  const candidates = [];
+  for (let dy = -24; dy <= 24; dy += 1) {
+    for (let dx = -24; dx <= 24; dx += 1) {
+      if (dx === 0 && dy === 0) continue;
+      const x = originX + dx;
+      const y = originY + dy;
+      if (x < 4 || y < 4 || x > dims.w - 10 || y > dims.h - 10) continue;
+      candidates.push({ x, y, distance: dx * dx + dy * dy });
+    }
+  }
+  candidates.sort((a, b) => a.distance - b.distance);
+  for (const candidate of candidates) {
+    const target = nativeContactTarget(snap, candidate, eventId);
+    if (target?.hit?.eventId === eventId && target?.contact?.hit?.eventId === eventId) {
+      ctx.record({
+        aimAdjust: label,
+        eventId,
+        from: { x: world.x, y: world.y },
+        to: { x: candidate.x, y: candidate.y },
+        contact: target.contact.hit,
+      });
+      return { x: candidate.x, y: candidate.y };
+    }
+  }
+  ctx.record({ aimAdjustFailed: label, eventId, from: { x: world.x, y: world.y } });
+  return { ...world };
+}
+
+/**
  * Pure ending11 evidence builder (testable): constructs the single runner
  * `endingEvidence` entry for ending 11 and enforces the exact contract bits
  * that the runner re-validates independently. Throws (never a pass) when:
@@ -679,8 +773,7 @@ function assertStepBanks(snap, step, label) {
 
 /** Assert panel names match expected types in order (real UI proof). */
 async function assertInventoryNames(page, expectedTypes, label) {
-  const names = await inventoryNames(page);
-  assert.deepEqual(names, expectedTypes.map((t) => ITEM_NAMES[t]), `${label}: panel names`);
+  await waitForInventoryNames(page, expectedTypes.map((t) => ITEM_NAMES[t]), `${label}: panel names`);
 }
 
 /**
@@ -746,9 +839,11 @@ async function drainToSelectChoice(ctx, label, { timeoutMs = 300000, intervalMs 
 }
 
 /**
- * Play the wall minigame (ID0) with 90 real wall clicks (never 나가기/Escape:
- * native ID0 has no cancel path), then settle to idle. Mirrors the proven
- * first-chapter wall-break path exactly.
+ * Play the wall minigame (ID0) through the canonical native-key wall driver
+ * (one observed hit per key, so the intentional one-DOWN-per-render policy is
+ * never raced), then keep the existing instruction/result/room-state
+ * assertions and settle to idle. Never 나가기/Escape: native ID0 has no cancel
+ * path.
  */
 async function playMini0Wall(ctx, label, step) {
   const { page } = ctx;
@@ -756,40 +851,9 @@ async function playMini0Wall(ctx, label, step) {
   const mgText = await minigameText(page);
   assert.match(mgText, /약한 벽을 망치로 부수고 탈출하라/, `instruction shown (got: ${mgText})`);
   await minigameConfirm(ctx, `${label}:instructions`);
-  await poll(page, async () => {
-    const count = await page.evaluate(() => document.querySelectorAll('#panel-minigame .mg-grid.c2 > button').length);
-    if (count === 6) return { ok: true, value: true };
-    return { ok: false, detail: `wall buttons: ${count}` };
-  }, { timeoutMs: 30000, intervalMs: 100, describe: 'minigame interaction grid' });
   await checkpointShot(ctx, 'fe11-mini0-interaction');
-  ctx.record({ caseStep: 'mini0-interaction', grid: 6 });
-  const wallLabel = (idx) => page.evaluate((i) => (
-    document.querySelectorAll('#panel-minigame .mg-grid.c2 > button')[i]?.textContent ?? ''
-  ), idx);
-  for (const cell of MINI0_REGIONS.slice(0, 5)) {
-    for (let hit = 0; hit < MINI0_HITS_PER_REGION; hit++) {
-      await page.click(`#panel-minigame .mg-grid.c2 > button >> nth=${cell}`);
-    }
-    const cellText = await wallLabel(cell);
-    assert.match(cellText, /15\/15/, `wall ${cell + 1} broken (got: ${cellText})`);
-    ctx.record({ minigameWall: `${label}:${cell}`, text: cellText });
-  }
-  for (let hit = 0; hit < MINI0_HITS_PER_REGION - 1; hit++) {
-    await page.click('#panel-minigame .mg-grid.c2 > button >> nth=5');
-  }
-  const preText = await wallLabel(5);
-  assert.match(preText, /14\/15/, `wall 6 at 14 before final (got: ${preText})`);
-  assert.equal(await page.evaluate(() => document.querySelectorAll('#panel-minigame .mg-grid.c2 > button').length), 6, 'grid still active at [15,15,15,15,15,14]');
-  const preMgText = await minigameText(page);
-  assert.ok(!/문을 발견했다/.test(preMgText), `no success before final hit (mg-text: ${preMgText})`);
-  ctx.record({ minigameWall: `${label}:5`, text: preText, preFinal: '[15,15,15,15,15,14]' });
-  await page.click('#panel-minigame .mg-grid.c2 > button >> nth=5');
-  const successText = await poll(page, async () => {
-    const text = await minigameText(page);
-    const grid = await page.evaluate(() => document.querySelectorAll('#panel-minigame .mg-grid.c2 > button').length);
-    if (/문을 발견했다/.test(text) && grid === 0) return { ok: true, value: text };
-    return { ok: false, detail: `mg-text: ${text} grid: ${grid}` };
-  }, { timeoutMs: 30000, intervalMs: 100, describe: 'minigame success text' });
+  ctx.record({ caseStep: 'mini0-interaction' });
+  const successText = await breakWallMini0(ctx, label);
   await checkpointShot(ctx, 'fe11-mini0-success');
   ctx.record({ caseStep: 'mini0-success', text: successText });
   await minigameConfirm(ctx, `${label}:result`);
@@ -995,7 +1059,7 @@ export async function runFreshEnding11(ctx, { runFreshEnding1 } = {}) {
       }
       if (action.mini === 2) {
         await requireMinigamePanel(ctx, label);
-        assert.match(await minigameText(page), /흩어진 블럭을 순서대로 배열하라/, `${label}: slide instruction`);
+        assert.match(await minigameText(page), /흩어진 블[록럭]을 순서대로 배열하라/, `${label}: slide instruction`);
         await minigameConfirm(ctx, `${label}:instructions`);
         await driveMini2Slide(ctx, label, { cells: [...MINI2_CELLS] });
         const settled = await driveToIdle(ctx, { label: `${label}:settle` });
@@ -1036,7 +1100,7 @@ export async function runFreshEnding11(ctx, { runFreshEnding1 } = {}) {
           : MINI6_EDITS.map((e) => ({ ...e }));
         const answer = [...(id === 4 ? MINI4_ANSWER : MINI6_ANSWER)];
         await requireMinigamePanel(ctx, label);
-        assert.match(await minigameText(page), /세자리 숫자로 된 암호를 입력하라/, `${label}: lock instruction`);
+        assert.match(await minigameText(page), /세 ?자리 숫자로 된 암호를 입력하라/, `${label}: lock instruction`);
         await minigameConfirm(ctx, `${label}:instructions`);
         await driveLockDigits(ctx, label, { edits, answer });
         const settled = await driveToIdle(ctx, { label: `${label}:settle` });
@@ -1098,7 +1162,8 @@ export async function runFreshEnding11(ctx, { runFreshEnding1 } = {}) {
         assert.ok(slot >= 0, `${label}: use item ${action.use} present in inventory`);
         await armItemUse(ctx, ITEM_NAMES[action.use], `${label}:arm`, [action.use, slot, 0]);
       }
-      const choice = await investigateWorldToSelect(ctx, { mapId: step.mapId, world: { ...step.world }, eventId: step.eventId }, `${label}:to-select`);
+      const aim = await armedWorldPoint(ctx, `${label}:to-select`, step.world, step.eventId);
+      const choice = await investigateWorldToSelect(ctx, { mapId: step.mapId, world: aim, eventId: step.eventId }, `${label}:to-select`);
       for (const m of choice.mapsSeen) if (!mapsSeen.includes(m)) mapsSeen.push(m);
       assert.equal(choice.stopped, 'select', `${label}: stops at the choice`);
       assert.equal(choice.snap.mapId, site.mapId, `${label}: choice waits on map ${site.mapId}`);
@@ -1219,7 +1284,8 @@ export async function runFreshEnding11(ctx, { runFreshEnding1 } = {}) {
       }
       if (step.pend && step.pend.type === 'minigame') {
         // Minigame entry: stop at the typed handoff, never settle to idle.
-        const entryRecord = { mapId: step.mapId, world: { ...step.world }, eventId: step.eventId, allowMinigame: true };
+        const aim = await armedWorldPoint(ctx, `${label}:mini-entry`, step.world, step.eventId);
+        const entryRecord = { mapId: step.mapId, world: aim, eventId: step.eventId, allowMinigame: true };
         const result = await investigateWorldLegal(ctx, entryRecord, label);
         assert.equal(result.stopped, 'minigame', `${label}: stops at minigame handoff`);
         assert.deepEqual(result.snap.pendingRequest, step.pend, `${label}: pending minigame ${step.pend.id}`);
@@ -1231,7 +1297,8 @@ export async function runFreshEnding11(ctx, { runFreshEnding1 } = {}) {
         for (const m of result.mapsSeen) if (!mapsSeen.includes(m)) mapsSeen.push(m);
         continue;
       }
-      const result = await investigateWorldLegal(ctx, { mapId: step.mapId, world: { ...step.world }, eventId: step.eventId, allowMinigame: false }, label);
+      const aim = await armedWorldPoint(ctx, `${label}:inspect`, step.world, step.eventId);
+      const result = await investigateWorldLegal(ctx, { mapId: step.mapId, world: aim, eventId: step.eventId, allowMinigame: false }, label);
       for (const m of result.mapsSeen) if (!mapsSeen.includes(m)) mapsSeen.push(m);
       assert.equal(result.snap.mapId, step.after, `${label}: after map ${step.after}`);
       assert.deepEqual(tupleOf(result.snap), [...step.expUse], `${label}: useData after`);

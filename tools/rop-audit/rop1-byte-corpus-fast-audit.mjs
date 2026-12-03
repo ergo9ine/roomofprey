@@ -4,10 +4,11 @@
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
+import { withTempDir } from '../../scripts/lib/node-resources.mjs';
 import { buildCatalogs } from '../../scripts/extract_catalogs.mjs';
 import { buildFont } from '../../scripts/extract_font.mjs';
 import { buildLinkedText } from '../../scripts/extract_linked_text.mjs';
@@ -182,29 +183,31 @@ export async function runByteCorpusAudit(root, output) {
     return result;
   }
 
-  const generatedDir = mkdtempSync(join(dirname(output), 'rop1-byte-corpus-'));
-  const paths = { maps: join(generatedDir, 'maps.json'), sprites: join(generatedDir, 'sprites.json') };
-  const pythonSummaries = await Promise.all([
-    runPython('inspect_scripts.py', apkPath, paths.maps, root),
-    runPython('inspect_sprites.py', apkPath, paths.sprites, root),
-  ]);
-  const recordsDir = resolve(root, '.analysis/records'), manifestPath = resolve(root, 'public/assets/manifest.json');
-  const fontPaths = Object.fromEntries([['rftc', 461], ['rfte', 462], ['rftk', 463], ['rftt', 464]]
-    .map(([key, index]) => [key + 'Path', resolve(rawDir, `${String(index).padStart(4, '0')}-${manifest.records[index].hash}.bin`)]));
-  const jsons = {
-    maps: JSON.parse(readFileSync(paths.maps)),
-    sprites: JSON.parse(readFileSync(paths.sprites)),
-    catalogs: buildCatalogs({ recordsDir, manifestPath }).catalogJson,
-    font: buildFont(fontPaths).fontJson,
-    'linked-text': buildLinkedText({ recordsDir, manifestPath }).linkedJson,
-    minigames: buildMinigames({ recordsDir, manifestPath }).json,
-  };
-  const rebuilt = Object.fromEntries(Object.entries(jsons).map(([name, value]) => [name,
-    ['maps', 'sprites'].includes(name) ? readFileSync(paths[name]) : Buffer.from(JSON.stringify(value, null, 2) + '\n')]));
-  const outputs = Object.fromEntries(Object.entries(rebuilt).map(([name, bytes]) => {
-    const comparison = compareBytes(bytes, readFileSync(resolve(root, 'public/assets', `${name}.json`)));
-    return [name, { ...comparison, regenerated_path: ['maps', 'sprites'].includes(name) ? paths[name] : null }];
-  }));
+  const { pythonSummaries, jsons, outputs } = await withTempDir('rop1-byte-corpus-', async (generatedDir) => {
+    const paths = { maps: join(generatedDir, 'maps.json'), sprites: join(generatedDir, 'sprites.json') };
+    const summaries = await Promise.all([
+      runPython('inspect_scripts.py', apkPath, paths.maps, root),
+      runPython('inspect_sprites.py', apkPath, paths.sprites, root),
+    ]);
+    const recordsDir = resolve(root, '.analysis/records'), manifestPath = resolve(root, 'public/assets/manifest.json');
+    const fontPaths = Object.fromEntries([['rftc', 461], ['rfte', 462], ['rftk', 463], ['rftt', 464]]
+      .map(([key, index]) => [key + 'Path', resolve(rawDir, `${String(index).padStart(4, '0')}-${manifest.records[index].hash}.bin`)]));
+    const parsedJsons = {
+      maps: JSON.parse(readFileSync(paths.maps)),
+      sprites: JSON.parse(readFileSync(paths.sprites)),
+      catalogs: buildCatalogs({ recordsDir, manifestPath }).catalogJson,
+      font: buildFont(fontPaths).fontJson,
+      'linked-text': buildLinkedText({ recordsDir, manifestPath }).linkedJson,
+      minigames: buildMinigames({ recordsDir, manifestPath }).json,
+    };
+    const rebuilt = Object.fromEntries(Object.entries(parsedJsons).map(([name, value]) => [name,
+      ['maps', 'sprites'].includes(name) ? readFileSync(paths[name]) : Buffer.from(JSON.stringify(value, null, 2) + '\n')]));
+    const comparedOutputs = Object.fromEntries(Object.entries(rebuilt).map(([name, bytes]) => {
+      const comparison = compareBytes(bytes, readFileSync(resolve(root, 'public/assets', `${name}.json`)));
+      return [name, { ...comparison, regenerated_path: null }];
+    }));
+    return { pythonSummaries: summaries, jsons: parsedJsons, outputs: comparedOutputs };
+  });
   const mapped = dataSources(jsons, manifest.records), derivedDataCount = mapped.size;
   const mapByteCensus = {
     maps: jsons.maps.maps.length,

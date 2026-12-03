@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRoP3Boot } from '../../src/game/rop3/boot.js';
+import { createRoP3Boot } from '../../src/packs/rop3/core/boot.js';
 
 export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const A3 = path.join(ROOT, 'public', 'assets3');

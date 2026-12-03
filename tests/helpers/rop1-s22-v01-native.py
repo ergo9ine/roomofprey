@@ -7,14 +7,11 @@ import sys
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
-# Explicit runtime paths: never depend on the caller's PYTHONPATH or scratch/.
-sys.path[:0] = [
-    str(ROOT / '.analysis/native-audit/deps'),
-    str(ROOT / '.analysis/rop1/unicorn-runtime'),
-]
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'lib'))
+from unicorn_arm_guest import load_elf_session, read_apk_members
 from capstone import Cs, CS_ARCH_ARM64, CS_MODE_ARM
 from elftools.elf.elffile import ELFFile
-from unicorn import Uc, UC_ARCH_ARM, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE
+from unicorn import UC_ARCH_ARM, UC_ARCH_ARM64, UC_MODE_ARM, UC_HOOK_CODE
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
     UC_ARM_REG_PC,
@@ -33,10 +30,12 @@ from unicorn.arm64_const import (
     UC_ARM64_REG_X8,
 )
 
-apk = zipfile.ZipFile(ROOT / 'roomofprey1_64bit_v6.apk')
-guest_bytes = apk.read('assets/guest/libroomofprey1.arm32')
-host_bytes = apk.read('lib/arm64-v8a/libmidas_bridge.so')
-dex = apk.read('classes.dex')
+guest_bytes, host_bytes, dex = read_apk_members(
+    ROOT / 'roomofprey1_64bit_v6.apk',
+    'assets/guest/libroomofprey1.arm32',
+    'lib/arm64-v8a/libmidas_bridge.so',
+    'classes.dex',
+)
 
 u16 = lambda at: struct.unpack_from('<H', dex, at)[0]
 u32 = lambda at: struct.unpack_from('<I', dex, at)[0]
@@ -117,33 +116,28 @@ def verify_host_arm64():
             slot = int(insn.op_str.split('#')[1].rstrip(']'), 16)
             resolved[hex(slot)] = last_str
 
-    uc = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
-    uc.mem_map(0, (end + 4095) & ~4095)
-    for s in segs:
-        uc.mem_write(s['p_vaddr'], s.data())
-    uc.mem_map(0x40000000, 0x100000)
+    with load_elf_session(host_bytes, UC_ARCH_ARM64, UC_MODE_ARM) as uc:
+        # Execute guest-pointer translation 0x1bf4ac (used by glTexImage2D 0x1bc7d8) for NULL (w1=0).
+        sp = 0x40080000
+        ret_stop = 0x400F0000
+        uc.reg_write(UC_ARM64_REG_SP, sp)
+        uc.reg_write(UC_ARM64_REG_LR, ret_stop)
+        uc.reg_write(UC_ARM64_REG_X0, 0x40010000)
+        uc.reg_write(UC_ARM64_REG_W1, 0)
+        uc.emu_start(0x1BF4AC, ret_stop, count=200)
+        null_ptr_result = uc.reg_read(UC_ARM64_REG_X0)
 
-    # Execute guest-pointer translation 0x1bf4ac (used by glTexImage2D 0x1bc7d8) for NULL (w1=0).
-    sp = 0x40080000
-    ret_stop = 0x400F0000
-    uc.reg_write(UC_ARM64_REG_SP, sp)
-    uc.reg_write(UC_ARM64_REG_LR, ret_stop)
-    uc.reg_write(UC_ARM64_REG_X0, 0x40010000)
-    uc.reg_write(UC_ARM64_REG_W1, 0)
-    uc.emu_start(0x1BF4AC, ret_stop, count=200)
-    null_ptr_result = uc.reg_read(UC_ARM64_REG_X0)
-
-    # Execute post-frame 0x1ab01c: verify it only consumes exit byte [state + 0xb68].
-    state_ptr = 0x40020000
-    state_obj = 0x40021000
-    uc.mem_write(state_ptr, struct.pack('<Q', state_obj))
-    uc.mem_write(state_obj + 0xB68, b'\x01')
-    uc.reg_write(UC_ARM64_REG_SP, sp)
-    uc.reg_write(UC_ARM64_REG_LR, ret_stop)
-    uc.reg_write(UC_ARM64_REG_X0, state_ptr)
-    uc.emu_start(0x1AB01C, ret_stop, count=50)
-    exit_flag_returned = uc.reg_read(UC_ARM64_REG_W0)
-    exit_flag_after = uc.mem_read(state_obj + 0xB68, 1)[0]
+        # Execute post-frame 0x1ab01c: verify it only consumes exit byte [state + 0xb68].
+        state_ptr = 0x40020000
+        state_obj = 0x40021000
+        uc.mem_write(state_ptr, struct.pack('<Q', state_obj))
+        uc.mem_write(state_obj + 0xB68, b'\x01')
+        uc.reg_write(UC_ARM64_REG_SP, sp)
+        uc.reg_write(UC_ARM64_REG_LR, ret_stop)
+        uc.reg_write(UC_ARM64_REG_X0, state_ptr)
+        uc.emu_start(0x1AB01C, ret_stop, count=50)
+        exit_flag_returned = uc.reg_read(UC_ARM64_REG_W0)
+        exit_flag_after = uc.mem_read(state_obj + 0xB68, 1)[0]
 
     return {
         'slots': resolved,
@@ -154,14 +148,14 @@ def verify_host_arm64():
 
 def verify_guest_arm32():
     elf = ELFFile(io.BytesIO(guest_bytes))
-    segs = [s for s in elf.iter_segments() if s['p_type'] == 'PT_LOAD']
-    end = max(s['p_vaddr'] + s['p_memsz'] for s in segs)
+    uc = load_elf_session(guest_bytes, UC_ARCH_ARM, UC_MODE_ARM, stack_base=0x40000000, stack_size=0x200000)
+    try:
+        return _run_guest_arm32(elf, uc)
+    finally:
+        uc.close()
 
-    uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
-    uc.mem_map(0, (end + 4095) & ~4095)
-    for s in segs:
-        uc.mem_write(s['p_vaddr'], s.data())
-    uc.mem_map(0x40000000, 0x200000)
+
+def _run_guest_arm32(elf, uc):
 
     # Apply ELF .rel.dyn relocations so GOT globals/functions resolve natively.
     dynsym = elf.get_section_by_name('.dynsym')

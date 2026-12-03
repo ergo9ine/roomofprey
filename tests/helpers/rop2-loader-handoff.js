@@ -4,27 +4,32 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'acorn';
 
-import { createRoP2Boot, rop2DialoguePageView } from '../../src/game/rop2/boot.js';
+import { createRoP2Boot, rop2DialoguePageView } from '../../src/packs/rop2/core/boot.js';
 import {
   getRoP2FrameSliceMs,
   installRoP2DefaultFrameRate,
   installRoP2MenuFrameRate,
   setRoP2DefaultFrameSliceMs,
   setRoP2NetworkCadence,
-} from '../../src/game/rop2/cadence.js';
-import { ROP2_DRAW_BACK, rop2DrawBackStep } from '../../src/render/rop2/menu.js';
-import { rop2TextBoxWrapWidth } from '../../src/render/rop2/text.js';
-import { createRoP2TitleAdapter } from '../../src/ui/rop2/host/title.js';
-import { createRoP2SavesAdapter, projectRoP2RunRecord, importRoP2RunRecord } from '../../src/ui/rop2/host/saves.js';
+} from '../../src/packs/rop2/core/cadence.js';
+import {
+  applyRoP2Patch,
+  getActiveRoP2PatchPolicy,
+  resolveRoP2PatchPolicy,
+} from '../../src/packs/rop2/core/patches/policy.js';
+import { ROP2_DRAW_BACK, rop2DrawBackStep } from '../../src/packs/rop2/render/menu.js';
+import { rop2TextBoxWrapWidth } from '../../src/packs/rop2/render/text.js';
+import { createRoP2TitleAdapter } from '../../src/packs/rop2/ui/host/title.js';
+import { createRoP2SavesAdapter, projectRoP2RunRecord, importRoP2RunRecord } from '../../src/packs/rop2/ui/host/saves.js';
 import {
   createRoP2KeyLatch,
   rop2SetTouchPoint,
   rop2TakeTouchPoint,
-} from '../../src/ui/rop2/keylatch.js';
+} from '../../src/packs/rop2/ui/key-latch.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const ASSETS = path.join(ROOT, 'public', 'assets2');
-const APP_SRC = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');
+const APP_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
 const APP_AST = parse(APP_SRC, { ecmaVersion: 'latest', sourceType: 'module' });
 
 const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
@@ -238,6 +243,9 @@ export async function createLoaderHandoffRig({ storage = makeMemoryStorage() } =
     installRoP2DefaultFrameRate,
     installRoP2MenuFrameRate,
     setRoP2NetworkCadence,
+    applyRoP2Patch,
+    resolveRoP2PatchPolicy,
+    get rop2PatchPolicy() { return getActiveRoP2PatchPolicy(); },
     rop2Fx: { seen: 0, lastMap: undefined },
     rop2DialoguePaging: { key: null, pageIndex: 0, pageCount: 0, hasMore: false },
     rop2GameStarted: false,
@@ -298,6 +306,8 @@ export async function createLoaderHandoffRig({ storage = makeMemoryStorage() } =
   };
 
   const fnNames = [
+    'clampRoP2NegativeWallDelta',
+    'activateRoP2TitleConfirm',
     'rop2VmFn',
     'rop2PublishWaitState',
     'runDigest',

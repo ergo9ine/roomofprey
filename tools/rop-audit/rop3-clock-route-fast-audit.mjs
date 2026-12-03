@@ -206,11 +206,11 @@ export async function runClockRouteAudit(root, { measureSource = true } = {}) {
   const files = [fileURLToPath(import.meta.url), ...['rop3-gameclock-fast-audit.mjs', 'rop3-return-fast-audit.mjs', 'rop3-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map((p) => resolve(HERE, p))];
   const hashes = files.map((p) => sha(readFileSync(p))), c = readClockRouteContract(readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32')));
   const load = (p) => import(pathToFileURL(resolve(root, p)).href), read = (p) => JSON.parse(readFileSync(resolve(root, 'public/assets3', p)));
-  const [{ createRoP3Boot }, ...modules] = await Promise.all(['src/game/rop3/boot.js', 'src/game/rop3/minigames/index.js',
-    'src/game/rop3/minigames/contract.js', 'src/game/rop3/minigames/touch.js', 'src/resources/rop3/touch-layout.js', 'src/render/rop3/sprite.js', 'src/game/rop3/state3.js'].map(load));
+  const [{ createRoP3Boot }, ...modules] = await Promise.all(['src/packs/rop3/core/boot.js', 'src/packs/rop3/core/minigames/index.js',
+    'src/packs/rop3/core/minigames/contract.js', 'src/packs/rop3/core/minigames/touch.js', 'src/packs/rop3/resources/touch-layout.js', 'src/packs/rop3/render/sprite.js', 'src/packs/rop3/core/state.js'].map(load));
   const getBit = modules[5].getSwitchEventRop3, pin = CLOCK_RECORDS[0], manifest = read('manifest.json'), scene = read('maps.json').scenes.find((s) => s.id === 22);
   const script = readClockRouteRecord(readFileSync(resolve(root, '.analysis/rop3/analysis/records', pin.file)), scene);
-  const host = extractClockRouteHost(readFileSync(resolve(root, 'src/app.js'), 'utf8')), routes = [], checks = [];
+  const host = extractClockRouteHost(readFileSync(resolve(root, 'src/packs/rop3/index.js'), 'utf8')), routes = [], checks = [];
   const touchLayouts = modules[3].loadTouchLayouts(read('shell-records.json'));
   const check = (id, scope) => { const row = { id, scope, cases: 0, mismatches: 0 }; checks.push(row);
     return (expected, actual) => { row.cases += 1; if (JSON.stringify(expected) !== JSON.stringify(actual)) row.mismatches += 1; }; };

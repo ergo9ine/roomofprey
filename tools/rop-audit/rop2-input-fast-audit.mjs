@@ -14,8 +14,8 @@ import { parse } from 'espree';
 import { readReviewedRop2Native } from './rop2-minigame-fast-audit.mjs';
 // The host's input latch + key table are real product modules the extracted
 // listeners/slice call (src/ui/rop2/keylatch.js / keys.js): bound verbatim.
-import * as latchModule from '../../src/ui/rop2/keylatch.js';
-import * as keysModule from '../../src/ui/rop2/keys.js';
+import * as latchModule from '../../src/packs/rop2/ui/key-latch.js';
+import * as keysModule from '../../src/packs/rop2/ui/keys.js';
 import { createGestureGate } from '../../src/ui/gesture-gate.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -122,33 +122,42 @@ function walk(node, visit) {
   }
 }
 
-export function extractInputHost(source) {
+export function extractInputHost(source, extraSources = []) {
   const wanted = new Set(['rop2MiniStep', 'rop2GameSlice', 'rop2MiniKeyForEvent', 'runRoP2SoftkeyTap',
     'handleRoP2SoftkeyTap', 'routeRoP2LogicalTap', 'clampTouchToFrame', 'isPrimaryPointerButton',
     'hostKeyDeliveryAllowed', 'eventLogicalPoint', 'rop2InputLive']);
-  const found = new Map(), listeners = [];
-  const ast = parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true });
-  walk(ast, (node) => {
-    if (node.type === 'FunctionDeclaration' && wanted.has(node.id?.name)) {
-      if (found.has(node.id.name)) throw new Error(`Duplicate input host seam ${node.id.name}`);
-      found.set(node.id.name, source.slice(...node.range));
-    }
-    if (node.type === 'VariableDeclarator' && node.id?.name === 'rop2InputLive') {
-      if (found.has(node.id.name)) throw new Error(`Duplicate input host seam ${node.id.name}`);
-      found.set(node.id.name, `const rop2InputLive = ${source.slice(...node.init.range)};`);
-    }
-    if (node.type !== 'CallExpression' || node.callee?.type !== 'MemberExpression'
-        || node.callee.object?.name !== 'document' || node.callee.property?.name !== 'addEventListener'
-        || node.arguments[0]?.value !== 'keydown') return;
-    const listener = node.arguments[1];
-    let matching = false;
-    walk(listener, (child) => { if (child.type === 'CallExpression' && child.callee?.name === 'rop2MiniKeyForEvent') matching = true; });
-    if (matching) listeners.push(source.slice(...listener.range));
-  });
+  const supportWanted = new Set(['cachedGuestPoint', 'projectViaDisplayAdapter']);
+  const found = new Map(), support = new Map(), listeners = [];
+  for (const text of [source, ...extraSources]) {
+    const ast = parse(text, { ecmaVersion: 'latest', sourceType: 'module', range: true });
+    walk(ast, (node) => {
+      if (node.type === 'FunctionDeclaration' && wanted.has(node.id?.name)) {
+        if (found.has(node.id.name)) throw new Error(`Duplicate input host seam ${node.id.name}`);
+        found.set(node.id.name, text.slice(...node.range));
+      }
+      if (node.type === 'FunctionDeclaration' && supportWanted.has(node.id?.name) && !support.has(node.id.name)) {
+        support.set(node.id.name, text.slice(...node.range));
+      }
+      if (node.type === 'VariableDeclarator' && node.id?.name === 'rop2InputLive') {
+        if (found.has(node.id.name)) throw new Error(`Duplicate input host seam ${node.id.name}`);
+        found.set(node.id.name, `const rop2InputLive = ${text.slice(...node.init.range)};`);
+      }
+      if (node.type !== 'CallExpression' || node.callee?.type !== 'MemberExpression'
+          || node.callee.object?.name !== 'document' || node.callee.property?.name !== 'addEventListener'
+          || node.arguments[0]?.value !== 'keydown') return;
+      const listener = node.arguments[1];
+      let matching = false;
+      walk(listener, (child) => { if (child.type === 'CallExpression' && child.callee?.name === 'rop2MiniKeyForEvent') matching = true; });
+      if (matching) listeners.push(text.slice(...listener.range));
+    });
+  }
   for (const name of wanted) if (!found.has(name)) throw new Error(`Missing input host seam ${name}`);
   if (listeners.length !== 1) throw new Error(`Expected one actual minigame keydown listener; found ${listeners.length}`);
   found.set('actualKeydown', `const actualKeydown = ${listeners[0]};`);
-  return { source: [...found.values()].join('\n'), hashes: Object.fromEntries([...found].map(([name, text]) => [name, sha(text.replace(/\r\n/g, '\n'))])) };
+  const supportSrc = support.size > 0
+    ? `${[...support.values()].join('\n')}\nconst __shellEventLogicalPoint = eventLogicalPoint;\neventLogicalPoint = (ev) => __shellEventLogicalPoint(ev, 240, 400, { surface: canvas, packId: 2 });\n`
+    : '';
+  return { source: `${[...found.values()].join('\n')}\n${supportSrc}`, hashes: Object.fromEntries([...found].map(([name, text]) => [name, sha(text.replace(/\r\n/g, '\n'))])) };
 }
 
 function makeState(rules, slot, popup = 'play', cursor) {
@@ -239,8 +248,11 @@ export async function runInputAudit(root, { measureSource = true } = {}) {
   const hashes = tools.map((file) => sha(readFileSync(file)));
   const native = readReviewedRop2Native(readFileSync(resolve(root, '.analysis/rop2/native/assets/guest/libroomofprey2.arm32')));
   const tables = readNativeInputTables(native);
-  const rules = await import(pathToFileURL(resolve(root, 'src/game/rop2/minigames/index.js')).href);
-  const host = extractInputHost(readFileSync(resolve(root, 'src/app.js'), 'utf8'));
+  const rules = await import(pathToFileURL(resolve(root, 'src', 'packs', 'rop2', 'core', 'minigames', 'index.js')).href);
+  const host = extractInputHost(
+    readFileSync(resolve(root, 'src/packs/rop2/index.js'), 'utf8'),
+    [readFileSync(resolve(root, 'src/platform/shell/host-shell.js'), 'utf8')],
+  );
   const checks = [], contexts = [];
   const check = (id, scope) => {
     const row = { id, scope, cases: 0, mismatches: 0, samples: [] }; checks.push(row);

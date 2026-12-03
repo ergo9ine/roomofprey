@@ -1,7 +1,7 @@
 /** RoP3 model-replay harness — shared library (ANALYSIS ONLY, model evidence).
  *
  * Mirrors tests/fixtures/rop2-routes/lib.mjs but for the RoP3 VM
- * (`src/game/rop3/vm-rop3.js`). It drives a `RoP3GameSession` through ONLY the
+ * (`src/packs/rop3/core/vm.js`). It drives a `RoP3GameSession` through ONLY the
  * legal facade (public GameSession/RoP3GameSession methods):
  *   - `loadMap(sceneId)`  — pack scene entry (boot.js `enterScene`).
  *   - `inspect(eventId)`  — native `EventMgr_OnEventMsgOkKey` hotspot (trigger 2).
@@ -14,10 +14,10 @@
  * originate from a VM opcode executed during a drain.
  */
 import fs from 'node:fs';
-import { loadRoP3Scenario } from '../../../src/game/rop3/scenario.js';
-import { parseRoP3ConditionChunk } from '../../../src/game/rop3/cond.js';
-import { ROP3_GEOMETRY, decodeRoP3FunctionChunk, CONDITION_NAMES_ROP3 } from '../../../src/game/rop3/opcode.js';
-import { RoP3GameSession, ROP3_TRIGGER_OKKEY, ROP3_TRIGGER_GENERIC, ROP3_TIMER_EVENT_BIT, ROP3_TIMER_EXPIRY_CHUNK, ROP3_MS_PER_SECOND } from '../../../src/game/rop3/vm-rop3.js';
+import { loadRoP3Scenario } from '../../../src/packs/rop3/core/scenario.js';
+import { parseRoP3ConditionChunk } from '../../../src/packs/rop3/core/cond.js';
+import { ROP3_GEOMETRY, decodeRoP3FunctionChunk, CONDITION_NAMES_ROP3 } from '../../../src/packs/rop3/core/opcode.js';
+import { RoP3GameSession, ROP3_TRIGGER_OKKEY, ROP3_TRIGGER_GENERIC, ROP3_TIMER_EVENT_BIT, ROP3_TIMER_EXPIRY_CHUNK, ROP3_MS_PER_SECOND } from '../../../src/packs/rop3/core/vm.js';
 import { ROP3_PACK } from '../../../src/game/registry.js';
 import { MAPS_FILE, MANIFEST_FILE, CONTENT_FILE } from './chain-paths.mjs';
 

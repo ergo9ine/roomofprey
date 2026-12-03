@@ -2,9 +2,9 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { parse } from 'acorn';
 
-import { createMiniGame, stepMiniGame, applyPointer, miniKeyProcClearsLatch, POPUP as ROP2_MG_POPUP } from '../../src/game/rop2/minigames/index.js';
-import { createRoP2KeyLatch, rop2MiniGameProcessFrame, rop2MiniGameKeyPressed } from '../../src/ui/rop2/keylatch.js';
-import { describeRoP2MinigameDraw, paintRoP2Minigame } from '../../src/render/rop2/minigame.js';
+import { createMiniGame, stepMiniGame, applyPointer, miniKeyProcClearsLatch, POPUP as ROP2_MG_POPUP } from '../../src/packs/rop2/core/minigames/index.js';
+import { createRoP2KeyLatch, rop2MiniGameProcessFrame, rop2MiniGameKeyPressed } from '../../src/packs/rop2/ui/key-latch.js';
+import { describeRoP2MinigameDraw, paintRoP2Minigame } from '../../src/packs/rop2/render/minigame.js';
 
 export function sliceFunctionBody(src, name) {
   const ast = parse(src, { ecmaVersion: 'latest', sourceType: 'module' });

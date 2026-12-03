@@ -7,6 +7,7 @@ applies the non-RELATIVE .rel.dyn entries, answers the libc PLT imports and
 records the platform layer. Resources: UM_LoadRes(id) names the VFS record
 'df<id>_0' (SDKInputStream::Load(int) @0x73d58 builds "/df<file>_<chunk>").
 """
+from pathlib import Path as _Path
 import io
 import json
 import os
@@ -14,6 +15,7 @@ import struct
 
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
+from uc_session import UcSession
 from unicorn import arm_const as A
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -43,7 +45,7 @@ class Guest4:
     HEAP_SIZE = 0x2000000
 
     def __init__(self):
-        raw = open(BIN, 'rb').read()
+        raw = _Path(BIN).read_bytes()
         self.raw = raw
         elf = ELFFile(io.BytesIO(raw))
         self.syms = {}
@@ -56,7 +58,7 @@ class Guest4:
                     self.syms[s.name] = s['st_value'] & ~1
         loads = [s for s in elf.iter_segments() if s['p_type'] == 'PT_LOAD']
         top = max(s['p_vaddr'] + s['p_memsz'] for s in loads)
-        self.uc = uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+        self.uc = uc = UcSession(UC_ARCH_ARM, UC_MODE_ARM)
         uc.mem_map(0, (top + 0xFFFF) & ~0xFFF)
         for seg in loads:
             uc.mem_write(seg['p_vaddr'], raw[seg['p_offset']:seg['p_offset'] + seg['p_filesz']])
@@ -94,7 +96,8 @@ class Guest4:
                 self.plt_names[a] = got_name[got]
             a += 12
         uc.hook_add(UC_HOOK_CODE, self._plt, begin=plt['sh_addr'], end=plt['sh_addr'] + plt['sh_size'] - 1)
-        man = json.load(open(MANIFEST, encoding='utf8'))
+        with open(MANIFEST, encoding='utf8') as _f:
+            man = json.load(_f)
         self.rec_by_name = {r['name']: r for r in man['records'] if r.get('name')}
         self.stubs = {}
         self.stub('UtilMgr::UM_LoadRes(int)', None, mangled='_ZN7UtilMgr10UM_LoadResEi', fn=self._loadres)
@@ -144,7 +147,7 @@ class Guest4:
         rec = self.rec_by_name[name]
         for f in os.listdir(RECORDS):
             if f.startswith('%04d-' % rec['index']):
-                return open(os.path.join(RECORDS, f), 'rb').read()
+                return _Path(os.path.join(RECORDS, f)).read_bytes()
         raise FileNotFoundError(name)
 
     def res(self, rid):

@@ -1,19 +1,5 @@
-/** Build public/assets/font.json from exact native font records.
- *
- * Defaults read the extracted records:
- *   .analysis/records/0461-19f61957.bin (t/RFTC 199B)
- *   .analysis/records/0462-19f61959.bin (t/RFTE 1045B)
- *   .analysis/records/0463-19f6195f.bin (t/RFTK 7920B)
- *   .analysis/records/0464-19f61968.bin (t/RFTT 4700B)
- * Explicit --rftc/--rfte/--rftk/--rftt paths override individual inputs;
- * --records-dir and --output override the defaults. Exact byte lengths
- * are verified before anything is written. No network, no dependencies
- * beyond node:fs/path/crypto. Raw binaries never ship; only the derived
- * JSON is written.
- */
-
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+/** Build public/assets/font.json from exact native font records. */
+import { writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -21,6 +7,7 @@ import {
   ksIndexForPair, composeKoreanGlyphBytes, rowUnionOfAll,
   KS_LEAD_MIN, KS_LEAD_MAX, KS_TRAIL_MIN, KS_TRAIL_MAX,
 } from '../src/render/font.js';
+import { loadExactFile, parseExtractorArgs, sha256Hex } from './lib/extract-common.mjs';
 
 const DEFAULT_FILES = {
   rftc: '.analysis/records/0461-19f61957.bin',
@@ -36,32 +23,14 @@ const EXPECTED = {
   rftt: { recordIndex: 464, name: 't/RFTT', size: RFTT_LENGTH },
 };
 
-function sha256(bytes) {
-  return createHash('sha256').update(bytes).digest('hex');
-}
-
 function parseArgs(argv) {
-  const opts = { recordsDir: null, output: 'public/assets/font.json', explicit: {} };
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '--records-dir') opts.recordsDir = argv[++i];
-    else if (a === '--output') opts.output = argv[++i];
-    else if (a === '--rftc') opts.explicit.rftc = argv[++i];
-    else if (a === '--rfte') opts.explicit.rfte = argv[++i];
-    else if (a === '--rftk') opts.explicit.rftk = argv[++i];
-    else if (a === '--rftt') opts.explicit.rftt = argv[++i];
-    else if (a === '--help' || a === '-h') {
-      console.log('usage: node scripts/extract_font.mjs [--records-dir DIR] [--output FILE] [--rftc P --rfte P --rftk P --rftt P]');
-      process.exit(0);
-    } else {
-      throw new Error(`font: unknown argument ${a}`);
-    }
-  }
-  if (!opts.recordsDir) {
-    const here = path.dirname(fileURLToPath(import.meta.url));
-    opts.recordsDir = path.resolve(here, '..', '.analysis', 'records');
-  }
-  return opts;
+  return parseExtractorArgs(argv, {
+    label: 'font',
+    defaultOutput: 'public/assets/font.json',
+    includeManifest: false,
+    extraFlags: { '--rftc': 'rftc', '--rfte': 'rfte', '--rftk': 'rftk', '--rftt': 'rftt' },
+    usage: 'usage: node scripts/extract_font.mjs [--records-dir DIR] [--output FILE] [--rftc P --rfte P --rftk P --rftt P]',
+  });
 }
 
 function resolveInput(kind, opts) {
@@ -70,16 +39,7 @@ function resolveInput(kind, opts) {
 }
 
 function loadExact(filePath, expectedLength, what) {
-  let bytes;
-  try {
-    bytes = readFileSync(filePath);
-  } catch (err) {
-    throw new Error(`font: cannot read ${what} at ${filePath}: ${err.message}`);
-  }
-  if (bytes.length !== expectedLength) {
-    throw new Error(`font: ${what} length ${bytes.length} != ${expectedLength} at ${filePath}`);
-  }
-  return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.length);
+  return loadExactFile(filePath, { size: expectedLength, label: 'font', name: what });
 }
 
 export function buildFont({ rftcPath, rftePath, rftkPath, rfttPath } = {}) {
@@ -91,8 +51,8 @@ export function buildFont({ rftcPath, rftePath, rftkPath, rfttPath } = {}) {
   const decoder = new TextDecoder('euc-kr', { fatal: true });
   const unicodeKeys = new Array(KS_COUNT);
   const koreanBytes = new Uint8Array(KS_COUNT * 22);
-  for (let lead = KS_LEAD_MIN; lead <= KS_LEAD_MAX; lead++) {
-    for (let trail = KS_TRAIL_MIN; trail <= KS_TRAIL_MAX; trail++) {
+  for (let lead = KS_LEAD_MIN; lead <= KS_LEAD_MAX; lead += 1) {
+    for (let trail = KS_TRAIL_MIN; trail <= KS_TRAIL_MAX; trail += 1) {
       const idx = ksIndexForPair(lead, trail);
       let key;
       try {
@@ -118,10 +78,10 @@ export function buildFont({ rftcPath, rftePath, rftkPath, rfttPath } = {}) {
     fontJson: {
       schemaVersion: 1,
       source: {
-        rftc: { ...EXPECTED.rftc, sha256: sha256(C) },
-        rfte: { ...EXPECTED.rfte, sha256: sha256(E) },
-        rftk: { ...EXPECTED.rftk, sha256: sha256(K) },
-        rftt: { ...EXPECTED.rftt, sha256: sha256(T) },
+        rftc: { ...EXPECTED.rftc, sha256: sha256Hex(C) },
+        rfte: { ...EXPECTED.rfte, sha256: sha256Hex(E) },
+        rftk: { ...EXPECTED.rftk, sha256: sha256Hex(K) },
+        rftt: { ...EXPECTED.rftt, sha256: sha256Hex(T) },
       },
       metrics: {
         koreanAdvance: 11, koreanRows: 11, koreanCols: 16,
@@ -134,7 +94,7 @@ export function buildFont({ rftcPath, rftePath, rftkPath, rfttPath } = {}) {
       unicodeKeys,
     },
     provenance: {
-      rftc: sha256(C), rfte: sha256(E), rftk: sha256(K), rftt: sha256(T), rowUnion: `0x${union.toString(16)}`,
+      rftc: sha256Hex(C), rfte: sha256Hex(E), rftk: sha256Hex(K), rftt: sha256Hex(T), rowUnion: `0x${union.toString(16)}`,
     },
   };
 }

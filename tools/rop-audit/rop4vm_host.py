@@ -97,7 +97,8 @@ class VMHost(Guest4):
 
     def _record_name_index(self):
         if self.names is None:
-            man = json.load(open(os.path.join(ROOT, '.analysis', 'rop4', 'assets', 'manifest.json'), encoding='utf8'))
+            with open(os.path.join(ROOT, '.analysis', 'rop4', 'assets', 'manifest.json'), encoding='utf8') as _f:
+                man = json.load(_f)
             self.names = {r['name']: r['index'] for r in man['records'] if r.get('name')}
         return self.names
 

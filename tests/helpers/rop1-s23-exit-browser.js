@@ -60,39 +60,44 @@ export async function createS23Browser() {
       page.setDefaultTimeout(30000);
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
-      await page.route('http://s23-exit.test/**', route => {
-        const path = new URL(route.request().url()).pathname;
-        const local = path === '/' ? 'public/index.html'
-          : path === '/styles.css' ? 'public/styles.css'
-            : /^\/(assets|icons)\//.test(path) ? `public${path}` : path.slice(1);
-        if (local.includes('..') || !/^(src|public)\//.test(local)) {
-          return route.fulfill({ status: 404, body: '' });
-        }
-        try {
-          let body = readFileSync(resolve(root, local));
-          if (local === 'src/app.js') body = Buffer.from(`${body.toString('utf8')}\n${probe}`);
-          const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
-            '.json': 'application/json', '.png': 'image/png', '.ogg': 'audio/ogg',
-            '.mp3': 'audio/mpeg' };
-          return route.fulfill({
-            contentType: mime[extname(local)] ?? 'application/octet-stream', body,
-          });
-        } catch { return route.fulfill({ status: 404, body: '' }); }
-      });
-      await page.goto('http://s23-exit.test/?game=1');
-      // TitleFrame_KeyPressed 0x5e1e8..0x5e204 returns while the Process
-      // counter is <= 9; wait for the real gate (app.js getProcessFrame).
-      await page.waitForFunction(() => {
-        const state = globalThis.s23?.state();
-        return state?.screen === 'title' && state.frame > 9 && !state.busy;
-      });
-      // Splash -> main menu, then the last row (native index 4 = 게임종료).
-      await page.keyboard.press('Enter');
-      await page.waitForFunction(() => globalThis.s23.state().view === 'main');
-      await page.keyboard.press('ArrowUp');
-      await page.waitForFunction(() => globalThis.s23.state().mainSelected === 4);
-      await page.waitForTimeout(120);
-      return { page, errors };
+      try {
+        await page.route('http://s23-exit.test/**', route => {
+          const path = new URL(route.request().url()).pathname;
+          const local = path === '/' ? 'public/index.html'
+            : path === '/styles.css' ? 'public/styles.css'
+              : /^\/(assets|icons)\//.test(path) ? `public${path}` : path.slice(1);
+          if (local.includes('..') || !/^(src|public)\//.test(local)) {
+            return route.fulfill({ status: 404, body: '' });
+          }
+          try {
+            let body = readFileSync(resolve(root, local));
+            if (local === 'src/app.js') body = Buffer.from(`${body.toString('utf8')}\n${probe}`);
+            const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
+              '.json': 'application/json', '.png': 'image/png', '.ogg': 'audio/ogg',
+              '.mp3': 'audio/mpeg' };
+            return route.fulfill({
+              contentType: mime[extname(local)] ?? 'application/octet-stream', body,
+            });
+          } catch { return route.fulfill({ status: 404, body: '' }); }
+        });
+        await page.goto('http://s23-exit.test/?game=1');
+        // TitleFrame_KeyPressed 0x5e1e8..0x5e204 returns while the Process
+        // counter is <= 9; wait for the real gate (app.js getProcessFrame).
+        await page.waitForFunction(() => {
+          const state = globalThis.s23?.state();
+          return state?.screen === 'title' && state.frame > 9 && !state.busy;
+        });
+        // Splash -> main menu, then the last row (native index 4 = 게임종료).
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() => globalThis.s23.state().view === 'main');
+        await page.keyboard.press('ArrowUp');
+        await page.waitForFunction(() => globalThis.s23.state().mainSelected === 4);
+        await page.waitForTimeout(120);
+        return { page, errors };
+      } catch (error) {
+        await page.close().catch(() => {});
+        throw error;
+      }
     },
     async close() { await browser.close(); },
   };

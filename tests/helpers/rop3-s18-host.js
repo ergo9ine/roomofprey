@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import { parse } from 'acorn';
 
-export const APP_SOURCE = fs.readFileSync(new URL('../../src/app.js', import.meta.url), 'utf8');
+export const APP_SOURCE = fs.readFileSync(new URL('../../src/packs/rop3/index.js', import.meta.url), 'utf8');
 const AST = parse(APP_SOURCE, { ecmaVersion: 'latest', sourceType: 'module', range: true });
 
 function walk(node, visit) {

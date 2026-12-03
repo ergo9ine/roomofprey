@@ -111,19 +111,19 @@ async function realDrag(page, pts) {
  *  `SetState(5) @0x1aa28a`). */
 async function buildDragStage(page) {
   return page.evaluate(async ({ design }) => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const fmod = await import('/src/ui/rop6/forms.js');
-    const bmod = await import('/src/game/rop6/boot.js');
-    const vmod = await import('/src/game/rop6/vm.js');
-    const smod = await import('/src/game/rop6/script.js');
-    const tb = await import('/src/game/rop6/tables.js');
-    const lz2 = await import('/src/game/rop5/lzma.js');
-    const imod = await import('/src/ui/rop6/inven.js');
-    const ipnt = await import('/src/render/rop6/inven-paint.js');
-    const pmod = await import('/src/ui/rop6/popup.js');
-    const txmod = await import('/src/ui/rop6/talkextras.js');
-    const amod = await import('/src/render/rop6/assets.js');
-    const hpnt = await import('/src/render/rop6/hud-paint.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const fmod = await import('/src/packs/rop6/ui/forms.js');
+    const bmod = await import('/src/packs/rop6/core/boot.js');
+    const vmod = await import('/src/packs/rop6/core/vm.js');
+    const smod = await import('/src/packs/rop6/core/script.js');
+    const tb = await import('/src/packs/rop6/core/tables.js');
+    const lz2 = await import('/src/platform/primitives/lzma.js');
+    const imod = await import('/src/packs/rop6/ui/inventory-screen.js');
+    const ipnt = await import('/src/packs/rop6/render/inventory-painter.js');
+    const pmod = await import('/src/packs/rop6/ui/popup.js');
+    const txmod = await import('/src/packs/rop6/ui/talk-extras.js');
+    const amod = await import('/src/packs/rop6/resources/assets.js');
+    const hpnt = await import('/src/packs/rop6/render/hud-paint.js');
     const res = await fetch('/assets6/containers/gameui.png');
     if (!res.ok) throw new Error(`rop6-ch: cannot fetch gameui.png (${res.status})`);
     const bytes = new Uint8Array(await res.arrayBuffer());
@@ -380,17 +380,17 @@ const rop6MobileInvenDragTouch = {
  *  the app); every inven gesture and field tap is a REAL touch. */
 async function buildArmStage(page) {
   return page.evaluate(async ({ design }) => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const fmod = await import('/src/ui/rop6/forms.js');
-    const bmod = await import('/src/game/rop6/boot.js');
-    const vmod = await import('/src/game/rop6/vm.js');
-    const smod = await import('/src/game/rop6/script.js');
-    const tb = await import('/src/game/rop6/tables.js');
-    const lz2 = await import('/src/game/rop5/lzma.js');
-    const imod = await import('/src/ui/rop6/inven.js');
-    const hmod = await import('/src/ui/rop6/hud.js');
-    const hpnt = await import('/src/render/rop6/hud-paint.js');
-    const smod2 = await import('/src/render/rop6/sprite.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const fmod = await import('/src/packs/rop6/ui/forms.js');
+    const bmod = await import('/src/packs/rop6/core/boot.js');
+    const vmod = await import('/src/packs/rop6/core/vm.js');
+    const smod = await import('/src/packs/rop6/core/script.js');
+    const tb = await import('/src/packs/rop6/core/tables.js');
+    const lz2 = await import('/src/platform/primitives/lzma.js');
+    const imod = await import('/src/packs/rop6/ui/inventory-screen.js');
+    const hmod = await import('/src/packs/rop6/ui/hud.js');
+    const hpnt = await import('/src/packs/rop6/render/hud-paint.js');
+    const smod2 = await import('/src/packs/rop6/render/sprite.js');
     const fetchBytes = async (p) => {
       const r = await fetch(`/assets6/${p}`);
       if (!r.ok) throw new Error(`rop6-ch-arm: cannot fetch ${p} (${r.status})`);

@@ -189,7 +189,6 @@ export async function replaySlateTouch(root,host,m,dex,g){
         assert.equal(x,0);assert.equal(y,0);assert.equal(width,240);assert.equal(height,400);
         return targetCtx.createImageData(width,height);
       };
-      const ctx=targetCtx;
       const n=new NativeSlateTouch(portGeometry),apk=new NativeSlateTouch(g),bridge=createBridge();
       assert.deepEqual(h.mounted.session.limits,portLimits,'mounted session uses the real port slateLimits');
       const settle=async()=>{env.dom.flushImages();await new Promise(resolve=>setImmediate(resolve));

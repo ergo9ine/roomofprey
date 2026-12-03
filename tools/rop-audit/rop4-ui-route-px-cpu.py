@@ -2,6 +2,7 @@
 """rop4-ui-route-px-cpu.py - pixel goldens of the route select (the blitters run for real: fast=False): per scenario frame the sha256 of the
 playfield columns 18..341 of the 400x240 RGB565 framebuffer, after the real GameImpl::update + SDKCanvas::paint.  Reuses the scenarios of
 rop4-ui-route-cpu.py.  Output: tests/fixtures/rop4-parity-ui/route-px.json (consumed by tests/rop4-parity-ui-route.test.js)."""
+from pathlib import Path as _Path
 import hashlib
 import importlib.util
 import json
@@ -53,7 +54,7 @@ def main():
                     n += 1
                 frames.append([n, playfield(o)])
                 if os.environ.get('ROP4_PX_DUMP'):
-                    open(os.path.join(os.environ['ROP4_PX_DUMP'], '%s-%d.fb' % (name, n)), 'wb').write(o.fbytes())
+                    _Path(os.path.join(os.environ['ROP4_PX_DUMP'], '%s-%d.fb' % (name, n))).write_bytes(o.fbytes())
             else:
                 o.key(item[1], item[2])
         out[name] = {'rid': rid, 'script': script, 'shots': frames}

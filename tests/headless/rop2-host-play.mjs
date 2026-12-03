@@ -17,9 +17,9 @@ import assert from 'node:assert/strict';
 import { poll } from './helpers.mjs';
 import { tapCanvasLogical, tapPoint } from './mobile-touch.mjs';
 import { rop2PlayOpeningToMap0 } from './rop2-opening-play.mjs';
-import { ROP2_CONFIRM_POPUP, ROP2_START_MENU } from '../../src/render/rop2/title.js';
-import { MINIGAME_ORIGIN, KEY, POPUP } from '../../src/game/rop2/minigames/contract.js';
-import { applyPointer } from '../../src/game/rop2/minigames/index.js';
+import { ROP2_CONFIRM_POPUP, ROP2_START_MENU } from '../../src/packs/rop2/render/title.js';
+import { MINIGAME_ORIGIN, KEY, POPUP } from '../../src/packs/rop2/core/minigames/contract.js';
+import { applyPointer } from '../../src/packs/rop2/core/minigames/index.js';
 
 /** dataset reader for the game-2 host surface + adapter publish keys. */
 export function rop2Game2State(page) {

@@ -198,7 +198,7 @@ function sndDelta(beforeRaw, afterRaw) {
  *  Handles both mount shapes (byName Map / elements array) and applies the
  *  mount origin (cashshop/postbox twins are origin-relative, origin 640,384). */
 async function formCells(formId, modPath, mountFn) {
-  const mod = await import(new URL(`../../src/ui/rop6/${modPath}`, import.meta.url).href);
+  const mod = await import(new URL(`../../src/packs/rop6/ui/${modPath}`, import.meta.url).href);
   const form = new Uint8Array(fs.readFileSync(path.join(A6, 'blobs', 'gameui.png', `1_${formId - 1}.bin`)));
   const info = new Uint8Array(fs.readFileSync(path.join(A6, 'blobs', 'gameui.png', '0.bin')));
   const mount = mod[mountFn](form, info, {});
@@ -223,7 +223,7 @@ async function driveToHub(page, base, input) {
   await tapDesign(page, 640, 384, input, 700);
   let s = await oracle(page);
   if (s.ds.rop6State === 'screenrate') {
-    const byName = await formCells(31, 'screenrate.js', 'mountRoP6ScreenRate');
+    const byName = await formCells(31, 'screen-rate.js', 'mountRoP6ScreenRate');
     const t1 = byName.m_pnlTouch_ScreenTypeBtn1;
     const td = byName.m_pnlTouch_DecisionBtn;
     await tapDesign(page, t1.x + (t1.w >> 1), t1.y + (t1.h >> 1), input, 500);
@@ -289,7 +289,7 @@ const rop6SwTitleHub = {
     say(`SW 33 title: reach=y open=y ctrls=1/1 back=- ink=${titleInk} snd=${sndDelta(snd0, s1.ds.rop6Sound ?? '')} layout=unpublished | tap leaves title to ${s1.ds.rop6State} (lit=${px0.lit})${left ? '' : ' KNOWN-GAP:sw-title-tap-dead'}`);
     // SCREENRATE (form 31): first-run leg only.
     if (s1.ds.rop6State === 'screenrate') {
-      const byName = await formCells(31, 'screenrate.js', 'mountRoP6ScreenRate');
+      const byName = await formCells(31, 'screen-rate.js', 'mountRoP6ScreenRate');
       const t1 = byName.m_pnlTouch_ScreenTypeBtn1;
       const td = byName.m_pnlTouch_DecisionBtn;
       const px1 = await pixels(page);
@@ -403,9 +403,9 @@ const rop6SwHubScreens = {
     await driveToHub(page, base, input);
     // Node-side close-twin rects (device numbers from the shipped form blobs).
     const shopClose = (await formCells(30, 'shop.js', 'mountRoP6ShopMenu')).m_pnlTouch_CloseBtn;
-    const cashClose = (await formCells(26, 'cashshop.js', 'mountRoP6CashShopMenu')).m_pnlTouch_CloseBtn;
-    const cashHelp = (await formCells(26, 'cashshop.js', 'mountRoP6CashShopMenu')).m_pnlTouch_HelpBtn;
-    const postClose = (await formCells(27, 'postbox.js', 'mountRoP6PostboxMenu')).m_pnlTouch_CloseBtn;
+    const cashClose = (await formCells(26, 'cash-shop.js', 'mountRoP6CashShopMenu')).m_pnlTouch_CloseBtn;
+    const cashHelp = (await formCells(26, 'cash-shop.js', 'mountRoP6CashShopMenu')).m_pnlTouch_HelpBtn;
+    const postClose = (await formCells(27, 'post-box.js', 'mountRoP6PostboxMenu')).m_pnlTouch_CloseBtn;
     const c = (r) => ({ x: r.x + (r.w >> 1), y: r.y + (r.h >> 1) });
     const shopCloseC = c(shopClose);
     const cashCloseC = c(cashClose);
@@ -875,7 +875,7 @@ const rop6SwTheaterWalk = {
     let st = 0;
     if (swAt((await swTapCell('m_pnlTouch_MyStoryBtn')).ds).intent === 'theater-board') st += 1;
     const dl = await swTapCell('m_pnlTouch_DownloadStoryBtn');
-    if (swAt(dl.ds).intent === 'theater-download') st += 1;
+    if (swAt(dl.ds).intent === 'theater-import-request') st += 1;
     assert.equal((await swRows()).length, 0, 'storage rows stay empty');
     seen.get(45).note += ` toggles=${st}/2 dl:${dl.ds.rop6TheaterRefused || '-'}`;
     await swTapCell('m_pnlBottomBar_Touch_StartBtn');
@@ -919,7 +919,7 @@ const rop6SwIngameWalk = {
     const input = 'touch';
     await driveToHub(page, base, input);
     await tapDesign(page, HUB.episode.x, HUB.episode.y, input, 700);
-    await tapDesign(page, 74, 20, input, 900);
+    await tapDesign(page, 641, 361, input, 900);
     let s = await oracle(page);
     assert.equal(s.ds.rop6State, 'play', 'entry-new enters play by touch');
     // TALK (form 2): first text wait; text + ink in the talk band.
@@ -1141,7 +1141,7 @@ const rop6SwScriptWalk = {
     const input = 'touch';
     await driveToHub(page, base, input);
     await tapDesign(page, HUB.episode.x, HUB.episode.y, input, 700);
-    await tapDesign(page, 74, 20, input, 900);
+    await tapDesign(page, 641, 361, input, 900);
     let s = await oracle(page);
     assert.equal(s.ds.rop6State, 'play', 'entry-new enters play by touch');
     const seen = { qte: null, talent: null, minigame: null, popup: null, staff: null, common: null };

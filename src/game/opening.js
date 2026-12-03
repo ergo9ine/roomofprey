@@ -90,16 +90,19 @@ export const CAMERA_SMOOTH_STEP = 5;
 /** Bound on auto-executed instructions per pump; exceeding it halts. */
 export const MAX_AUTO_STEPS = 10000;
 
-/** Halt thrown (and retained in snapshot().error) on unsupported opcodes. */
-export class OpeningHaltError extends Error {
-  constructor({ message, mapId = null, chunkId = null, offset = null, opcode = null, cause } = {}) {
-    super(message ?? `Opening halt at map ${mapId} chunk ${chunkId} offset ${offset}`, cause === undefined ? undefined : { cause });
-    this.name = 'OpeningHaltError';
-    this.mapId = mapId;
-    this.chunkId = chunkId;
-    this.offset = offset;
-    this.opcode = opcode;
-  }
+import { PackError } from '../platform/primitives/errors.js';
+
+/** Halt factory (retained in snapshot().error) on unsupported opcodes. */
+export function createOpeningHaltError({ message, mapId = null, chunkId = null, offset = null, opcode = null, cause } = {}) {
+  return new PackError(
+    'OPENING_HALT',
+    message ?? `Opening halt at map ${mapId} chunk ${chunkId} offset ${offset}`,
+    {
+      pack: 'rop1',
+      ...(cause === undefined ? {} : { cause }),
+      props: { mapId, chunkId, offset, opcode, isHaltBoundary: true },
+    },
+  );
 }
 
 /** Browser-safe hex -> bytes (maps.json stores chunk payloads as hex). */
@@ -407,14 +410,14 @@ export class OpeningSession {
 
   throwIfBlocked() {
     if (this.error !== null) {
-      throw new OpeningHaltError({ ...this.error });
+      throw createOpeningHaltError({ ...this.error });
     }
   }
 
   halt({ message, mapId = this.mapId, chunkId = this.funcId, offset = null, opcode = null, cause } = {}) {
     this.error = { message, mapId, chunkId, offset, opcode };
     this.wait = 'blocked';
-    throw new OpeningHaltError({ message, mapId, chunkId, offset, opcode, cause });
+    throw createOpeningHaltError({ message, mapId, chunkId, offset, opcode, cause });
   }
 
   enterMap(mapId) {
@@ -915,7 +918,7 @@ export class OpeningSession {
 function conditionChunkHex(map, chunkId, mapId) {
   const chunk = map?.conditions?.chunks?.find((item) => item.id === chunkId);
   if (chunk === undefined) {
-    throw new OpeningHaltError({ message: `Opening: missing condition chunk ${chunkId} for map ${mapId}`, mapId, chunkId });
+    throw createOpeningHaltError({ message: `Opening: missing condition chunk ${chunkId} for map ${mapId}`, mapId, chunkId });
   }
   return hexToBytes(chunk.hex);
 }
@@ -923,7 +926,7 @@ function conditionChunkHex(map, chunkId, mapId) {
 function functionChunkHex(map, chunkId, mapId) {
   const chunk = map?.functions?.chunks?.find((item) => item.id === chunkId);
   if (chunk === undefined) {
-    throw new OpeningHaltError({ message: `Opening: missing function chunk ${chunkId} for map ${mapId}`, mapId, chunkId });
+    throw createOpeningHaltError({ message: `Opening: missing function chunk ${chunkId} for map ${mapId}`, mapId, chunkId });
   }
   return hexToBytes(chunk.hex);
 }

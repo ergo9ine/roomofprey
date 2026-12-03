@@ -29,11 +29,11 @@ import { fileURLToPath } from 'node:url';
 import { readRoP2Mini, rop2Game2State } from './rop2-host-play.mjs';
 import { rop2PlayOpeningToMap0 } from './rop2-opening-play.mjs';
 import { poll } from './helpers.mjs';
-import { loadRoP2Scenario, decodeRoP2Function } from '../../src/game/rop2/scenario.js';
-import { parseRoP2ConditionChunk } from '../../src/game/rop2/cond.js';
-import { ROP2_GEOMETRY } from '../../src/game/rop2/opcode.js';
-import { SUC_SWITCH, FAIL_SWITCH } from '../../src/game/rop2/minigames/contract.js';
-import { PUZZLE_START } from '../../src/game/rop2/minigames/index.js';
+import { loadRoP2Scenario, decodeRoP2Function } from '../../src/packs/rop2/core/scenario.js';
+import { parseRoP2ConditionChunk } from '../../src/packs/rop2/core/cond.js';
+import { ROP2_GEOMETRY } from '../../src/packs/rop2/core/opcode.js';
+import { SUC_SWITCH, FAIL_SWITCH } from '../../src/packs/rop2/core/minigames/contract.js';
+import { PUZZLE_START } from '../../src/packs/rop2/core/minigames/index.js';
 
 const root = new URL('../..', import.meta.url);
 /** A phone key is HELD across at least one native frame: MiniGame_KeyReleased

@@ -244,7 +244,7 @@ export function inspectMiniArtLoader(source) {
   return { sha256: sha(source.slice(...found[0].range).replace(/\r\n/g, '\n')), literal_records: records, scope: 'AST inspection only; dynamic branches and async fetch not executed' };
 }
 async function census(root, load) {
-  const [{ loadRoP3Scenario }, { decodeRoP3FunctionChunk }] = await Promise.all([load('src/game/rop3/scenario.js'), load('src/game/rop3/opcode.js')]);
+  const [{ loadRoP3Scenario }, { decodeRoP3FunctionChunk }] = await Promise.all([load('src/packs/rop3/core/scenario.js'), load('src/packs/rop3/core/opcode.js')]);
   const data = loadRoP3Scenario(JSON.parse(readFileSync(resolve(root, 'public/assets3/maps.json'))));
   const manifest = JSON.parse(readFileSync(resolve(root, 'public/assets3/manifest.json'))), sites = []; let chunks = 0;
   for (const [scene, room] of data.byScene) for (const chunk of room.functions.chunks) {
@@ -286,9 +286,9 @@ export async function runStaticRenderAudit(root, { measureSource = true } = {}) 
     'rop3-gauge-clock-fast-audit.mjs', 'rop2-primitive-fast-audit.mjs', 'rop2-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map((f) => resolve(HERE, f))];
   const hashes = files.map((f) => sha(readFileSync(f))), c = readStaticContract(readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32')));
   const art = loadOriginalArt(root, STATIC_ART_PINS), load = (f) => import(pathToFileURL(resolve(root, f)).href);
-  const [rules, painter, artContract, peek, light] = await Promise.all(['src/game/rop3/minigames/index.js', 'src/render/rop3/minigame.js',
-    'src/game/rop3/minigames/contract.js', 'src/game/rop3/minigames/peek.js', 'src/game/rop3/minigames/light.js'].map(load));
-  const app = readFileSync(resolve(root, 'src/app.js'), 'utf8'), host = extractGaugeHost(app), loader = inspectMiniArtLoader(app);
+  const [rules, painter, artContract, nativeMg] = await Promise.all(['src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/render/minigame.js',
+    'src/packs/rop3/core/minigames/contract.js', 'src/packs/rop3/core/minigames/native.js'].map(load));
+  const app = readFileSync(resolve(root, 'src/packs/rop3/index.js'), 'utf8'), host = extractGaugeHost(app), loader = inspectMiniArtLoader(app);
   const live = createRop3MiniHost(host, rules, painter, artContract), scripts = await census(root, load), checks = [], traces = [];
   const check = (id, scope) => {
     const row = { id, scope, cases: 0, mismatches: 0, samples: [] }; checks.push(row);
@@ -315,8 +315,10 @@ export async function runStaticRenderAudit(root, { measureSource = true } = {}) 
   rule(nativeRuleImages(art.images, SHIPPED_TOUCH).filter((i) => i.src === RULE), webStaticContent(painter, rules.createMiniGame(12), art).images.filter((i) => i.src === RULE));
   const peekKeys = check('peek-clr-control', 'Slots1/12 x275 signed keys; CLR success/failure asymmetry; family reducer only, no VM return');
   for (const slot of [1, 12]) for (const key of [...Array.from({ length: 272 }, (_, i) => i - 16), -9999, -2147483648, 2147483647]) {
-    const s = rules.createMiniGame(slot, { answer: codes[0] }); peek.stepPlay(s, { type: 'key', key });
-    peekKeys(key === -16 ? { success: slot === 1 } : null, s.exit, () => ({ slot, key }));
+    const s = rules.createMiniGame(slot, { answer: codes[0] });
+    if (key === -16) nativeMg.nativeArms.exitMiniGame(s, s.slot === 1 ? 1 : 0);
+    const exit = s.done ? { success: !!s.success } : null;
+    peekKeys(key === -16 ? { success: slot === 1 } : null, exit, () => ({ slot, key }));
   }
   const puzzle = check('puzzle-all-permutation-content', 'All9! valid boards, GUI exit followed by8 nonblank tile image calls; includes the unreachable parity class as render inputs');
   const tiles = check('puzzle-grid-control', 'Same9! boards, only exact3x3 grid calls; extra off-grid image remains a mismatch in the full-content check');
@@ -346,7 +348,7 @@ export async function runStaticRenderAudit(root, { measureSource = true } = {}) 
       bulbs(expectedImages.filter((i) => i.src === LIGHT && i.child === 1), web.images.filter((i) => i.src === LIGHT && i.child === 1), () => s);
       lightFrame(expectedImages, web.images, () => s);
       if (s.popup === 'play') for (const key of [-3, -4, -5]) {
-        const webState = lightState(s); delete webState.mask; light.stepPlay(webState, { type: 'key', key });
+        const webState = lightState(s); delete webState.mask; nativeMg.nativeArms.keyProcLight(webState, key);
         edges(lightView(nativeLightStep(s, key, c)), lightView(webState), () => ({ ...s, key }));
       }
     }

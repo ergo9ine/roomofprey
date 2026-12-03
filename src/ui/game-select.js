@@ -1,3 +1,4 @@
+// @ts-check
 /** Series front door + coming-soon page (docs/MULTI_GAME.md §5).
  *
  * Entry UI for the 검은방 series on one site. src/entry.js (the page's only
@@ -232,10 +233,126 @@ export function unmountSeriesSelector(section) {
   if (cleanup) cleanup();
 }
 
+/** Toggle the `data-series-select` attribute on `document.documentElement`. */
+function setSeriesSelectFlag(doc, active) {
+  try {
+    if (active) doc.documentElement.setAttribute('data-series-select', '1');
+    else doc.documentElement.removeAttribute('data-series-select');
+  } catch { /* expected: documentElement may be absent or read-only in unit shims */ }
+}
+
+/** Create an empty decorative span hidden from assistive tech (no textContent
+ *  so coming-soon's Korean-only walk stays free of ASCII). */
+function createOrnament(doc, className) {
+  const el = doc.createElement('span');
+  el.className = className;
+  el.setAttribute('aria-hidden', 'true');
+  return el;
+}
+
+/** Build the sanctuary header shared by the chooser and coming-soon pages. */
+function createSeriesHeader(doc, { nameText = '', headingText, leadText }) {
+  const header = doc.createElement('header');
+  header.className = 'series-head';
+  const crest = createOrnament(doc, 'series-crest');
+  const heading = doc.createElement('h1');
+  heading.id = 'series-select-title';
+  heading.textContent = headingText;
+  const divider = createOrnament(doc, 'series-divider');
+  const lead = doc.createElement('p');
+  lead.className = 'series-lead';
+  lead.textContent = leadText;
+  if (nameText) {
+    const name = doc.createElement('p');
+    name.className = 'series-soon-name';
+    name.textContent = nameText;
+    header.append(crest, name, heading, divider, lead);
+  } else {
+    header.append(crest, heading, divider, lead);
+  }
+  return { header, heading };
+}
+
+/** Build one chamber link card and its descriptor entry. */
+function createSeriesCard(doc, pack, search, storage) {
+  const entry = describeSeriesEntry(pack);
+  const item = doc.createElement('li');
+  const link = doc.createElement('a');
+  link.className = entry.product ? 'series-card series-card-product' : 'series-card';
+  link.setAttribute('href', seriesRowHref(entry.id, search));
+  link.setAttribute('data-game', String(entry.id));
+  link.setAttribute('aria-label', entry.ariaLabel);
+  const numeral = doc.createElement('span');
+  numeral.className = 'series-num';
+  numeral.setAttribute('aria-hidden', 'true');
+  numeral.textContent = entry.numeral;
+  const body = doc.createElement('span');
+  body.className = 'series-body';
+  const name = doc.createElement('span');
+  name.className = 'series-name';
+  name.textContent = entry.label;
+  const caption = doc.createElement('span');
+  caption.className = entry.product ? 'series-caption series-caption-product' : 'series-caption';
+  caption.textContent = entry.caption;
+  const tags = doc.createElement('span');
+  tags.className = 'series-tags';
+  const orient = doc.createElement('span');
+  orient.className = entry.landscape ? 'series-tag series-tag-landscape' : 'series-tag';
+  orient.textContent = entry.orientationLabel;
+  tags.append(orient);
+  body.append(name, caption, tags);
+  link.append(numeral, body);
+  link.addEventListener('click', () => { writeLastGame(storage, entry.id); });
+  item.append(link);
+  return { item, card: { id: entry.id, pack, link, tags, lastTag: null } };
+}
+
+/** Mark the remembered entry and keep its spoken aria-label in sync. */
+function applyLastSelection(doc, cards, id) {
+  for (const card of cards) {
+    const isLast = card.id === id;
+    if (isLast) card.link.classList.add('is-last');
+    else card.link.classList.remove('is-last');
+    card.link.setAttribute('aria-label', describeSeriesEntry(card.pack, { last: isLast }).ariaLabel);
+    if (isLast && !card.lastTag) {
+      const tag = doc.createElement('span');
+      tag.className = 'series-tag series-tag-last';
+      tag.textContent = '최근 플레이';
+      card.tags.append(tag);
+      card.lastTag = tag;
+    } else if (!isLast && card.lastTag) {
+      card.lastTag.remove();
+      card.lastTag = null;
+    }
+  }
+}
+
+/** Keyboard hint: three whole phrases (wrapping happens between them). */
+function createSeriesHint(doc, ids) {
+  const hint = doc.createElement('p');
+  hint.className = 'series-hint';
+  const firstId = ids[0];
+  const lastNumber = ids[ids.length - 1];
+  for (const phrase of [`숫자키 ${firstId}~${lastNumber}으로 바로 시작`, '방향키로 이동', 'Enter/Space로 시작']) {
+    const span = doc.createElement('span');
+    span.textContent = phrase;
+    hint.append(span);
+  }
+  return hint;
+}
+
 /** Series front door: one real link per pack, 검은방 1..6 in series order.
  *  Entries navigate by plain `<a href="?game=N">`, so Back returns here and
  *  the sub-path keeps working. Mounts into `document.body` and hides the
- *  game shell (html[data-series-select]); nothing is fetched. */
+ *  game shell (html[data-series-select]); nothing is fetched.
+ *  @param {{
+ *    statusEl?: HTMLElement | null,
+ *    packs?: readonly { id: number, title?: string, subtitle?: string, orientation?: string, playable?: boolean }[],
+ *    search?: string,
+ *    storage?: Storage | null,
+ *  }} options
+ *  @returns {HTMLElement}
+ */
 export function mountSeriesSelector({
   statusEl, packs, search = '', storage = defaultStorage(),
 }) {
@@ -252,15 +369,10 @@ export function mountSeriesSelector({
   root.className = 'series-select';
   root.setAttribute('aria-labelledby', 'series-select-title');
 
-  const header = doc.createElement('header');
-  header.className = 'series-head';
-  const heading = doc.createElement('h1');
-  heading.id = 'series-select-title';
-  heading.textContent = '검은방 시리즈';
-  const lead = doc.createElement('p');
-  lead.className = 'series-lead';
-  lead.textContent = '플레이할 작품을 선택하세요';
-  header.append(heading, lead);
+  const { header, heading } = createSeriesHeader(doc, {
+    headingText: '검은방 시리즈',
+    leadText: '플레이할 작품을 선택하세요',
+  });
 
   const nav = doc.createElement('nav');
   nav.setAttribute('aria-label', '검은방 1~6 선택');
@@ -268,37 +380,9 @@ export function mountSeriesSelector({
   list.className = 'series-list';
   const cards = [];
   for (const pack of packList) {
-    const entry = describeSeriesEntry(pack);
-    const item = doc.createElement('li');
-    const link = doc.createElement('a');
-    link.className = 'series-card';
-    link.setAttribute('href', seriesRowHref(entry.id, search));
-    link.setAttribute('data-game', String(entry.id));
-    link.setAttribute('aria-label', entry.ariaLabel);
-    const numeral = doc.createElement('span');
-    numeral.className = 'series-num';
-    numeral.setAttribute('aria-hidden', 'true');
-    numeral.textContent = entry.numeral;
-    const body = doc.createElement('span');
-    body.className = 'series-body';
-    const name = doc.createElement('span');
-    name.className = 'series-name';
-    name.textContent = entry.label;
-    const caption = doc.createElement('span');
-    caption.className = entry.product ? 'series-caption series-caption-product' : 'series-caption';
-    caption.textContent = entry.caption;
-    const tags = doc.createElement('span');
-    tags.className = 'series-tags';
-    const orient = doc.createElement('span');
-    orient.className = entry.landscape ? 'series-tag series-tag-landscape' : 'series-tag';
-    orient.textContent = entry.orientationLabel;
-    tags.append(orient);
-    body.append(name, caption, tags);
-    link.append(numeral, body);
-    link.addEventListener('click', () => { writeLastGame(storage, entry.id); });
-    item.append(link);
+    const { item, card } = createSeriesCard(doc, pack, search, storage);
     list.append(item);
-    cards.push({ id: entry.id, pack, link, tags, lastTag: null });
+    cards.push(card);
   }
   nav.append(list);
 
@@ -306,40 +390,15 @@ export function mountSeriesSelector({
   // restore, when the DOM is stale relative to storage.
   const applyLast = (id) => {
     lastId = id;
-    for (const card of cards) {
-      const isLast = card.id === id;
-      if (isLast) card.link.classList.add('is-last');
-      else card.link.classList.remove('is-last');
-      card.link.setAttribute('aria-label', describeSeriesEntry(card.pack, { last: isLast }).ariaLabel);
-      if (isLast && !card.lastTag) {
-        const tag = doc.createElement('span');
-        tag.className = 'series-tag series-tag-last';
-        tag.textContent = '최근 플레이';
-        card.tags.append(tag);
-        card.lastTag = tag;
-      } else if (!isLast && card.lastTag) {
-        card.lastTag.remove();
-        card.lastTag = null;
-      }
-    }
+    applyLastSelection(doc, cards, id);
   };
   applyLast(lastId);
 
-  // Keyboard hint: three whole phrases (each stays on one line; wrapping
-  // happens between them). Shown for a fine pointer or after the first key.
-  const hint = doc.createElement('p');
-  hint.className = 'series-hint';
-  const firstId = ids[0];
-  const lastNumber = ids[ids.length - 1];
-  for (const phrase of [`숫자키 ${firstId}~${lastNumber}으로 바로 시작`, '방향키로 이동', 'Enter/Space로 시작']) {
-    const span = doc.createElement('span');
-    span.textContent = phrase;
-    hint.append(span);
-  }
+  const hint = createSeriesHint(doc, ids);
 
   root.append(header, nav, hint);
   doc.body.append(root);
-  try { doc.documentElement.setAttribute('data-series-select', '1'); } catch { /* best-effort */ }
+  setSeriesSelectFlag(doc, true);
   const restoreViewport = allowPageZoom(doc);
 
   const columnCount = () => {
@@ -347,7 +406,7 @@ export function mountSeriesSelector({
       const tops = cards.map(({ link }) => Math.round(link.getBoundingClientRect().top));
       const first = tops.findIndex((t) => t !== tops[0]);
       return first === -1 ? tops.length : first;
-    } catch {
+    } catch { /* expected: stubbed DOM elements in unit tests may omit rect */
       return 1;
     }
   };
@@ -417,7 +476,7 @@ export function mountSeriesSelector({
   cleanups.set(root, () => {
     doc.removeEventListener('keydown', onKeyDown);
     win?.removeEventListener?.('pageshow', onPageShow);
-    try { doc.documentElement.removeAttribute('data-series-select'); } catch { /* best-effort */ }
+    setSeriesSelectFlag(doc, false);
     restoreViewport();
     root.remove();
   });
@@ -426,7 +485,14 @@ export function mountSeriesSelector({
 
 /** Coming-soon page for a selected but unregistered pack number (?game=7..99):
  *  Korean text only, the series chooser's centred layout and styling, one
- *  clear way back to the chooser. No fetches, no storage reads. */
+ *  clear way back to the chooser. No fetches, no storage reads.
+ *  @param {{
+ *    statusEl?: HTMLElement | null,
+ *    pack?: { id?: number, title?: string, subtitle?: string, playable?: boolean } | null,
+ *    search?: string,
+ *  }} options
+ *  @returns {HTMLElement}
+ */
 export function mountComingSoon({ statusEl, pack }) {
   const doc = document;
   const stale = doc.getElementById('series-select');
@@ -437,18 +503,12 @@ export function mountComingSoon({ statusEl, pack }) {
   root.className = 'series-select series-soon';
   root.setAttribute('aria-labelledby', 'series-select-title');
 
-  const header = doc.createElement('header');
-  header.className = 'series-head';
-  const name = doc.createElement('p');
-  name.className = 'series-soon-name';
-  name.textContent = typeof pack?.title === 'string' && pack.title ? pack.title : SERIES_NAME;
-  const heading = doc.createElement('h1');
-  heading.id = 'series-select-title';
-  heading.textContent = '준비 중인 시리즈입니다';
-  const lead = doc.createElement('p');
-  lead.className = 'series-lead';
-  lead.textContent = '플레이할 수 있는 작품을 시리즈 선택에서 골라 주세요';
-  header.append(name, heading, lead);
+  const nameText = typeof pack?.title === 'string' && pack.title ? pack.title : SERIES_NAME;
+  const { header } = createSeriesHeader(doc, {
+    nameText,
+    headingText: '준비 중인 시리즈입니다',
+    leadText: '플레이할 수 있는 작품을 시리즈 선택에서 골라 주세요',
+  });
 
   const back = doc.createElement('a');
   back.className = 'series-soon-back';
@@ -457,13 +517,13 @@ export function mountComingSoon({ statusEl, pack }) {
 
   root.append(header, back);
   doc.body.append(root);
-  try { doc.documentElement.setAttribute('data-series-select', '1'); } catch { /* best-effort */ }
+  setSeriesSelectFlag(doc, true);
   const restoreViewport = allowPageZoom(doc);
   focusWithoutScroll(back);
   if (statusEl) statusEl.textContent = comingSoonMessage(pack);
 
   cleanups.set(root, () => {
-    try { doc.documentElement.removeAttribute('data-series-select'); } catch { /* best-effort */ }
+    setSeriesSelectFlag(doc, false);
     restoreViewport();
     root.remove();
   });

@@ -189,7 +189,7 @@ export function inspectAnaMount(source) {
   return { sha256: sha(source.slice(...found[0].range).replace(/\r\n/g, '\n')), environment_keys: keys, scope: 'AST-checked actual mount environment; async asset loading NOT executed' };
 }
 async function census(root, load) {
-  const [{ loadRoP3Scenario }, { decodeRoP3FunctionChunk }] = await Promise.all([load('src/game/rop3/scenario.js'), load('src/game/rop3/opcode.js')]);
+  const [{ loadRoP3Scenario }, { decodeRoP3FunctionChunk }] = await Promise.all([load('src/packs/rop3/core/scenario.js'), load('src/packs/rop3/core/opcode.js')]);
   const data = loadRoP3Scenario(JSON.parse(readFileSync(resolve(root, 'public/assets3/maps.json'))));
   const manifest = JSON.parse(readFileSync(resolve(root, 'public/assets3/manifest.json'))), sites = []; let chunks = 0;
   for (const [scene, room] of data.byScene) for (const chunk of room.functions.chunks) {
@@ -228,9 +228,9 @@ export async function runAnaAudit(root, { measureSource = true } = {}) {
     'rop2-primitive-fast-audit.mjs', 'rop2-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map((f) => resolve(HERE, f))];
   const hashes = files.map((f) => sha(readFileSync(f))), c = readAnaContract(readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32')));
   const art = loadOriginalArt(root, [ANA_ART_PIN]), load = (f) => import(pathToFileURL(resolve(root, f)).href);
-  const [rules, ana, painter, artContract, state3, vm3, registry] = await Promise.all(['src/game/rop3/minigames/index.js', 'src/game/rop3/minigames/ana.js',
-    'src/render/rop3/minigame.js', 'src/game/rop3/minigames/contract.js', 'src/game/rop3/state3.js', 'src/game/rop3/vm-rop3.js', 'src/game/registry.js'].map(load));
-  const app = readFileSync(resolve(root, 'src/app.js'), 'utf8'), host = extractGaugeHost(app), mount = inspectAnaMount(app);
+  const [rules, nativeMg, painter, artContract, state3, vm3, registry] = await Promise.all(['src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/core/minigames/native.js',
+    'src/packs/rop3/render/minigame.js', 'src/packs/rop3/core/minigames/contract.js', 'src/packs/rop3/core/state.js', 'src/packs/rop3/core/vm.js', 'src/game/registry.js'].map(load));
+  const app = readFileSync(resolve(root, 'src/packs/rop3/index.js'), 'utf8'), host = extractGaugeHost(app), mount = inspectAnaMount(app);
   const live = createRop3MiniHost(host, rules, painter, artContract), scriptSites = await census(root, load), checks = [], traces = [];
   const check = (id, scope) => {
     const row = { id, scope, cases: 0, mismatches: 0, samples: [] }; checks.push(row);
@@ -261,7 +261,7 @@ export async function runAnaAudit(root, { measureSource = true } = {}) {
       const base = { ...created, code, ...cur, count: bitCount(mask), cells: cellsOf(mask), popup: 'play' };
       const expectedByClass = new Map([0, -1, -2, -3, -4, -5].map((k) => [k, nativeAnaKey(base, k)]));
       for (const key of KEYS) {
-        const actual = { ...base, cells: [...base.cells] }; ana.stepPlay(actual, { type: 'key', key });
+        const actual = { ...base, cells: [...base.cells] }; nativeMg.nativeArms.keyProcAna(actual, key);
         const expected = expectedByClass.get(keyClass(key));
         keyCheck(stateNumber(expected), stateNumber(actual), () => ({ slot, mask, ...cur, key, native_state: stateView(expected), web_state: stateView(actual) }));
       }
@@ -274,7 +274,7 @@ export async function runAnaAudit(root, { measureSource = true } = {}) {
   const boards = masks.map(cellsOf);
   for (let a = 0; a < 10; a += 1) for (let b = 0; b < 10; b += 1) for (let d = 0; d < 10; d += 1) for (let e = 0; e < 10; e += 1) {
     const code = [a, b, d, e]; if (new Set(code).size !== 4) continue;
-    for (let i = 0; i < masks.length; i += 1) verdict(nativeAnaVerdict(code, boards[i]), ana.checkDial(code, boards[i]), () => ({ code, mask: masks[i] }));
+    for (let i = 0; i < masks.length; i += 1) verdict(nativeAnaVerdict(code, boards[i]), nativeMg.nativeArms.checkSucFail({ slot: 0, code, cells: boards[i] }) === 1, () => ({ code, mask: masks[i] }));
   }
   const map = { id: 0, imageId: 0, doors: [], conditions: { count: 0, chunks: [] }, functions: { count: 0, chunks: [] }, strings: { count: 0, entries: [] }, objects: { top: [], bottom: [], default: [] }, sprites: [], imageResources: [] };
   const nr = rawStream([0, 0, 0, 3]), wr = rawStream([0, 0, 0, 3]), nativeCode = nativeAnaAnswer(nr.rng);

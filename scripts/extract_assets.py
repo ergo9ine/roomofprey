@@ -13,13 +13,22 @@ import json
 import struct
 import zipfile
 import zlib
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 VFS_ENTRY = "assets/data.vfs.mp3"
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 MAX_VFS_BYTES = 128 * 1024 * 1024
 MAX_IMAGE_PIXELS = 16 * 1024 * 1024
+
+_U16_LE = struct.Struct("<H")
+_U32_LE = struct.Struct("<I")
+_U32X2_LE = struct.Struct("<II")
+_U32_BE = struct.Struct(">I")
+_PNG_IHDR = struct.Struct(">IIBBBBB")
+_PACKED_HEADER = struct.Struct("<BBHH")
 
 
 class FormatError(ValueError):
@@ -53,7 +62,7 @@ def parse_vfs(data: bytes) -> list[Record]:
     while offset < len(data):
         if len(data) - offset < 8:
             raise FormatError(f"Truncated VFS record header at {offset}")
-        hashed_name, size = struct.unpack_from("<II", data, offset)
+        hashed_name, size = _U32X2_LE.unpack_from(data, offset)
         payload_offset = offset + 8
         if size > len(data) - payload_offset:
             raise FormatError(f"VFS record {len(records)} exceeds archive bounds")
@@ -71,7 +80,7 @@ def discover_names(records: list[Record]) -> dict[int, str]:
         data = record.data
         if len(data) < 5 or data[-1] != 0:
             continue
-        count = struct.unpack_from("<I", data)[0]
+        count = _U32_LE.unpack_from(data)[0]
         if not 1 <= count <= len(records):
             continue
         entries = data[4:-1].split(b"\0")
@@ -102,20 +111,20 @@ def parse_png(data: bytes, offset: int = 0) -> tuple[bytes, int, int]:
     while offset < len(data):
         if len(data) - offset < 12:
             raise FormatError("Truncated PNG chunk header")
-        length = struct.unpack_from(">I", data, offset)[0]
+        length = _U32_BE.unpack_from(data, offset)[0]
         kind = data[offset + 4:offset + 8]
         if length > len(data) - offset - 12:
             raise FormatError("PNG chunk exceeds payload bounds")
         end = offset + 8 + length
         payload = data[offset + 8:end]
-        expected_crc = struct.unpack_from(">I", data, end)[0]
+        expected_crc = _U32_BE.unpack_from(data, end)[0]
         if zlib.crc32(kind + payload) & 0xFFFFFFFF != expected_crc:
             raise FormatError(f"PNG {kind!r} CRC mismatch")
         if first:
             if kind != b"IHDR" or length != 13:
                 raise FormatError("PNG must begin with a 13-byte IHDR")
-            width, height, depth, color, compression, filtering, interlace = struct.unpack(
-                ">IIBBBBB", payload)
+            width, height, depth, color, compression, filtering, interlace = _PNG_IHDR.unpack(
+                payload)
             valid_depths = {0: (1, 2, 4, 8, 16), 2: (8, 16), 3: (1, 2, 4, 8),
                             4: (8, 16), 6: (8, 16)}
             if not width or not height or width * height > MAX_IMAGE_PIXELS:
@@ -136,8 +145,8 @@ def parse_png(data: bytes, offset: int = 0) -> tuple[bytes, int, int]:
 
 
 def png_chunk(kind: bytes, payload: bytes) -> bytes:
-    return (struct.pack(">I", len(payload)) + kind + payload
-            + struct.pack(">I", zlib.crc32(kind + payload) & 0xFFFFFFFF))
+    return (_U32_BE.pack(len(payload)) + kind + payload
+            + _U32_BE.pack(zlib.crc32(kind + payload) & 0xFFFFFFFF))
 
 
 def strip_trns(data: bytes) -> tuple[bytes, int]:
@@ -155,7 +164,7 @@ def strip_trns(data: bytes) -> tuple[bytes, int]:
     while offset < len(data):
         if len(data) - offset < 12:
             raise FormatError("Truncated PNG chunk header")
-        length = struct.unpack_from(">I", data, offset)[0]
+        length = _U32_BE.unpack_from(data, offset)[0]
         kind = data[offset + 4:offset + 8]
         end = offset + 12 + length
         if end > len(data):
@@ -177,11 +186,11 @@ def rgba_png(width: int, height: int, pixels: bytes) -> bytes:
         raise FormatError("RGBA byte count does not match dimensions")
     scanlines = b"".join(b"\0" + pixels[y * width * 4:(y + 1) * width * 4]
                          for y in range(height))
-    return (PNG_SIGNATURE + png_chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+    return (PNG_SIGNATURE + png_chunk(b"IHDR", _PNG_IHDR.pack(width, height, 8, 6, 0, 0, 0))
             + png_chunk(b"IDAT", zlib.compress(scanlines, level=9)) + png_chunk(b"IEND", b""))
 
 
-def decode_packed_image(data: bytes) -> tuple[bytes, int, int, dict]:
+def decode_packed_image(data: bytes) -> tuple[bytes, int, int, dict[str, Any]]:
     """Decode the game's RGB565 palette format, enforcing exact row storage.
 
     Low type nibble is index depth (4 or 8). Four-bit rows use the high
@@ -193,7 +202,7 @@ def decode_packed_image(data: bytes) -> tuple[bytes, int, int, dict]:
     """
     if len(data) < 6:
         raise FormatError("Truncated packed image header")
-    kind, count, width, height = struct.unpack_from("<BBHH", data)
+    kind, count, width, height = _PACKED_HEADER.unpack_from(data)
     if kind not in (0x04, 0x08, 0x14, 0x18):
         raise FormatError("Unknown packed image type")
     depth = kind & 15
@@ -209,7 +218,7 @@ def decode_packed_image(data: bytes) -> tuple[bytes, int, int, dict]:
     palette = []
     first_magenta = None
     for index in range(count):
-        color = struct.unpack_from("<H", data, 6 + index * 2)[0]
+        color = _U16_LE.unpack_from(data, 6 + index * 2)[0]
         if color == 0xF81F and first_magenta is None:
             first_magenta = index
         red, green, blue = (color >> 11) & 31, (color >> 5) & 63, color & 31
@@ -243,7 +252,7 @@ def parse_group(data: bytes, count_width: int) -> list[tuple[int, bytes]]:
     for _ in range(count):
         if len(data) - offset < 4:
             raise FormatError("Truncated group length field")
-        size = struct.unpack_from("<I", data, offset)[0]
+        size = _U32_LE.unpack_from(data, offset)[0]
         offset += 4
         if not size or size > len(data) - offset:
             raise FormatError("Group child exceeds payload bounds")
@@ -254,7 +263,12 @@ def parse_group(data: bytes, count_width: int) -> list[tuple[int, bytes]]:
     return children
 
 
-def image_candidates(data: bytes, base_offset: int = 0, group_path: tuple = (), depth: int = 0):
+def image_candidates(
+    data: bytes,
+    base_offset: int = 0,
+    group_path: tuple[int, ...] = (),
+    depth: int = 0,
+) -> Iterator[tuple[bytes, int, int, str, int, tuple[int, ...], int, dict[str, Any] | None]]:
     """Yield proven images, preserving group order and byte provenance."""
     if depth > 8:
         raise FormatError("Image group nesting exceeds limit")
@@ -300,7 +314,7 @@ def validate_ogg(data: bytes) -> int:
         if page_end > len(data):
             raise FormatError("Ogg page payload exceeds bounds")
         page = bytearray(data[offset:page_end])
-        expected = struct.unpack_from("<I", page, 22)[0]
+        expected = _U32_LE.unpack_from(page, 22)[0]
         page[22:26] = b"\0\0\0\0"
         crc = 0
         for byte in page:
@@ -316,7 +330,7 @@ def validate_ogg(data: bytes) -> int:
     return pages
 
 
-def extract(apk_path: Path, output_dir: Path, analysis_dir: Path) -> dict:
+def extract(apk_path: Path, output_dir: Path, analysis_dir: Path) -> dict[str, Any]:
     apk_path = apk_path.resolve()
     with apk_path.open("rb") as stream:
         apk_digest = hashlib.file_digest(stream, "sha256").hexdigest()

@@ -16,8 +16,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { parseRoP6SpriteSet } from '../../src/render/rop6/sprite.js';
-import { parseRoP6Field, parseRoP6SlmIndex, roP6FieldCameraFocus } from '../../src/render/rop6/field.js';
+import { parseRoP6SpriteSet } from '../../src/packs/rop6/render/sprite.js';
+import { parseRoP6Field, parseRoP6SlmIndex, roP6FieldCameraFocus } from '../../src/packs/rop6/render/field.js';
 import { cases as PP_CASES } from './rop6-pp-cases.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -161,8 +161,8 @@ const fanNudgeMag = (sub, counter) => (sub <= 9 ? [1, 2, 3, 5][counter] : [5, 3,
 /** The ScreenRate cells read from the mounted form's own layout (geometry only). */
 async function screenRateCells(page) {
   return page.evaluate(async () => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const srm = await import('/src/ui/rop6/screenrate.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const srm = await import('/src/packs/rop6/ui/screen-rate.js');
     const res = await fetch('/assets6/containers/gameui.png');
     const bytes = new Uint8Array(await res.arrayBuffer());
     const parsed = ftt.parseFttContainer(bytes, { name: 'gameui.png' });
@@ -197,7 +197,7 @@ async function newGameByTouch(page, base, query) {
     return /^(prefetched|ready):/.test(v.ds.rop6Field || '') ? { ok: true, value: v } : { ok: false, detail: `field=${v.ds.rop6Field || '-'}` };
   }, 30000, 'the map-1 record is resident');
   await tapDesign(page, 247, 340, 700); // the hub's episode twin
-  await tapDesign(page, 74, 20, 900); // the episode screen's entry-new twin
+  await tapDesign(page, 641, 361, 900); // the episode screen's anchored entry-new twin
   s = await poll(page, async () => {
     const v = await oracle(page);
     return v.ds.rop6State === 'play' ? { ok: true, value: v } : { ok: false, detail: `state=${v.ds.rop6State}` };

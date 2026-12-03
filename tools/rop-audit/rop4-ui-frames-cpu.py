@@ -689,8 +689,9 @@ def main():
             else:
                 raise SystemExit('%s: no %s request to cut after' % (n, cut))
         path = os.path.join(OUTDIR, 'frames-%s.json' % n)
-        json.dump({'generator': 'tools/rop-audit/rop4-ui-frames-cpu.py', 'scenario': n, 'meta': meta,
-                   'frameMs': o.frame_ms, 'trace': trace}, open(path, 'w'), separators=(',', ':'))
+        with open(path, 'w') as _f:
+            json.dump({'generator': 'tools/rop-audit/rop4-ui-frames-cpu.py', 'scenario': n, 'meta': meta,
+                       'frameMs': o.frame_ms, 'trace': trace}, _f, separators=(',', ':'))
         print(n, len(trace), 'entries ->', path, os.path.getsize(path), 'bytes')
 
 

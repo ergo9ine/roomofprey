@@ -151,12 +151,17 @@ def main():
         dig = hashlib.sha256(json.dumps(trace, separators=(',', ':')).encode()).hexdigest()[:16]
         out.append({'label': f'particles {ci}', 'res': res.hex(), 'seed': seed0, 'clock': clock0, 'ops': ops, 'digest': dig})
         if os.environ.get('PART_DUMP') and ci < int(os.environ['PART_DUMP']):
-            json.dump(trace, open(f'/tmp/part-{ci}.json', 'w'))
-    json.dump({
-        'source': {'binary': '.analysis/rop3/native/guest3.arm32', 'sha256': hashlib.sha256(open(BIN, 'rb').read()).hexdigest(),
-                   'generator': 'tools/rop-audit/rop3-particle-cpu.py'},
-        'cases': out,
-    }, open(OUT, 'w'), separators=(',', ':'))
+            import tempfile
+            with open(os.path.join(tempfile.gettempdir(), f'part-{ci}.json'), 'w') as _f:
+                json.dump(trace, _f)
+    with open(BIN, 'rb') as _f:
+        bin_sha = hashlib.sha256(_f.read()).hexdigest()
+    with open(OUT, 'w') as _f:
+        json.dump({
+            'source': {'binary': '.analysis/rop3/native/guest3.arm32', 'sha256': bin_sha,
+                       'generator': 'tools/rop-audit/rop3-particle-cpu.py'},
+            'cases': out,
+        }, _f, separators=(',', ':'))
     print(f'{len(out)} cases -> {OUT}')
 
 

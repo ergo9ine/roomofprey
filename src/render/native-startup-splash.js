@@ -16,7 +16,7 @@
  * never appear and black stays opaque. No `.analysis` imports.
  */
 
-import { applyAnchor } from './anchors.js';
+import { applyAnchor } from '../platform/primitives/anchors.js';
 import {
   SPLASH_ANCHOR,
   SPLASH_CHILD_EA,

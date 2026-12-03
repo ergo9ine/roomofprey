@@ -13,11 +13,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { rop2NativeKeyForBrowserKey, rop2KeyIntent } from '../../src/ui/rop2/keys.js';
-import { rop2SetTouchPoint as prodSetTouchPoint, rop2TakeTouchPoint as prodTakeTouchPoint } from '../../src/ui/rop2/keylatch.js';
+import { rop2NativeKeyForBrowserKey, rop2KeyIntent } from '../../src/packs/rop2/ui/keys.js';
+import { rop2SetTouchPoint as prodSetTouchPoint, rop2TakeTouchPoint as prodTakeTouchPoint } from '../../src/packs/rop2/ui/key-latch.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const APP_SRC = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');
+export const APP_SRC = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop2', 'index.js'), 'utf8');
 
 export function extractFunction(src, name) {
   const asyncPrefix = `async function ${name}`;

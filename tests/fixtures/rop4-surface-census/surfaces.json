@@ -52,7 +52,7 @@
     "cases": "5 (System Menu frames 0..3 Save/Option/Help/Title + back)",
     "default": "0x971bc",
     "name": "SelectSystemMenu @0x97128 (State 4; Save (2,28) @0x97258 gate [gd+0x187b], Option (2,27) @0x97204, Help (2,25) @0x97228, Title (1,0) @0x97244, back SetGFState(3) @0x97190)",
-    "note": "tests/rop4-ingame-menu-faithful.test.js; port has no System Menu",
+    "note": "tests/unit/rop4/rop4-domain-p4.test.js; port has no System Menu",
     "word": null
    }
   ]
@@ -73,8 +73,8 @@
    "matrix": "pack4/boot ASSERTED-PRESENT-ONLY",
    "status": "COMPARED",
    "tests": [
-    "tests/boot-title-faithful.test.js",
-    "tests/rop4-showtitle.test.js"
+    "tests/unit/rop1/rop1-native-p1.test.js",
+    "tests/unit/rop4/rop4-native-p4.test.js"
    ],
    "why": "boot-title-faithful (18): title cells/cadence/geometry, BGM latch, 0->163 funnel deltas vs native-words.json. showtitle adds the op81/op6 chain (routes + corpus tallies). Open: U1/U2 bounds unresolved."
   },
@@ -86,7 +86,7 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-showtitle.test.js"
+    "tests/unit/rop4/rop4-native-p4.test.js"
    ],
    "why": "Route-anchored chain pin (routes[81]=@0x8b314, routes[6]=@0x8b5ac, widths 0/1) + full-corpus operand census (434 op81 bare, 515 op6) + host state-bank shape. No in-file u32 assert; node-table paint itself uncompared."
   },
@@ -98,10 +98,10 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-parity-ui-frames.test.js",
-    "tests/rop4-parity-ui-frontmount.test.js",
-    "tests/rop4-titleflow.test.js",
-    "tests/rop4-menuframes.test.js"
+    "tests/unit/rop4/rop4-native-parity-p2.test.js",
+    "tests/unit/rop4/rop4-host-stub.test.js",
+    "tests/unit/rop4/rop4-native-p4.test.js",
+    "tests/unit/rop4/rop4-vm-fast-p2.test.js"
    ],
    "why": "COMPARED: the shipped title / menu rows and their frame handoffs replayed frame by frame (cells, UI components, draw lists, requests) against the Unicorn oracle (tools/rop-audit/rop4-ui-frames-cpu.py -> tests/fixtures/rop4-parity-ui/frames-*.json); the old DOM button flow is gone (frontmount test)."
   },
@@ -116,8 +116,8 @@
    "matrix": "pack4/menu ASSERTED-PRESENT-ONLY",
    "status": "COMPARED",
    "tests": [
-    "tests/menu-skip-faithful.test.js",
-    "tests/rop4-ingame-menu-faithful.test.js"
+    "tests/unit/rop1/rop1-ui-host-p1.test.js",
+    "tests/unit/rop4/rop4-domain-p4.test.js"
    ],
    "why": "rop4-ingame-menu-faithful (7): SelectMenu @0x9727c is a 7-case PC+8 table (base 0x972a0) - comp 12 opens the State-4 System Menu (SelectSystemMenu @0x97128: Save (2,28) / Option (2,27) / Help (2,25) / Title (1,0), back @0x97190), gates gd+0x1878..0x187b; port classifies comp 12 as dismiss and has no System Menu (defect pinned green). menu-skip-faithful (16): menu zones/gates + SelectMenu wiring pinned GREEN-by-design as NOT FAITHFUL (port sets a dataset latch; native idx0 pauses timers, timers run under the menu)."
   },
@@ -129,7 +129,7 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-save-help-frames-faithful.test.js"
+    "tests/unit/rop4/rop4-domain-p6.test.js"
    ],
    "why": "rop4-save-help-frames-faithful (8): pins SelSaveSlotFrame (2,28) ctor @0xc8ff0, Scene 14 12 comps, 3 slots @0xc84d8, NL_DrawSlotData @0xb9448 (HH:MM:SS playtime, map title, no date), overwrite popup @0xc8390, QuickSave (2,13) handoff @0xc8160; port: absent (single localStorage run, no in-game save UI; defect pinned green). Move back means: the row returns to UNCOMPARED with tests []."
   },
@@ -141,7 +141,7 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-save-help-frames-faithful.test.js"
+    "tests/unit/rop4/rop4-domain-p6.test.js"
    ],
    "why": "rop4-save-help-frames-faithful (8): pins Help (2,25) ctor @0x9f8f8, Scene 21 17 comps, 17 pages @0x9f728, df2131_0 illustrations @0x9f81c, text headers/bodies @0x9f2c0/@0x9f368, 5 topic tabs; port: absent (title Help placeholder, in-game Help unreachable; defect pinned green). Move back means: the row returns to UNCOMPARED with tests []."
   },
@@ -156,7 +156,7 @@
    "matrix": "pack4/skip ASSERTED-PRESENT-ONLY",
    "status": "COMPARED",
    "tests": [
-    "tests/menu-skip-faithful.test.js"
+    "tests/unit/rop1/rop1-ui-host-p1.test.js"
    ],
    "why": "Pinned NOT FAITHFUL: native held-0x40000 fast-forwards DrawTextFrame; port returns skip:refused-dialogue, SKIP dead in dialogue, paging by tap only."
   },
@@ -171,7 +171,7 @@
    "matrix": "pack4/worldTap ASSERTED-PRESENT-ONLY",
    "status": "COMPARED",
    "tests": [
-    "tests/worldtap-boot-faithful.test.js"
+    "tests/unit/rop1/rop1-core-host.test.js"
    ],
    "why": "worldtap-boot-faithful (17): tap priority + cursor + viewport + edge words; D1 FIXED, D3 FIXED, D2 cursor model OPEN (green-wrong: no cursor). Port SKIPS colAni and resolves at the tap point where the native confirms at the delta-stepped cursor."
   },
@@ -187,7 +187,7 @@
    "matrix": "pack4/dialogue ASSERTED-PRESENT-ONLY",
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-dialogue-faithful.test.js"
+    "tests/unit/rop4/rop4-domain-p2.test.js"
    ],
    "why": "rop4-dialogue-faithful (15): DIFF-1/2/3 FIXED-forward (live-width wrap, multi-line paint at body pitch, BackGround box at live size). op->mode mapping unsourced: paint stays bottom-anchored, failed closed not guessed."
   },
@@ -202,9 +202,9 @@
    "matrix": "pack4/select BUILT-UNTESTED",
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-selectrects.test.js",
-    "tests/rop4-select-wiring.test.js",
-    "tests/rop4-graphics-metrics.test.js"
+    "tests/unit/rop4/rop4-domain-p7.test.js",
+    "tests/unit/rop4/rop4-vm-fast-p3.test.js",
+    "tests/unit/rop4/rop4-domain-p3.test.js"
    ],
    "why": "selectrects (11): immediate-vs-RAM decode, fail-closed on absolute pixels. select-wiring (11): port geometry+origin+slot resolver == decode incl. rejection. graphics-metrics (6): [gfx+0x20]/[+0x24] device-queried via getGraphics @0x97c1c chain, never baked."
   },
@@ -218,15 +218,15 @@
    "matrix": "pack4/inventoryNotebook ASSERTED-PRESENT-ONLY",
    "status": "COMPARED",
    "tests": [
-    "tests/inventory-faithful.test.js",
-    "tests/rop4-parity-inventory.test.js",
-    "tests/rop4-parity-inventory-tables.test.js"
+    "tests/unit/rop1/rop1-ui-host-p1.test.js",
+    "tests/unit/rop4/rop4-native-parity-p1.test.js",
+    "tests/unit/rop4/rop4-native-parity-p1.test.js"
    ],
-   "why": "COMPARED against the shipped Inventory frame under Unicorn (tools/rop-audit/rop4-inventory-cpu.py -> tests/fixtures/rop4-parity-inventory/inv-*.json, 64 scenarios replayed frame by frame by tests/rop4-parity-inventory.test.js): the 16-cell bag (Item::CreateItemBag @0xa3ae4, InsertItem @0xa3b74 drops on a full bag, RemoveItem @0xa3bf0 compacts), the 8-cell pages (Menu SetMenu(2,4,n) + SetPage(8), selection kept by the open arm @0xa2b24, next / previous wrap @0xa1cb4), the close arms (comp 25 @0xa32fc, comp 28 @0xa3664, comp 14 @0xa3334) and ReturnFrame @0xa196c. The CSV tables behind it match the catalog row for row (tests/rop4-parity-inventory-tables.test.js)."
+   "why": "COMPARED against the shipped Inventory frame under Unicorn (tools/rop-audit/rop4-inventory-cpu.py -> tests/fixtures/rop4-parity-inventory/inv-*.json, 64 scenarios replayed frame by frame by tests/unit/rop4/rop4-native-parity-p1.test.js): the 16-cell bag (Item::CreateItemBag @0xa3ae4, InsertItem @0xa3b74 drops on a full bag, RemoveItem @0xa3bf0 compacts), the 8-cell pages (Menu SetMenu(2,4,n) + SetPage(8), selection kept by the open arm @0xa2b24, next / previous wrap @0xa1cb4), the close arms (comp 25 @0xa32fc, comp 28 @0xa3664, comp 14 @0xa3334) and ReturnFrame @0xa196c. The CSV tables behind it match the catalog row for row (tests/unit/rop4/rop4-native-parity-p1.test.js)."
   },
   {
    "address": "Inventory draw @0xa1f04; release table @0xa3284; Touch_Proc @0xa2e5c; KeyPressed stub @0xa108c",
-   "compared_by": "tests/rop4-parity-inventory.test.js: the native Inventory frame (src/ui/rop4/frames/inventory.js) replayed against the shipped class (draw list, requests, cells, UI components, Item / Cursor / GameData / EvtPopup cells of every frame); the jump tables and verb words stay pinned by tests/rop4-named-chrome-faithful.test.js and tests/rop4-inventory-verbs-faithful.test.js",
+   "compared_by": "tests/unit/rop4/rop4-native-parity-p1.test.js: the native Inventory frame (src/ui/rop4/frames/inventory.js) replayed against the shipped class (draw list, requests, cells, UI components, Item / Cursor / GameData / EvtPopup cells of every frame); the jump tables and verb words stay pinned by tests/unit/rop4/rop4-native-p3.test.js and tests/unit/rop4/rop4-domain-p4.test.js",
    "entry": "inventory frame chrome (cells, paging, selection persist)",
    "headless": [
     "rop4-inventoryframe-open-touch (phone: native frame open / pick / close by real touch)"
@@ -235,32 +235,32 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-menuframes.test.js",
-    "tests/rop4-notebook.test.js",
-    "tests/rop4-named-chrome-faithful.test.js",
-    "tests/rop4-inventory-verbs-faithful.test.js",
-    "tests/rop4-parity-inventory.test.js"
+    "tests/unit/rop4/rop4-vm-fast-p2.test.js",
+    "tests/unit/rop4/rop4-vm-fast-p2.test.js",
+    "tests/unit/rop4/rop4-native-p3.test.js",
+    "tests/unit/rop4/rop4-domain-p4.test.js",
+    "tests/unit/rop4/rop4-native-parity-p1.test.js"
    ],
    "why": "COMPARED and PORTED: the frame is a native BaseFrame on the frame host (frame 3, UI scene 3); onReleasedComponent @0xa31e4 / onPressedComponent @0xa168c / Touch_Proc @0xa2e5c / UI_OnSpriteEndFrame @0xa2f28 / PostRender @0xa1f04 reproduce the shipped frame in 64 Unicorn scenarios (open, paging, pick, take, disassemble, merge, pass, refusals, notices, close). The legacy host overlay (src/render/rop4/inventoryframe.js, src/ui/rop4/inventory.js: fail-closed comps 1/3/5/6/24, host cursor latch, comp 14 declared dead) was non-native and is removed."
   },
   {
    "address": "keyword paint four arms @0xa4b48 (0->Action8, 1->Action1/4/5, 2->Action0/4 @0xa4cd4, 3->unpainted @0xa4bf4); comps 0x11..0x1c, 12 cells/page",
-   "compared_by": "tests/rop4-named-chrome-faithful.test.js: KW_TabInit @0xa59dc PC+8 table (base 0xa59e4, tabs 9..12), KW_PageSet @0xa53a0 comps 13/14 navigation arrows, KW_DrawSelectKeyInfo @0xa6a20 colors 0x00645a4e/0x00222222 and live halves W/2, H/2; defect: notebook.js models only pageControl and close",
+   "compared_by": "tests/unit/rop4/rop4-native-p3.test.js: KW_TabInit @0xa59dc PC+8 table (base 0xa59e4, tabs 9..12), KW_PageSet @0xa53a0 comps 13/14 navigation arrows, KW_DrawSelectKeyInfo @0xa6a20 colors 0x00645a4e/0x00222222 and live halves W/2, H/2; defect: notebook.js models only pageControl and close",
    "entry": "keyword frame (200/200 joins, 2-bit bank 0/1/2/3, 17 host pages)",
    "headless": [],
    "id": "keyword-frame-12page",
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-notebook.test.js",
-    "tests/rop4-named-chrome-faithful.test.js",
-    "tests/rop4-keyword-frame-faithful.test.js"
+    "tests/unit/rop4/rop4-vm-fast-p2.test.js",
+    "tests/unit/rop4/rop4-native-p3.test.js",
+    "tests/unit/rop4/rop4-domain-p4.test.js"
    ],
    "why": "rop4-keyword-frame-faithful (16): Keyword ctor @0xa6f70, scene 7 (32 comps), Init @0xa6d1c -> KW_TabInit(9) @0xa59c0 (tabs 9..12 -> str 0xc2..0xc5), CSVs df1587_0 (16) / df1591_0 (12) / df1585_0 (24), counts gd+0x1938.., active ids gd+0x13e; 2-bit MSB bank gd+0x10b (GetSwitchKeyword @0x90474) -> KW_PageComponentSet @0xa4b48 acts 8 locked / 1,5 unread / 0,4 read; read mark SetSwitchKeyword(id,2) @0x90494 written on detail open (comp 16 @0xa62c4, cell 2nd tap @0xa631c, PD_SetInfo @0x53fa8); detail = CollectDetail (2,6) with title df1587_0+8, room df1591_0+4, body +12 wrap 220, image df(531+imgIdx)_0 via PD_LoadPicture @0x540bc; touch table @0xa5b24 (base 0xa5b48). Port notebook.js: 17 flat pages, no tabs/arrows/detail/read-mark (field 2 mislabeled RESERVED_2). COMPARED (rop4-named-chrome-faithful): KW_TabInit @0xa59dc PC+8 table (tabs 9..12), KW_PageSet @0xa53a0 arrows (comps 13/14), KW_DrawSelectKeyInfo @0xa6a20 text colors and live halves (W/2-86, H/2+91, etc.). Port models only comp 16 and close 29. Previous: arms named, joins proven vs served catalog."
   },
   {
    "address": "native item-use routine UNLOCATED (no test names one); waits op48/op114 named host-side",
-   "compared_by": "tests/rop4-parity-inventory.test.js (Unicorn replays: cell_take, merge_ok / merge_ok_dbl / merge_ok_rev / merge_two / merge_fail / merge_same, dis_ok / dis_three / dis_refuse / dis_full_bag, pass_one / pass_three / pass_none, held_*): Inventory::onReleasedComponent @0xa31e4 -> ChangeItemOccurEvt @0xa11c4 -> Cursor::ChangeItem @0x5f4d8 -> GameData::ChangeUseItem @0x93790, Item::ProcessItemMerge @0xa4208, ProcessItemDisassemble @0xa40e8, CheckGetItemList @0xa4040, CompPassChar @0xa1ba8; the corridor test replays the use chain through the native frame",
+   "compared_by": "tests/unit/rop4/rop4-native-parity-p1.test.js (Unicorn replays: cell_take, merge_ok / merge_ok_dbl / merge_ok_rev / merge_two / merge_fail / merge_same, dis_ok / dis_three / dis_refuse / dis_full_bag, pass_one / pass_three / pass_none, held_*): Inventory::onReleasedComponent @0xa31e4 -> ChangeItemOccurEvt @0xa11c4 -> Cursor::ChangeItem @0x5f4d8 -> GameData::ChangeUseItem @0x93790, Item::ProcessItemMerge @0xa4208, ProcessItemDisassemble @0xa40e8, CheckGetItemList @0xa4040, CompPassChar @0xa1ba8; the corridor test replays the use chain through the native frame",
    "entry": "item detail / use / combine (the core loop)",
    "headless": [
     "rop4-inventoryframe-open-touch (phone: native frame open / pick / close by real touch)"
@@ -269,28 +269,28 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-itemuse-faithful.test.js",
-    "tests/rop4-parity-inventory.test.js",
-    "tests/rop4-audit-H8-reach.test.js"
+    "tests/unit/rop4/rop4-domain-p4.test.js",
+    "tests/unit/rop4/rop4-native-parity-p1.test.js",
+    "tests/unit/rop4/rop4-domain-p1.test.js"
    ],
    "why": "COMPARED (rop4-itemuse-faithful): native use is re-tap mod 8 @0xa3704 -> USE @0xa370c -> ChangeItem @0x5f4d8 ([gd+0x1852] + cursor 1, closes @0xa3758); count-gated SetCurSel @0xab6fc; one-sided merge ProcessItemMerge @0xa4208 (partner keys from first pick, max-then-min slot removal); 3 verbs @0xa30f8. The core loop is now ported natively (src/ui/rop4/frames/inventory.js + src/game/rop4/itemobj4.js + invseam4.js) and replayed against the shipped frame (64 scenarios). Move back means: row returns to UNCOMPARED with tests []."
   },
   {
    "address": "GameFrame::SetCollectPopup @0x95d6c / DrawCollectPopup @0x9544c (kinds @0x95594) / SkipCollectPopup / FreeCollectPopup / InitCollectPopup; Item::DrawItemIcon @0xa3f1c; EvtPopup::SetEvtPopup @0x7eac8",
-   "compared_by": "tests/rop4-named-chrome-faithful.test.js: DrawCollectPopup @0x9544c PC+8 kind table @0x95594 (k0 item @0x958f0, k1 keyword @0x95968, k2 profile @0x95a3c, k3 device @0x955ac + box image 4 @0x95b18), icon (20,55) @0x955fc/f8, text (90,40)/(90,58); defect: itempopup.js uses invented host chrome bar (60,196,280,24)",
+   "compared_by": "tests/unit/rop4/rop4-native-p3.test.js: DrawCollectPopup @0x9544c PC+8 kind table @0x95594 (k0 item @0x958f0, k1 keyword @0x95968, k2 profile @0x95a3c, k3 device @0x955ac + box image 4 @0x95b18), icon (20,55) @0x955fc/f8, text (90,40)/(90,58); defect: itempopup.js uses invented host chrome bar (60,196,280,24)",
    "entry": "item popup chrome (layout / hit / draw records)",
    "headless": [],
    "id": "item-popup-chrome",
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-parity-ui-hud2.test.js",
-    "tests/rop4-itempopup.test.js",
-    "tests/rop4-notebook.test.js",
-    "tests/rop4-named-chrome-faithful.test.js",
-    "tests/rop4-parity-inventory.test.js"
+    "tests/unit/rop4/rop4-native-parity-p2.test.js",
+    "tests/unit/rop4/rop4-vm-fast-p2.test.js",
+    "tests/unit/rop4/rop4-vm-fast-p2.test.js",
+    "tests/unit/rop4/rop4-native-p3.test.js",
+    "tests/unit/rop4/rop4-native-parity-p1.test.js"
    ],
-   "why": "COMPARED: the collect card is the HUD frame's free-running native popup (src/ui/rop4/frames/collectpopup.js): two channels, the action table, the text arms and the 30-frame counter replayed frame by frame against the shipped GameFrame under Unicorn (tools/rop-audit/rop4-ui-hud2-cpu.py -> hud2-*.json). The VM never parks on it (the host invented a dismiss bar before; removed from app.js). src/render/rop4/itempopup.js is orphaned (kept with its legacy tests). The Item::SetNotifyItem notice (EvtPopup kind 0 @0x7e940: item icon, header string 4, name) is drawn by the Inventory frame and replayed in tests/rop4-parity-inventory.test.js (dis_ok, merge_two, dis_three)."
+   "why": "COMPARED: the collect card is the HUD frame's free-running native popup (src/ui/rop4/frames/collectpopup.js): two channels, the action table, the text arms and the 30-frame counter replayed frame by frame against the shipped GameFrame under Unicorn (tools/rop-audit/rop4-ui-hud2-cpu.py -> hud2-*.json). The VM never parks on it (the host invented a dismiss bar before; removed from app.js). src/render/rop4/itempopup.js is orphaned (kept with its legacy tests). The Item::SetNotifyItem notice (EvtPopup kind 0 @0x7e940: item icon, header string 4, name) is drawn by the Inventory frame and replayed in tests/unit/rop4/rop4-native-parity-p1.test.js (dis_ok, merge_two, dis_three)."
   },
   {
    "address": "popup draw @0x9544c (via @0x962f4); kind dispatch @0x95594; SetCollectPopup @0x95d6c; blit @0x9e63c; coords ldr @0x9563c/640",
@@ -300,8 +300,8 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-parity-ui-hud2.test.js",
-    "tests/popup-acquisition-faithful.test.js"
+    "tests/unit/rop4/rop4-native-parity-p2.test.js",
+    "tests/unit/rop1/rop1-native-p1.test.js"
    ],
    "why": "COMPARED: kinds 0..4 (item / profile / keyword / character / mission) replayed from the shipped DrawCollectPopup arms (hud2 scenarios collect_*), with the CSV string sources checked against the guest (hud2-strings.json)."
   },
@@ -313,14 +313,14 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-parity-ui-hud2.test.js",
-    "tests/popup-acquisition-faithful.test.js"
+    "tests/unit/rop4/rop4-native-parity-p2.test.js",
+    "tests/unit/rop1/rop1-native-p1.test.js"
    ],
    "why": "COMPARED: the card position is struct-driven (channel 0 at S.x, S.y + 0x1b; channel 1 at S.x + S.w, S.h + S.y - 0x8b) and replayed against the guest draw list (hud2 collect_* scenarios)."
   },
   {
    "address": "op60/BattleStart case @0x8b3c0 (w5) -> @0x83320; battleBusy4 := 0 (TickMovie-60 @0x86e2c HOLD); battleId4 = byte 0; op59/BattleEnd case @0x8b028 (w1) -> @0x898ac; op25 case @0x8b214 (w1) -> @0x80fbc; presentation reader @0x81a08; EventMgr::DrawBattle @0x89604",
-   "compared_by": "tests/rop4-battle-draw-faithful.test.js: EventMgr::DrawBattle @0x89604 (level: draw; states 0..5 jump table @0x8967c, DrawBattleFace @0x811ac variable action indices player [0x3b2]+12 / opponent [0x39c], 0x3BE facing arm @0x81794 / teardown @0x81514, PostRender @0x8a690 dispatch; defect: evtSprPostRenderGate refuses {0,1,4,5})",
+   "compared_by": "tests/unit/rop4/rop4-domain-p1.test.js: EventMgr::DrawBattle @0x89604 (level: draw; states 0..5 jump table @0x8967c, DrawBattleFace @0x811ac variable action indices player [0x3b2]+12 / opponent [0x39c], 0x3BE facing arm @0x81794 / teardown @0x81514, PostRender @0x8a690 dispatch; defect: evtSprPostRenderGate refuses {0,1,4,5})",
    "entry": "battle start/end/id-check (scene-86 gate) and DRAW @0x89604 (level: draw)",
    "headless": [
     "rop4-choice-86-entry (desktop: ends parked; needs a resolveBattle step)"
@@ -329,10 +329,10 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-battle.test.js",
-    "tests/rop4-battle-draw-faithful.test.js"
+    "tests/unit/rop4/rop4-native-p1.test.js",
+    "tests/unit/rop4/rop4-domain-p1.test.js"
    ],
-   "why": "Unicorn-replayed (tests/rop4-parity-battle.test.js, tools/rop-audit/rop4-battle-cpu.py): BattleStart @0x83320, BattleEnd @0x898ac (always ends in ReleaseBattle @0x80c88: states 4/5 are never drawn), CalcBattleParam, BattleTwo @0x89bd4 cells, PostRender battle arm (DrawBattle/Face/Gauge/NameTag/Component/Back), LoadEyePlay @0x80fbc + DrawEyePlay @0x819e8, UI_OnSpriteEndFrame battle arm. Wired on the event frame (src/ui/rop4/battlehost.js; op60 park, op58 quarrel boxes, op25 compare card, op59)."
+   "why": "Unicorn-replayed (tests/unit/rop4/rop4-native-parity-p1.test.js, tools/rop-audit/rop4-battle-cpu.py): BattleStart @0x83320, BattleEnd @0x898ac (always ends in ReleaseBattle @0x80c88: states 4/5 are never drawn), CalcBattleParam, BattleTwo @0x89bd4 cells, PostRender battle arm (DrawBattle/Face/Gauge/NameTag/Component/Back), LoadEyePlay @0x80fbc + DrawEyePlay @0x819e8, UI_OnSpriteEndFrame battle arm. Wired on the event frame (src/ui/rop4/battlehost.js; op60 park, op58 quarrel boxes, op25 compare card, op59)."
   },
   {
    "address": "MiniGame::Initialize @0xb26d0 (cmp #0xa @0xb2708, addls @0xb270c, base @0xb2714, DEFAULT @0xb2768)",
@@ -342,7 +342,7 @@
    "matrix": "pack4/minigame BUILT-UNTESTED",
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-minigame-faithful.test.js"
+    "tests/unit/rop4/rop4-vm-fast-p2.test.js"
    ],
    "why": "rop4-minigame-faithful (16): idx->body mapping + family bl targets pinned (open: mapping only). KeyPad modes 0/1 opened host-side (rop4-keypad); touch-band wiring + FSM loop UNKNOWN. No phone minigame case exists."
   },
@@ -354,11 +354,11 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-effect-renderer.test.js",
-    "tests/rop4-tokenroutes.test.js",
-    "tests/rop4-argrole.test.js",
-    "tests/rop4-sprite-positions.test.js",
-    "tests/rop4-frameadj-decode.test.js"
+    "tests/unit/rop4/rop4-native-p2.test.js",
+    "tests/unit/rop4/rop4-routes.test.js",
+    "tests/unit/rop4/rop4-domain-p1.test.js",
+    "tests/unit/rop4/rop4-domain-p7.test.js",
+    "tests/unit/rop4/rop4-domain-p3.test.js"
    ],
    "why": "effect-renderer (33): ops20/21+op93+op25 draw; 2 of 35 sprites draw in boot, rest dark-honest. tokenroutes (15) + argrole (6): loader-range census, C stays 0. sprite-positions (6): buildable reversal, no build. frameadj (10): BLOCKED on the Eff enable [sp+0xa8]. Known-open: op66 [0x39a]/[0x3a0]."
   },
@@ -372,8 +372,8 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-gameover.test.js",
-    "tests/rop4-gameoverkinds.test.js"
+    "tests/unit/rop4/rop4-domain-p3.test.js",
+    "tests/unit/rop4/rop4-domain-p3.test.js"
    ],
    "why": "Binary-read pin (w32): singleton kind (no operand, fixed def/img, zeroed column/frame/mode), per-column bounds fixture, op111 same-chunk continue -> SetSwitchEndOn @0x93020 -> ChangeFrame (2,0xd) quicksave tail. Gallery endings 35..39 take ColEnd frame 8, not this overlay."
   },
@@ -385,7 +385,7 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-four-endings.test.js"
+    "tests/unit/rop4/rop4-vm-fast-p2.test.js"
    ],
    "why": "rop4-four-endings (8): complement derived live, one DEAD class per id. Faithful-absence, same shape as rop4-failclosed."
   },
@@ -399,12 +399,12 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-gallery-wired.test.js",
-    "tests/rop4-hub-faithful.test.js",
-    "tests/rop4-collection.test.js",
-    "tests/rop4-collectdetail-faithful.test.js"
+    "tests/unit/rop4/rop4-native-p2.test.js",
+    "tests/unit/rop4/rop4-domain-p3.test.js",
+    "tests/unit/rop4/rop4-vm-fast-p1.test.js",
+    "tests/unit/rop4/rop4-domain-p2.test.js"
    ],
-   "why": "WIRED (gallery job 2026-09-19): model reads the same bits (collection.js); render/gallery.js paints the 12-cell page at LIVE halves (states 1/0/4, tabs 9..12, nav, back, count, gauges-job bar) with cell/chrome art FAIL CLOSED BY NAME (UI-auto namespace unstaged); ui/gallery.js touches (tab re-filter, seen-write 2, CollectDetail STATE). App mount still absent (app.js owned elsewhere) — exact DIFF reported in .analysis/rop4/spec-content/gallery-mount.md. CollectDetail (2,6) compared 2026-09-19 by tests/rop4-collectdetail-faithful.test.js (scene 6 blob 5040..5611, 20 comps; title %02d. + CSV table [0xa8]->[0x30] stride 24; locked copy table2 [+0x1c]; art tailU16 for 7 endings; SetSwitchEnd(id,2) @0x5397c on open; live anchors W/2+24,H/2-62 etc.; touch table comps 4..15) - port: absent, the gallery cell tap is swallowed. Move back means: the row returns to UNCOMPARED with tests [] — the reader speaks and nothing on screen listens."
+   "why": "WIRED (gallery job 2026-09-19): model reads the same bits (collection.js); render/gallery.js paints the 12-cell page at LIVE halves (states 1/0/4, tabs 9..12, nav, back, count, gauges-job bar) with cell/chrome art FAIL CLOSED BY NAME (UI-auto namespace unstaged); ui/gallery.js touches (tab re-filter, seen-write 2, CollectDetail STATE). App mount still absent (app.js owned elsewhere) — exact DIFF reported in .analysis/rop4/spec-content/gallery-mount.md. CollectDetail (2,6) compared 2026-09-19 by tests/unit/rop4/rop4-domain-p2.test.js (scene 6 blob 5040..5611, 20 comps; title %02d. + CSV table [0xa8]->[0x30] stride 24; locked copy table2 [+0x1c]; art tailU16 for 7 endings; SetSwitchEnd(id,2) @0x5397c on open; live anchors W/2+24,H/2-62 etc.; touch table comps 4..15) - port: absent, the gallery cell tap is swallowed. Move back means: the row returns to UNCOMPARED with tests [] — the reader speaks and nothing on screen listens."
   },
   {
    "address": "ProfileBase frame 5 (ctor @0xc4874, uiScene 5_COLLEC_PRO02): reads CharMenu CM_GetCharIndex @0x4fb40, bank gd+0x2ce (2-bit MSB, GetSwitchProfile @0x908d0, GetCountEnableProfile @0x908f0, guard 0x59); CSVData 4/9 @0xc4794/@0xc47a0; art df(2138+c)_0 comp 8 / df(2147+c)_0 comp 9; live W/2, H/2 @0xc435c/@0xc4360; touch @0xc3b98 comps 5/6/7 -> (5,7)/(5,8)/(5,9), 11..20 item, 21 detail (2,6), 22 back (3,4), 23 close (4,2)",
@@ -414,7 +414,7 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-profile-costume-faithful.test.js"
+    "tests/unit/rop4/rop4-native-p3.test.js"
    ],
    "why": "ProfileBase (2,5)/(5,4) fully decoded against native binary words (rop4-profile-costume-faithful, 18); port renderer and state model absent (port: absent; defect pinned green). Move back means: the row returns to UNCOMPARED with tests [] - the profile frame unlocated again."
   },
@@ -426,7 +426,7 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-profile-costume-faithful.test.js"
+    "tests/unit/rop4/rop4-native-p3.test.js"
    ],
    "why": "CostumePageList (2,17) fully decoded against native binary words (rop4-profile-costume-faithful, 18); port renderer and state model absent (port: absent; defect pinned green). Move back means: the row returns to UNCOMPARED with tests [] - the costume frame unlocated again."
   },
@@ -440,8 +440,8 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-credits-source.test.js",
-    "tests/credits-ending-faithful.test.js"
+    "tests/unit/rop4/rop4-vm-fast-p1.test.js",
+    "tests/unit/rop1/rop1-native-p1.test.js"
    ],
    "why": "credits-source (13): source + mechanics FAITHFUL. credits-ending (20): roll timing/thresholds + ending text across packs, verdict NOT FAITHFUL (GREEN-wrong docs). Only ending 35 pairs the roll with its unlock (bank:455:F0)."
   },
@@ -457,7 +457,7 @@
    "matrix": "pack4/save ASSERTED-PRESENT-ONLY",
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-save-faithful.test.js"
+    "tests/unit/rop4/rop4-domain-p6.test.js"
    ],
    "why": "rop4-save-faithful (8): FAITHFUL (pack-1 outcome) -- export IS the codec, no disagreeing caller keys; exact situ-B spelling, silent-default vs throw per lane, width enforcement, restore-effect pins. One latent naming drift (situBBytes4 vs situBBytes) pinned loud, never live."
   },
@@ -474,9 +474,9 @@
    "matrix": "pack4/audio ASSERTED-PRESENT-ONLY",
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-audio.test.js",
-    "tests/rop4-mobileaudio.test.js",
-    "tests/rop4-audio-faithful.test.js"
+    "tests/unit/rop4/rop4-domain-p1.test.js",
+    "tests/unit/rop4/rop4-domain-p5.test.js",
+    "tests/unit/rop4/rop4-native-p1.test.js"
    ],
    "why": "87/87 records present + Ogg-valid + byte-exact spots; BGM/SFX bounds from the loader not the corpus; every op108/op109 corpus operand lands on a record. Playback mute gates via roomofprey4.profile 11-byte row."
   },
@@ -490,8 +490,8 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-parity-ui-option.test.js",
-    "tests/rop4-options-screen-built.test.js"
+    "tests/unit/rop4/rop4-native-parity-p2.test.js",
+    "tests/unit/rop4/rop4-native-p3.test.js"
    ],
    "why": "COMPARED: the Option frame (frame 27, scene 15) replayed frame by frame against the shipped frame under Unicorn (frames-opt_*.json: toggles, sliders, back, commit requests)."
   },
@@ -503,11 +503,11 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-parity-notebook-colend.test.js",
-    "tests/rop4-parity-notebook-mission.test.js",
-    "tests/rop4-parity-notebook-keyword.test.js",
-    "tests/rop4-options-gauges-hud-faithful.test.js",
-    "tests/rop4-gauges-wired.test.js"
+    "tests/unit/rop4/rop4-native-parity-p1.test.js",
+    "tests/unit/rop4/rop4-native-parity-p1.test.js",
+    "tests/unit/rop4/rop4-native-parity-p1.test.js",
+    "tests/unit/rop4/rop4-domain-p5.test.js",
+    "tests/unit/rop4/rop4-native-p2.test.js"
    ],
    "why": "COMPARED: ColEnd (CE_DrawAchievement @0xd3600), Mission (CM_DrawAchievement @0x5265c) and Keyword (KW_DrawAchievement @0xa6348) are native frames on the frame host; their frame fixtures (tests/fixtures/rop4-parity-notebook-a / -b: df2185_0 .. df2187_0 gauge draws among every op) are replayed op by op against the shipped frames."
   },
@@ -519,7 +519,7 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-op29expiry.test.js"
+    "tests/unit/rop4/rop4-domain-p5.test.js"
    ],
    "why": "Table-geometry assert (0x8ae14+29*4 == @0x8ae88) + widths + single reachable arming site + session drive. Closes the banked-never-fired UNKNOWN. Display side (drawTimer analogue) unlocated -- see timer-display-hud."
   },
@@ -531,8 +531,8 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-parity-ui-hud2.test.js",
-    "tests/rop4-timer-hud-faithful.test.js"
+    "tests/unit/rop4/rop4-native-parity-p2.test.js",
+    "tests/unit/rop4/rop4-domain-p7.test.js"
    ],
    "why": "COMPARED: GameData::DrawTimer @0x92214 (name of a non-hero user, then ALWAYS the timer @0x965b8) replayed frame by frame (hud2 timer_* scenarios: sprite, strip digits, wall clock, zero handoff). src/render/rop4/timerhud.js still serves the minigame / QTE lanes."
   },
@@ -544,10 +544,10 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-drawarms.test.js",
-    "tests/rop4-drawarms2.test.js",
-    "tests/rop4-argrole.test.js",
-    "tests/rop4-cg.test.js"
+    "tests/unit/rop4/rop4-domain-p2.test.js",
+    "tests/unit/rop4/rop4-domain-p2.test.js",
+    "tests/unit/rop4/rop4-domain-p1.test.js",
+    "tests/unit/rop4/rop4-domain-p1.test.js"
    ],
    "why": "drawarms (8) + drawarms2 (9): staged w/ loaders incl. the TitleFrame state-20 arm @0xcd224; paint open. argrole (6): 23 STAGED, 7+6 banners REACHABLE-UNPROVEN. cg: 35 records / 166 children census."
   },
@@ -559,72 +559,72 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-failclosed.test.js"
+    "tests/unit/rop4/rop4-domain-p2.test.js"
    ],
    "why": "rop4-failclosed (5): 15 native-case ids pinned fail-closed with 0/0 sites -- faithful-absence, never guessed paint."
   },
   {
    "address": "FS_SaveGameData @0x8efc0, FS_SaveDGameData @0x8eb30 (5506B dg_o%02d), FS_SaveCommonDGameData @0x8e26c (106B cdg_h), FS_SaveSlotEventData @0x8e870 (5439B se_h%02d), FS_SaveKGameData @0x8ef00 (9B kg_b%02d); load sequence @0x8fcf4; 3 slots @0xc84d8; DES transport @0x3edb8/@0x3ed00",
-   "compared_by": "tests/rop4-save-record-faithful.test.js: native record words @0x8efc0/@0x8eb30 pinned; 10 records, 3 slots, load order @0x8fcf4, map entry handoff @0xb9ad4; 9 defects D1-D9 pinned green",
+   "compared_by": "tests/unit/rop4/rop4-domain-p6.test.js: native record words @0x8efc0/@0x8eb30 pinned; 10 records, 3 slots, load order @0x8fcf4, map entry handoff @0xb9ad4; 9 defects D1-D9 pinned green",
    "entry": "seam key agreement (save + dialogue + select + audio + minigame wiring)",
    "headless": [],
    "id": "seam-key-symmetry",
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/seam-key-agreement.test.js",
-    "tests/rop4-save-record-faithful.test.js"
+    "tests/unit/platform/platform-shell-host.test.js",
+    "tests/unit/rop4/rop4-domain-p6.test.js"
    ],
    "why": "COMPARED (rop4-save-record-faithful, 19): native record words @0x8efc0/@0x8eb30 pinned; 10 records, 3 slots, load order @0x8fcf4, map entry handoff @0xb9ad4; 9 defects D1-D9 pinned green."
   },
   {
    "address": "MiniMap entries @0xb4368/@0xb4640/@0xb4290/@0xb41f4/@0xb41e4/@0xb47b8/@0xb41d8/@0xb4214; key stubs @0xb41d0/@0xb41d4; frame (2,15)",
-   "compared_by": "tests/rop4-named-chrome-faithful.test.js: MiniMap::PreRender @0xb4640 background 0xff6e685c, PostRender @0xb4368 comp 8 action check, font colors 0x00222222/0x00cbc4ba, title (W/2-98, H/2+72), desc (W/2-98, H/2+89), marker frame 4 at (W/2-59, H/2-63); defect: pack 4 has no minimap renderer in src/render/rop4/",
+   "compared_by": "tests/unit/rop4/rop4-native-p3.test.js: MiniMap::PreRender @0xb4640 background 0xff6e685c, PostRender @0xb4368 comp 8 action check, font colors 0x00222222/0x00cbc4ba, title (W/2-98, H/2+72), desc (W/2-98, H/2+89), marker frame 4 at (W/2-59, H/2-63); defect: pack 4 has no minimap renderer in src/render/rop4/",
    "entry": "minimap frame (close trigger + visit bank + chrome)",
    "headless": [],
    "id": "minimap-frame",
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-minimap.test.js",
-    "tests/rop4-menuframes.test.js",
-    "tests/rop4-named-chrome-faithful.test.js",
-    "tests/rop4-minimap-frame-faithful.test.js"
+    "tests/unit/rop4/rop4-domain-p5.test.js",
+    "tests/unit/rop4/rop4-vm-fast-p2.test.js",
+    "tests/unit/rop4/rop4-native-p3.test.js",
+    "tests/unit/rop4/rop4-native-p3.test.js"
    ],
    "why": "rop4-minimap-frame-faithful (16): MiniMap ctor @0xb49b8, scene 11 (14 comps), Init @0xb47b8 (Table 9 df1591_0 pitch 12: markerX/Y +0x08/+0x0a, guard -1 @0xb45c8; Table 10 df1592_0 pitch 8 by saveByte4), map image 0x88c+mapId-1 (df2188_0..df2194_0 178x116), marker df2195_0 24x18 frame 4 at (W/2-59+mx, H/2-63+my), room name at (W/2+5, H/2-80), visited stamp SetMiniMapSwitch @0x92dfc to gd+0x16AE with ZERO draw readers (effect, not state; mission 19 trigger), touch: comp 12 only -> close motion 0xe + SFX 0x652 -> ReturnFrame POP @0x4a138 (rooms/floors not tappable); port: absent (no renderer, bank unmodelled, records unserved). COMPARED (rop4-named-chrome-faithful): PreRender @0xb4640 background 0xff6e685c, PostRender @0xb4368 comp 8 action check, font colors 0x00222222/0x00cbc4ba, title (W/2-98, H/2+72), desc (W/2-98, H/2+89), marker frame 4 (W/2-59, H/2-63). Port has no minimap renderer in src/render/rop4/. Previous: costing job only."
   },
   {
    "address": "CharMenu hub (2,4): ctor @0x50fdc, body @0x4faec; touch @0x507cc (PC+8 table @0x507fc, DEFAULT @0x50854); bank gd+0x1848 @0x50218/@0x5021c; GetCountEnableChar @0x9027c; pitch 0x48 @0x50b2c on live W/2 @0x50b3c; names LoadGbm 0x85A+code @0x5024c/@0x50250",
-   "compared_by": "tests/rop4-mission-frame-faithful.test.js: mission frame (5,9) opened from hub comp 7 @0x508dc; port: placeholder (ROP4_CHARHUB_LANDINGS_ROP4['5,9'])",
+   "compared_by": "tests/unit/rop4/rop4-native-p3.test.js: mission frame (5,9) opened from hub comp 7 @0x508dc; port: placeholder (ROP4_CHARHUB_LANDINGS_ROP4['5,9'])",
    "entry": "collection hub paint + touch (title row 1 -> (2,4); tabs 5/6/7 -> (5,7)/(5,8)/(5,9), 8 -> (2,17), 9/12 reader @0x908f0 -> (2,5)|locked popup @0x4fd80, 10/11 arrows, 0x17 back)",
    "headless": [],
    "id": "charmenu-hub-paint",
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-charhub-paint.test.js",
-    "tests/rop4-charhub-touch.test.js",
-    "tests/rop4-hub-faithful.test.js",
-    "tests/rop4-mission-frame-faithful.test.js"
+    "tests/unit/rop4/rop4-domain-p1.test.js",
+    "tests/unit/rop4/rop4-native-p2.test.js",
+    "tests/unit/rop4/rop4-domain-p3.test.js",
+    "tests/unit/rop4/rop4-native-p3.test.js"
    ],
    "why": "BUILT 2026-09-19 (charhub-build.md): src/render/rop4/charhub.js paints the 9 frameless prolist cells at pitch 0x48 centred on LIVE W/2 with the gd+0x1848 READER gate, buttons 2..7 at blob UI-list positions (blob offsets re-decoded byte-exact); src/ui/rop4/charhub.js resolves every @0x507cc comp slot-for-slot against the binary. Hub art (df2138..2146, scene-4 chrome) UNSTAGED -> fails closed by name; blank canvas scores 0. The GotoCharacterMenu in-game submenu stays charactermenu.js's own surface (@0x975e0). Mission frame (5,9) sibling landing pinned port: placeholder via rop4-mission-frame-faithful. Move back means: the row returns to UNCOMPARED with tests [] - hub modules deleted, row 1 back on the named placeholder."
   },
   {
    "address": "Timeline frame (2,14); native routine UNLOCATED",
-   "compared_by": "tests/rop4-timeline-qte-faithful.test.js: CreateFrame @0x97f88 case 14 (base 0x97fb4) -> Timeline::Timeline @0xccba4, Init @0xcc90c 5 tabs [1,2,0,4,6] unlocked via gd+0x58..0x5c, 165-word bank gd+0x16b8, TL_DrawTime @0xcbddc live halves (W/2-92, pitch 23), detail box (W/2-100, H/2+77), paging +/-6 comps 11/105; port: absent (unbuilt-timeline)",
+   "compared_by": "tests/unit/rop4/rop4-domain-p7.test.js: CreateFrame @0x97f88 case 14 (base 0x97fb4) -> Timeline::Timeline @0xccba4, Init @0xcc90c 5 tabs [1,2,0,4,6] unlocked via gd+0x58..0x5c, 165-word bank gd+0x16b8, TL_DrawTime @0xcbddc live halves (W/2-92, pitch 23), detail box (W/2-100, H/2+77), paging +/-6 comps 11/105; port: absent (unbuilt-timeline)",
    "entry": "timeline frame",
    "headless": [],
    "id": "timeline-frame",
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-timeline-qte-faithful.test.js"
+    "tests/unit/rop4/rop4-domain-p7.test.js"
    ],
    "why": "COMPARED with port: absent (rop4-timeline-qte-faithful): CreateFrame @0x97f88 case 14 -> Timeline ctor @0xccba4, Init @0xcc90c 5 character tabs, gd+0x58..0x5c unlock reader, gd+0x16b8 165-word bank, live-halves layout (W/2-92, pitch 23px, detail at W/2-100, H/2+77), comps 11/105 paging +/-6. Port: ABSENT (CHARMENU_FAIL_CLOSED_ROP4[10] = 'menu:unbuilt-timeline', no renderer in src/render/rop4/). Move back means: row returns to UNCOMPARED with tests []."
   },
   {
    "address": "cond-11 / QTE presenter UNLOCATED (playthrough parks at QTE)",
-   "compared_by": "tests/rop4-timeline-qte-faithful.test.js: op38 @0x8b6e4 live display halves [glob+0x98] -> QTE ctor @0xc5788, QTE::init @0xc55cc live anchor (x*scaleX)/32+origX, 4 sprite layers def 2180/container 2174 via QTE::draw @0xc4a7c, keyPressed @0xc5068 PC+8 jump table @0xc5088, verdict getProcEvtNum @0xc49d0, FreeQTE @0x8482c; port: absent-paint",
+   "compared_by": "tests/unit/rop4/rop4-domain-p7.test.js: op38 @0x8b6e4 live display halves [glob+0x98] -> QTE ctor @0xc5788, QTE::init @0xc55cc live anchor (x*scaleX)/32+origX, 4 sprite layers def 2180/container 2174 via QTE::draw @0xc4a7c, keyPressed @0xc5068 PC+8 jump table @0xc5088, verdict getProcEvtNum @0xc49d0, FreeQTE @0x8482c; port: absent-paint",
    "entry": "QTE presentation (prompts, windows, verdicts)",
    "headless": [
     "rop4-playthrough-ending-12 (lane: parks at QTE, records where real input stands)"
@@ -633,9 +633,9 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-timeline-qte-faithful.test.js"
+    "tests/unit/rop4/rop4-domain-p7.test.js"
    ],
-   "why": "Unicorn-replayed (tests/rop4-parity-qte.test.js): the shipped QTE object (init, proc/incFrm, Touch_Proc, keyPressed, draw). Wired on the event frame (src/ui/rop4/qtehost.js): op38 creates it over the camera view rect, EventMgr::Process polls it, touches test the GameFrame rectangle, keys use the translateCode masks, the verdict resolves the VM park (da/db)."
+   "why": "Unicorn-replayed (tests/unit/rop4/rop4-native-parity-p1.test.js): the shipped QTE object (init, proc/incFrm, Touch_Proc, keyPressed, draw). Wired on the event frame (src/ui/rop4/qtehost.js): op38 creates it over the camera view rect, EventMgr::Process polls it, touches test the GameFrame rectangle, keys use the translateCode masks, the verdict resolves the VM park (da/db)."
   },
   {
    "address": "v4 baseline (v6 host geometry pending W3/W5): dex sx240 @248306 / sy400 @248316 equivalents live-read per paint/tap (pack-4 LCD 400x240); clamps per-APK",
@@ -647,7 +647,7 @@
    "matrix": "pack4/fitGeometry ASSERTED-PRESENT-ONLY",
    "status": "COMPARED",
    "tests": [
-    "tests/fit-geometry-faithful.test.js"
+    "tests/unit/rop1/rop1-core-fast-p1.test.js"
    ],
    "why": "fit-geometry-faithful (5): pack-4 400x240 vs packs 1-3 240x400; shell matches with zero disagreements. Never bake a device-derived value: display halves read live everywhere."
   },
@@ -662,8 +662,8 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-parity-ui-route.test.js",
-    "tests/rop4-parity-ui-blit.test.js"
+    "tests/unit/rop4/rop4-native-parity-p2.test.js",
+    "tests/unit/rop4/rop4-parity.test.js"
    ],
    "why": "COMPARED: the native route screen (src/ui/rop4/routehost.js on the event frame) replayed frame by frame against the shipped EventMgr under Unicorn (rows 0/5/9/13/20, keys with the alternate pad codes, wrap, arrows, OK, early input, fade, the CheckAndDoEvent(-1, dst) answer), plus the painted playfield against the guest framebuffer; the 90 degree drawRegionRoatate leaf @0x64b74 reproduces 222 native vectors. The stroke bars of src/render/rop4/routeselect.js are no longer used by the page."
   },
@@ -675,7 +675,7 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-parity-ui-hud2.test.js"
+    "tests/unit/rop4/rop4-native-parity-p2.test.js"
    ],
    "why": "COMPARED: the icon at the side bar, the comp 6 / 7 switch (cursor type cells through src/game/rop4/cursortype4.js) and the delivery drop replayed against the shipped GameFrame (hud2 item_* scenarios, cursor cells after every input)."
   },
@@ -687,7 +687,7 @@
    "matrix": null,
    "status": "COMPARED",
    "tests": [
-    "tests/rop4-parity-ui-hud2.test.js"
+    "tests/unit/rop4/rop4-native-parity-p2.test.js"
    ],
    "why": "COMPARED: the hold counter, the early release, the drag-out cancel and the QuickSave request replayed against the shipped frame (hud2 qs_* scenarios)."
   }

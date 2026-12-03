@@ -8,135 +8,48 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  FakeAudio,
+  createFakeDocument,
+  createFakeImageClass,
+  createLocalFetch,
+  createMemoryStorage,
+} from './dom-canvas-stub.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-class FakeContext {
-  constructor() {
-    this.fillStyle = '';
-    this.strokeStyle = '';
-    this.globalAlpha = 1;
-    this.lineWidth = 1;
-    this.textAlign = '';
-    this.font = '';
-    this.imageSmoothingEnabled = false;
-  }
-  save() {}
-  restore() {}
-  beginPath() {}
-  rect() {}
-  clip() {}
-  translate() {}
-  scale() {}
-  arc() {}
-  fill() {}
-  strokeRect() {}
-  fillRect() {}
-  drawImage() {}
-  fillText() {}
-  putImageData() {}
-  getImageData(x, y, w, h) {
-    return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
-  }
-  createImageData(w, h) {
-    return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
-  }
-}
-
-class FakeElement {
-  constructor(id) {
-    this.id = id;
-    this.children = [];
-    this.listeners = new Map();
-    this.hidden = false;
-    this.disabled = false;
-    this.textContent = '';
-    this.innerHTML = '';
-    this.parentNode = null;
-    this.dataset = {};
-  }
-  setAttribute() {}
-  getAttribute() { return null; }
-  append(...nodes) {
-    for (const node of nodes) {
-      if (node === null || node === undefined) continue;
-      node.parentNode = this;
-      this.children.push(node);
+function readPngDims(value) {
+  try {
+    const pathname = new URL(String(value), 'http://127.0.0.1/').pathname;
+    const b = fs.readFileSync(path.join(ROOT, 'public', pathname.replace(/^\/+/, '')));
+    if (b.length >= 24 && b.readUInt32BE(0) === 0x89504E47) {
+      return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
     }
+  } catch {
+    // fallback to default 0x0
   }
-  addEventListener(kind, fn) {
-    if (!this.listeners.has(kind)) this.listeners.set(kind, []);
-    this.listeners.get(kind).push(fn);
-  }
-  getBoundingClientRect() { return { left: 0, top: 0, width: 240, height: 400 }; }
-}
-
-class FakeCanvas extends FakeElement {
-  constructor() {
-    super('game');
-    this.width = 240;
-    this.height = 400;
-    this.context2d = new FakeContext();
-    this.context2d.canvas = this;
-  }
-  getContext() { return this.context2d; }
+  return null;
 }
 
 export async function bootRoP2Host() {
-  const elements = new Map();
-  const canvas = new FakeCanvas();
-  const docListeners = new Map();
-  const doc = {
-    getElementById: (id) => {
-      if (id === 'game') return canvas;
-      if (!elements.has(id)) {
-        const element = new FakeElement(id);
-        // The production inspect mirror exists but is hidden in normal play;
-        // the tap router drops every canvas tap while it is visible.
-        element.hidden = id === 'rop2-notebook-panel';
-        elements.set(id, element);
-      }
-      return elements.get(id);
+  const { doc, canvas, docListeners } = createFakeDocument({
+    width: 240,
+    height: 400,
+    recordCalls: false,
+    onCreateElement: (element, id) => {
+      // The production inspect mirror exists but is hidden in normal play;
+      // the tap router drops every canvas tap while it is visible.
+      element.hidden = id === 'rop2-notebook-panel';
     },
-    createElement: (tag) => (tag === 'canvas' ? new FakeCanvas() : new FakeElement(tag)),
-    createTextNode: (text) => ({ text, parentNode: null }),
-    addEventListener: (kind, fn) => {
-      if (!docListeners.has(kind)) docListeners.set(kind, []);
-      docListeners.get(kind).push(fn);
-    },
-    hidden: false,
-    querySelector: () => null,
-    exitFullscreen: () => Promise.resolve(),
-    fullscreenElement: null,
-    documentElement: { requestFullscreen: () => Promise.resolve(), dataset: {}, setAttribute() {} },
-  };
-  const store = new Map();
+  });
+  const { localStorage } = createMemoryStorage();
   const rafCallbacks = [];
   globalThis.location = { search: '?game=2', href: 'http://127.0.0.1/?game=2' };
   globalThis.document = doc;
   globalThis.window = { addEventListener: () => {} };
   globalThis.requestAnimationFrame = (cb) => { rafCallbacks.push(cb); return rafCallbacks.length; };
-  globalThis.localStorage = {
-    getItem: (key) => (store.has(key) ? store.get(key) : null),
-    setItem: (key, value) => { store.set(key, String(value)); },
-    removeItem: (key) => { store.delete(key); },
-  };
-  globalThis.fetch = async (url) => {
-    const pathname = new URL(String(url), 'http://127.0.0.1/').pathname;
-    const local = path.join(ROOT, 'public', pathname.replace(/^\/+/, ''));
-    let data;
-    try {
-      data = fs.readFileSync(local);
-    } catch {
-      return { ok: false, status: 404 };
-    }
-    return {
-      ok: true,
-      status: 200,
-      json: async () => JSON.parse(data.toString('utf-8')),
-      arrayBuffer: async () => data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength),
-    };
-  };
+  globalThis.localStorage = localStorage;
+  globalThis.fetch = createLocalFetch(path.join(ROOT, 'public'));
   globalThis.createImageBitmap = async (blob) => {
     try {
       const b = Buffer.from(await blob.arrayBuffer());
@@ -148,29 +61,11 @@ export async function bootRoP2Host() {
     }
     return { width: 8, height: 8 };
   };
-  globalThis.Image = class {
-    constructor() { this.width = 0; this.height = 0; this.onload = null; this.onerror = null; }
-    set src(value) {
-      try {
-        const pathname = new URL(String(value), 'http://127.0.0.1/').pathname;
-        const b = fs.readFileSync(path.join(ROOT, 'public', pathname.replace(/^\/+/, '')));
-        if (b.length >= 24 && b.readUInt32BE(0) === 0x89504E47) {
-          this.width = b.readUInt32BE(16);
-          this.height = b.readUInt32BE(20);
-        }
-      } catch {
-        // fallback
-      }
-      queueMicrotask(() => this.onload?.());
-    }
-  };
-  globalThis.Audio = class {
-    constructor() { this.loop = false; }
-    pause() {}
-    play() { return Promise.resolve(); }
-  };
+  globalThis.Image = createFakeImageClass(readPngDims);
+  globalThis.Audio = FakeAudio;
 
-  await import('../../src/app.js');
+  const { bootPack2 } = await import(`../../src/packs/rop2/index.js?__boot=${++globalThis.__ropBootSeq || (globalThis.__ropBootSeq = 1)}`);
+  void bootPack2();
 
   let now = 1000;
   let wall = Date.now();

@@ -83,10 +83,10 @@ function resolveMotion(sess, st) {
  *  wire real touchend -> the real UI session. Returns the shown-control rects. */
 async function buildStage(page, formId) {
   return page.evaluate(async ({ fid, design }) => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const fmod = await import('/src/ui/rop6/forms.js');
-    const scr = await import('/src/ui/rop6/screens.js');
-    const dlg = await import('/src/ui/rop6/dialogue.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const fmod = await import('/src/packs/rop6/ui/forms.js');
+    const scr = await import('/src/packs/rop6/ui/screens.js');
+    const dlg = await import('/src/packs/rop6/ui/dialogue.js');
     const res = await fetch('/assets6/containers/gameui.png');
     if (!res.ok) throw new Error(`rop6-mobile: cannot fetch gameui.png (${res.status})`);
     const bytes = new Uint8Array(await res.arrayBuffer());
@@ -191,8 +191,8 @@ async function realTap(page, dx, dy, store = '__r6') {
  *  session — the P6-AC contract `session.fieldTap({objectId})`. */
 async function buildFieldStage(page) {
   return page.evaluate(async ({ design }) => {
-    const fld = await import('/src/render/rop6/field.js');
-    const ft = await import('/src/ui/rop6/fieldtap.js');
+    const fld = await import('/src/packs/rop6/render/field.js');
+    const ft = await import('/src/packs/rop6/ui/field-tap.js');
     const res = await fetch('/assets6/blobs/slm.png/1_1.bin');
     if (!res.ok) throw new Error(`rop6-mobile: cannot fetch 1_1.bin (${res.status})`);
     const parsed = fld.parseRoP6Field(new Uint8Array(await res.arrayBuffer()), 1);
@@ -362,13 +362,13 @@ const rop6MobileChoiceVm = {
   tags: ['mobile', 'choice', 'seam', 'vm', 'rop6', 'game6'],
   run: async (ctx) => {
     const [{ parseRoP6ScriptFile }, { decompressLzmaAlone }, { createRoP6Session, rop6ChunksFromDecode }, { parseFttContainer, decodeFttEntry }, { parseRoP6Forms }, dlg, sMod] = await Promise.all([
-      import('../../src/game/rop6/script.js'),
-      import('../../src/game/rop5/lzma.js'),
-      import('../../src/game/rop6/vm.js'),
-      import('../../src/render/rop6/ftt.js'),
-      import('../../src/ui/rop6/forms.js'),
-      import('../../src/ui/rop6/dialogue.js'),
-      import('../../src/ui/rop6/screens.js'),
+      import('../../src/packs/rop6/core/script.js'),
+      import('../../src/platform/primitives/lzma.js'),
+      import('../../src/packs/rop6/core/vm.js'),
+      import('../../src/platform/primitives/ftt-container.js'),
+      import('../../src/packs/rop6/ui/forms.js'),
+      import('../../src/packs/rop6/ui/dialogue.js'),
+      import('../../src/packs/rop6/ui/screens.js'),
     ]);
     const A6 = path.join(ROOT, 'public', 'assets6');
     const cbin = fs.readFileSync(path.join(A6, 'blobs', 'script000.png', 'container.bin'));
@@ -451,11 +451,11 @@ const rop6MobileChoiceVm = {
  *  `src/ui/rop6` modules running IN THE PAGE over the real gameui bytes. */
 async function buildAbsStage(page, formId, mode) {
   return page.evaluate(async ({ fid, md, design }) => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const fmod = await import('/src/ui/rop6/forms.js');
-    const scr = await import('/src/ui/rop6/screens.js');
-    const cos = await import('/src/ui/rop6/costume.js');
-    const menus = await import('/src/ui/rop6/menus.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const fmod = await import('/src/packs/rop6/ui/forms.js');
+    const scr = await import('/src/packs/rop6/ui/screens.js');
+    const cos = await import('/src/packs/rop6/ui/costume.js');
+    const menus = await import('/src/packs/rop6/ui/menus.js');
     const res = await fetch('/assets6/containers/gameui.png');
     if (!res.ok) throw new Error(`rop6-mobile: cannot fetch gameui.png (${res.status})`);
     const bytes = new Uint8Array(await res.arrayBuffer());
@@ -470,10 +470,11 @@ async function buildAbsStage(page, formId, mode) {
     const { forms } = fmod.parseRoP6Forms(dec.get('/0'), blobs);
     const form = forms[fid - 1];
 
-    let root; let store = null; let tapFn; let episode = null; let windowKP = null; let catalogInfo = null; let windowMenuRec = null; let episodeStart = null; let missionDragFn = null;
+    let root; let absForm = null; let store = null; let tapFn; let episode = null; let windowKP = null; let catalogInfo = null; let windowMenuRec = null; let episodeStart = null; let missionDragFn = null;
     if (md === 'costume') {
       store = cos.createRoP6CostumeStore({ charCount: 1 });
-      root = cos.mountRoP6CostumeScreen(form, { store, charIndex: 0 });
+      root = cos.mountRoP6CostumeScreen(form, { store, charIndex: 0, formBytes: blobs[fid - 1] });
+      absForm = root.form;
       tapFn = (x, y) => root.tapCostume(x, y);
     } else if (md === 'menu') {
       root = menus.mountRoP6MenuScreen(form, { formBytes: blobs[fid - 1] }); // [p6-VPF] F2: rows tap ANCHORED
@@ -486,9 +487,9 @@ async function buildAbsStage(page, formId, mode) {
       // closeIngameMenu dispatches IngameClose @0x15e13c and the mode-4
       // DEFAULT leg returns state 4 = the scene).
       root = menus.mountRoP6MenuScreen(form, { formBytes: blobs[fid - 1] }); // [p6-VPF] F2: rows tap ANCHORED
-      const vmod = await import('/src/game/rop6/vm.js');
-      const smod = await import('/src/game/rop6/script.js');
-      const lz2 = await import('/src/game/rop5/lzma.js');
+      const vmod = await import('/src/packs/rop6/core/vm.js');
+      const smod = await import('/src/packs/rop6/core/script.js');
+      const lz2 = await import('/src/platform/primitives/lzma.js');
       const sres = await fetch('/assets6/blobs/script000.png/container.bin');
       if (!sres.ok) throw new Error(`rop6-mobile: cannot fetch script000 (${sres.status})`);
       const sbytes = new Uint8Array(await sres.arrayBuffer());
@@ -515,8 +516,8 @@ async function buildAbsStage(page, formId, mode) {
       // session. Loaded progress (a stand-in for the save's GS+0x31663 clear
       // pool over an OPENED episode, EpiState 2 @0x19a940): episode 1's
       // first 8 ordinal missions.
-      const tb = await import('/src/game/rop6/tables.js');
-      const lz = await import('/src/game/rop5/lzma.js');
+      const tb = await import('/src/packs/rop6/core/tables.js');
+      const lz = await import('/src/platform/primitives/lzma.js');
       const xres = await fetch('/assets6/blobs/xlsx.png/container.bin');
       if (!xres.ok) throw new Error(`rop6-mobile: cannot fetch xlsx container (${xres.status})`);
       const xbytes = new Uint8Array(await xres.arrayBuffer());
@@ -579,11 +580,11 @@ async function buildAbsStage(page, formId, mode) {
       // @0x188e66). The session's startEpisode records the arm with the
       // sheet-read hub (s16@+0x14 @0x17644e); the REAL loop arm + the
       // side's first block run node-side in the case below.
-      const tb = await import('/src/game/rop6/tables.js');
-      const lz = await import('/src/game/rop5/lzma.js');
-      const sv = await import('/src/game/rop6/save.js');
-      const nt = await import('/src/game/rop6/net.js');
-      const os = await import('/src/game/rop6/offline-server.js');
+      const tb = await import('/src/packs/rop6/core/tables.js');
+      const lz = await import('/src/platform/primitives/lzma.js');
+      const sv = await import('/src/packs/rop6/core/save.js');
+      const nt = await import('/src/packs/rop6/core/net.js');
+      const os = await import('/src/packs/rop6/core/offline-server.js');
       const xres = await fetch('/assets6/blobs/xlsx.png/container.bin');
       if (!xres.ok) throw new Error(`rop6-mobile: cannot fetch xlsx container (${xres.status})`);
       const xbytes = new Uint8Array(await xres.arrayBuffer());
@@ -653,8 +654,8 @@ async function buildAbsStage(page, formId, mode) {
     } else if (md === 'episode') {
       // P6-X H7: the chapter-select list is built from the REAL shipped
       // xlsx.png sheet 15 through the runtime tables decoder (no synthetic rows).
-      const tb = await import('/src/game/rop6/tables.js');
-      const lz = await import('/src/game/rop5/lzma.js');
+      const tb = await import('/src/packs/rop6/core/tables.js');
+      const lz = await import('/src/platform/primitives/lzma.js');
       const xres = await fetch('/assets6/blobs/xlsx.png/container.bin');
       if (!xres.ok) throw new Error(`rop6-mobile: cannot fetch xlsx container (${xres.status})`);
       const xbytes = new Uint8Array(await xres.arrayBuffer());
@@ -674,14 +675,15 @@ async function buildAbsStage(page, formId, mode) {
       // P6-AM: the REAL catalogue. costume.png's 29 staged records through the
       // DataManager parser; row art loaded through the frozen assets loader and
       // painted to the canvas - real pixels, real taps.
-      const cmod = await import('/src/render/rop6/costume.js');
-      const amod = await import('/src/render/rop6/assets.js');
+      const cmod = await import('/src/packs/rop6/render/costume.js');
+      const amod = await import('/src/packs/rop6/resources/assets.js');
       const cinfo = new Uint8Array(await (await fetch('/assets6/blobs/costume.png/0.bin')).arrayBuffer());
       const crecs = [];
       for (let k = 0; k < 28; k += 1) crecs.push(new Uint8Array(await (await fetch('/assets6/blobs/costume.png/1_' + k + '.bin')).arrayBuffer()));
       const catalog = cmod.parseRoP6CostumeCatalog({ info: cinfo, records: crecs });
       store = cos.createRoP6CostumeStore({ charCount: 2 });
-      root = cos.mountRoP6CostumeScreen(form, { store, charIndex: 0, catalog });
+      root = cos.mountRoP6CostumeScreen(form, { store, charIndex: 0, catalog, formBytes: blobs[fid - 1] });
+      absForm = root.form;
       const loader = amod.createRop6AssetLoader({
         fetchBytes: async (rel) => new Uint8Array(await (await fetch('/assets6/' + rel)).arrayBuffer()),
         manifest: await (await fetch('/assets6/manifest.json')).json(),
@@ -703,8 +705,8 @@ async function buildAbsStage(page, formId, mode) {
       root = scr.roP6TalentSurface(form, { formBytes: blobs[fid - 1], infoBytes: dec.get('/0') });
       tapFn = (x, y) => root.tap(x, y);
     } else if (md === 'keypad-join') {
-      const bnd = await import('/src/ui/rop6/binder.js');
-      const kpm = await import('/src/ui/rop6/keypad.js');
+      const bnd = await import('/src/packs/rop6/ui/binder.js');
+      const kpm = await import('/src/packs/rop6/ui/keypad.js');
       root = scr.mountRoP6Screen(form);
       const els = bnd.rop6UiFormElements(blobs[fid - 1], dec.get('/0'), form);
       const nameOf = new Map(els.map((e) => [e.offset, e.name]));
@@ -728,8 +730,8 @@ async function buildAbsStage(page, formId, mode) {
       // 22 on row 4), and the options MainMenuBtn opens the shared popup
       // (form 3) — all through the real router modules over real bytes.
       // Cancel on the collection returns to the menu (the real edge).
-      const tb = await import('/src/game/rop6/tables.js');
-      const lz = await import('/src/game/rop5/lzma.js');
+      const tb = await import('/src/packs/rop6/core/tables.js');
+      const lz = await import('/src/platform/primitives/lzma.js');
       const xres = await fetch('/assets6/blobs/xlsx.png/container.bin');
       if (!xres.ok) throw new Error(`rop6-mobile: cannot fetch xlsx container (${xres.status})`);
       const xbytes = new Uint8Array(await xres.arrayBuffer());
@@ -794,9 +796,10 @@ async function buildAbsStage(page, formId, mode) {
       // nothing chosen yet, the router mounts form 31 (Create @0x1783a0
       // @0x17e144); taps run the CF module API through the router; the
       // stored chosen then skips forever (bne @0x17e11e).
-      const srm = await import('/src/ui/rop6/screenrate.js');
+      const srm = await import('/src/packs/rop6/ui/screen-rate.js');
       const route = scr.roP6ScreenRateRoute({ chosen: 0, serverFlag: 1, formBytes: blobs[fid - 1], infoBytes: dec.get('/0') });
       root = scr.mountRoP6Screen(form); // cells + paint only; taps run the route
+      absForm = route.mount.formAdj;
       tapFn = (x, y) => route.tap(x, y);
       window.__r6ScreenRate = {
         shown: route.shown,
@@ -821,13 +824,13 @@ async function buildAbsStage(page, formId, mode) {
       // (SetIngameCloseMot @0x15e504), a second button tap swallows (mot set
       // @0x15e508-16), step lands the close (CheckCloseMot @0x15e1b8), and
       // the toggle flips [Item+0x29] (ChangeItemToggleBut @0x15e44c).
-      const bmod = await import('/src/game/rop6/boot.js');
-      const vmod = await import('/src/game/rop6/vm.js');
-      const smod = await import('/src/game/rop6/script.js');
-      const tb = await import('/src/game/rop6/tables.js');
-      const lz2 = await import('/src/game/rop5/lzma.js');
-      const hmod = await import('/src/ui/rop6/hud.js');
-      const hpnt = await import('/src/render/rop6/hud-paint.js');
+      const bmod = await import('/src/packs/rop6/core/boot.js');
+      const vmod = await import('/src/packs/rop6/core/vm.js');
+      const smod = await import('/src/packs/rop6/core/script.js');
+      const tb = await import('/src/packs/rop6/core/tables.js');
+      const lz2 = await import('/src/platform/primitives/lzma.js');
+      const hmod = await import('/src/packs/rop6/ui/hud.js');
+      const hpnt = await import('/src/packs/rop6/render/hud-paint.js');
       const sres = await fetch('/assets6/blobs/script000.png/container.bin');
       if (!sres.ok) throw new Error(`rop6-mobile: cannot fetch script000 (${sres.status})`);
       const sbytes = new Uint8Array(await sres.arrayBuffer());
@@ -898,13 +901,13 @@ async function buildAbsStage(page, formId, mode) {
       // slot 0 (use-armed -> step -> the use tuple -> play.invenUse, which
       // fires nothing for script -1 @0x1596be); GoGame closes back through
       // play.invenClose ([0x29]=0, [0x2a]=0xff @0x159404-18).
-      const bmod = await import('/src/game/rop6/boot.js');
-      const vmod = await import('/src/game/rop6/vm.js');
-      const smod = await import('/src/game/rop6/script.js');
-      const tb = await import('/src/game/rop6/tables.js');
-      const lz2 = await import('/src/game/rop5/lzma.js');
-      const imod = await import('/src/ui/rop6/inven.js');
-      const ipnt = await import('/src/render/rop6/inven-paint.js');
+      const bmod = await import('/src/packs/rop6/core/boot.js');
+      const vmod = await import('/src/packs/rop6/core/vm.js');
+      const smod = await import('/src/packs/rop6/core/script.js');
+      const tb = await import('/src/packs/rop6/core/tables.js');
+      const lz2 = await import('/src/platform/primitives/lzma.js');
+      const imod = await import('/src/packs/rop6/ui/inventory-screen.js');
+      const ipnt = await import('/src/packs/rop6/render/inventory-painter.js');
       const sres = await fetch('/assets6/blobs/script000.png/container.bin');
       if (!sres.ok) throw new Error(`rop6-mobile: cannot fetch script000 (${sres.status})`);
       const sbytes = new Uint8Array(await sres.arrayBuffer());
@@ -987,13 +990,13 @@ async function buildAbsStage(page, formId, mode) {
       // loop's REAL pools (MissionMenu::__Init @0x1707d1), the title + sub
       // paint with ink, a viewport tap is the device no-op (zero OnAction
       // binds), and a CDP touch drag scrolls clamped (SetMaxLine @0x19cfe0).
-      const bmod = await import('/src/game/rop6/boot.js');
-      const vmod = await import('/src/game/rop6/vm.js');
-      const smod = await import('/src/game/rop6/script.js');
-      const tb = await import('/src/game/rop6/tables.js');
-      const lz2 = await import('/src/game/rop5/lzma.js');
-      const mmod = await import('/src/ui/rop6/mission.js');
-      const mpnt = await import('/src/render/rop6/mission-paint.js');
+      const bmod = await import('/src/packs/rop6/core/boot.js');
+      const vmod = await import('/src/packs/rop6/core/vm.js');
+      const smod = await import('/src/packs/rop6/core/script.js');
+      const tb = await import('/src/packs/rop6/core/tables.js');
+      const lz2 = await import('/src/platform/primitives/lzma.js');
+      const mmod = await import('/src/packs/rop6/ui/mission.js');
+      const mpnt = await import('/src/packs/rop6/render/mission-paint.js');
       const sres = await fetch('/assets6/blobs/script000.png/container.bin');
       if (!sres.ok) throw new Error(`rop6-mobile: cannot fetch script000 (${sres.status})`);
       const sbytes = new Uint8Array(await sres.arrayBuffer());
@@ -1067,14 +1070,14 @@ async function buildAbsStage(page, formId, mode) {
       // mount reads the session's REAL vmPrintState().backlog. Voice taps run
       // the two verbs on a REAL audio controller; close unmounts (writes
       // nothing @0x15d7cc/@0x15d84c) and the next talk tap advances.
-      const vmod = await import('/src/game/rop6/vm.js');
-      const smod = await import('/src/game/rop6/script.js');
-      const tb = await import('/src/game/rop6/tables.js');
-      const lz2 = await import('/src/game/rop5/lzma.js');
-      const amod = await import('/src/game/rop6/audio.js');
-      const bpnt = await import('/src/render/rop6/backlog-paint.js');
-      const bmod = await import('/src/ui/rop6/backlog.js');
-      const stp = await import('/src/game/rop6/stepper.js'); // [p6-VD] the 33 ms guest frame
+      const vmod = await import('/src/packs/rop6/core/vm.js');
+      const smod = await import('/src/packs/rop6/core/script.js');
+      const tb = await import('/src/packs/rop6/core/tables.js');
+      const lz2 = await import('/src/platform/primitives/lzma.js');
+      const amod = await import('/src/packs/rop6/core/audio.js');
+      const bpnt = await import('/src/packs/rop6/render/backlog-paint.js');
+      const bmod = await import('/src/packs/rop6/ui/backlog.js');
+      const stp = await import('/src/packs/rop6/core/stepper.js'); // [p6-VD] the 33 ms guest frame
       const sres = await fetch('/assets6/blobs/script000.png/container.bin');
       if (!sres.ok) throw new Error(`rop6-mobile: cannot fetch script000 (${sres.status})`);
       const sbytes = new Uint8Array(await sres.arrayBuffer());
@@ -1176,7 +1179,7 @@ async function buildAbsStage(page, formId, mode) {
     // Every wrapper spreads the mount, so `.form`/`.hitAt`/`.controls` are on it.
     const screen = root;
 
-    const abs = scr.rop6AbsoluteRects(form);
+    const abs = scr.rop6AbsoluteRects(absForm || form);
     const cells = screen.controls.map((c) => {
       const a = abs.get(c.offset);
       return { offset: c.offset, id16: c.id16, name: c.name ?? null, rect: a ? { x: a.x, y: a.y, w: a.w, h: a.h } : c.rect };
@@ -1703,7 +1706,11 @@ const rop6MobileCostumeCatalogTouch = {
     assert.equal(locked.length, 4, 'window = 4 bands of 162 px inside the 677-px area');
     assert.ok(locked.every((r) => r.locked && r.set === 100 && r.ink > 1000), `locked rows paint the fixed icon art: ${JSON.stringify(locked.map((r) => r.ink))}`);
     // (2) a REAL tap on row band 2 is LOCKED and writes nothing.
-    const t0 = await realTap(page, 460, 232);
+    const bands0 = await page.evaluate(() => window.__r6Catalog.root.rowBands(0));
+    assert.equal(bands0[0].left, 532, 'Wave 3 anchored costume catalog starts at x=532');
+    const b2x = (bands0[2].left + bands0[2].right) >> 1;
+    const b2y = bands0[2].y + (bands0[2].h >> 1);
+    const t0 = await realTap(page, b2x, b2y);
     assert.equal(t0.out.hit, 2312, 'the band point resolves to the head area through the real hit-test');
     assert.equal(t0.out.economy.action, 'locked');
     assert.equal(t0.out.economy.idx, 2);
@@ -1711,7 +1718,7 @@ const rop6MobileCostumeCatalogTouch = {
     // (3) host grant (the device seeds raw 2 in InitCosBuyableData @0x151f88)
     // and the SAME real tap equips.
     await page.evaluate(() => window.__r6.store.setCosBuyState(0, 0, 2, 2));
-    const t1 = await realTap(page, 460, 232);
+    const t1 = await realTap(page, b2x, b2y);
     assert.equal(t1.out.economy.action, 'equip');
     assert.equal(t1.out.economy.name, '올백 머리');
     const wear1 = await page.evaluate(() => Array.from(window.__r6.store.wear));
@@ -1737,8 +1744,8 @@ const rop6MobileCostumeCatalogTouch = {
     // (6) the buy leg: raw 1 -> the popup question, which offline is the named
     // server refusal — never a throw, never a grant, never an equip.
     await page.evaluate(() => window.__r6.store.setCosBuyState(0, 0, 3, 1));
-    const t3 = await realTap(page, 460, 232);
-    assert.equal(t3.out.economy.action, 'buy-question', 'window slid: band at x=460 now holds row 3');
+    const t3 = await realTap(page, b2x, b2y);
+    assert.equal(t3.out.economy.action, 'buy-question', `window slid: band at x=${b2x} now holds row 3`);
     assert.equal(t3.out.economy.refusal, 'rop6-ui-cos-buy-is-server-verdict');
     const wear2 = await page.evaluate(() => Array.from(window.__r6.store.wear));
     assert.deepEqual(wear2, [2, 0, 0, 0], 'the buy-question equips nothing (4 slots = 2 chars x 2 parts)');
@@ -1796,9 +1803,9 @@ const rop6MobileEpisodeLadderTouch = {
     assert.ok(t.ink[0] + t.ink[1] + t.ink[2] > 60, 'ink landed at the tap');
     // THE LOOP RUNS THE ROW'S FIRST BLOCK: real shipped script bytes.
     const [{ parseRoP6ScriptFile }, { decompressLzmaAlone }, { createRoP6Session, rop6ChunksFromDecode }] = await Promise.all([
-      import('../../src/game/rop6/script.js'),
-      import('../../src/game/rop5/lzma.js'),
-      import('../../src/game/rop6/vm.js'),
+      import('../../src/packs/rop6/core/script.js'),
+      import('../../src/platform/primitives/lzma.js'),
+      import('../../src/packs/rop6/core/vm.js'),
     ]);
     const cbin = fs.readFileSync(path.join(A6, 'blobs', 'script000.png', 'container.bin'));
     const chunks = rop6ChunksFromDecode(parseRoP6ScriptFile(cbin, { decompress: (p) => decompressLzmaAlone(p) }));
@@ -1928,7 +1935,7 @@ const rop6MobileSideUnlockTouch = {
     assert.ok(painted > 150, `the side row text painted: ${painted} lit px`);
     // THE REAL LOOP ARMS THE HUB AND RUNS THE SIDE'S FIRST BLOCK.
     const [{ createRoP6Boot, createRoP6PlayLoop }] = await Promise.all([
-      import('../../src/game/rop6/boot.js'),
+      import('../../src/packs/rop6/core/boot.js'),
     ]);
     const fetchJson = async (rel) => JSON.parse(fs.readFileSync(path.join(A6, rel), 'utf8'));
     const fetchBytes = async (rel) => new Uint8Array(fs.readFileSync(path.join(A6, rel)));
@@ -1945,8 +1952,13 @@ const rop6MobileSideUnlockTouch = {
     assert.equal(fire.fired, 113000, 'slot -1 fires the hub-113 band (@0x177a42-@0x177a44)');
     let st = null;
     let done = false;
+    const preloaded = new Set();
     for (let i = 0; i < 20000 && !done; i += 1) {
       st = loop.tick();
+      if (Number.isInteger(st.holdField) && !preloaded.has(st.holdField)) {
+        preloaded.add(st.holdField);
+        loop.preloadFieldBytes(new Uint8Array(fs.readFileSync(path.join(A6, 'blobs', 'slm.png', `1_${st.holdField}.bin`))), st.holdField);
+      }
       const w = st.waits || [];
       if (w.includes('text')) loop.advanceText();
       else if (w.includes('choice')) loop.answerChoice(0);
@@ -1995,9 +2007,9 @@ const rop6MobileMainMenuContinueTouch = {
     // (s16 SET_15[epi]+0x14 -> Map+8 @0x17644e) and the slot arms -1
     // (armMapFirstScript(-1) @0x17643c) — both on real bytes + the real vm.
     const [{ parseRoP6Tables }, { decompressLzmaAlone }, vm] = await Promise.all([
-      import('../../src/game/rop6/tables.js'),
-      import('../../src/game/rop5/lzma.js'),
-      import('../../src/game/rop6/vm.js'),
+      import('../../src/packs/rop6/core/tables.js'),
+      import('../../src/platform/primitives/lzma.js'),
+      import('../../src/packs/rop6/core/vm.js'),
     ]);
     const xbytes = fs.readFileSync(path.join(A6, 'blobs', 'xlsx.png', 'container.bin'));
     const xt = parseRoP6Tables(new Uint8Array(xbytes.buffer, xbytes.byteOffset, xbytes.byteLength), { decompress: (p) => decompressLzmaAlone(p) });
@@ -2005,7 +2017,7 @@ const rop6MobileMainMenuContinueTouch = {
     const hub = new DataView(s15.rows.buffer, s15.rows.byteOffset, s15.rows.byteLength).getInt16(1 * 28 + 20, true);
     assert.equal(hub, 31, 'episode 1 resumes at its hub map 31 (the false-arm Map+8 @0x17644e)');
     const cbin = fs.readFileSync(path.join(A6, 'blobs', 'script000.png', 'container.bin'));
-    const { parseRoP6ScriptFile } = await import('../../src/game/rop6/script.js');
+    const { parseRoP6ScriptFile } = await import('../../src/packs/rop6/core/script.js');
     const chunks = vm.rop6ChunksFromDecode(parseRoP6ScriptFile(cbin, { decompress: (p) => decompressLzmaAlone(p) }));
     const sess = vm.createRoP6Session({ chunks });
     const arm = sess.armMapFirstScript(-1);
@@ -2398,14 +2410,14 @@ const rop6MobileMissionTouch = {
  *  the costume screen. */
 async function buildAmBuyStage(page) {
   return page.evaluate(async ({ design }) => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const fmod = await import('/src/ui/rop6/forms.js');
-    const cos = await import('/src/ui/rop6/costume.js');
-    const pop = await import('/src/ui/rop6/popup.js');
-    const netm = await import('/src/game/rop6/net.js');
-    const cmod = await import('/src/render/rop6/costume.js');
-    const amod = await import('/src/render/rop6/assets.js');
-    const smod = await import('/src/render/rop6/sprite.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const fmod = await import('/src/packs/rop6/ui/forms.js');
+    const cos = await import('/src/packs/rop6/ui/costume.js');
+    const pop = await import('/src/packs/rop6/ui/popup.js');
+    const netm = await import('/src/packs/rop6/core/net.js');
+    const cmod = await import('/src/packs/rop6/render/costume.js');
+    const amod = await import('/src/packs/rop6/resources/assets.js');
+    const smod = await import('/src/packs/rop6/render/sprite.js');
     const res = await fetch('/assets6/containers/gameui.png');
     if (!res.ok) throw new Error(`rop6-am: cannot fetch gameui.png (${res.status})`);
     const bytes = new Uint8Array(await res.arrayBuffer());
@@ -2426,7 +2438,7 @@ async function buildAmBuyStage(page) {
     const store = cos.createRoP6CostumeStore({ charCount: 1 });
     const net = netm.createRoP6Net();
     const popupMount = pop.mountRoP6Popup(forms[2], blobs[2], dec.get('/0'));
-    const root = cos.mountRoP6CostumeScreen(form, { store, charIndex: 0, catalog, net, popupMount });
+    const root = cos.mountRoP6CostumeScreen(form, { store, charIndex: 0, catalog, net, popupMount, formBytes: blobs[19] });
     const loader = amod.createRop6AssetLoader({
       fetchBytes: async (rel) => new Uint8Array(await (await fetch('/assets6/' + rel)).arrayBuffer()),
       manifest: await (await fetch('/assets6/manifest.json')).json(),
@@ -2488,6 +2500,7 @@ async function buildAmBuyStage(page) {
         return openQ;
       },
       hasOpenQ: () => Boolean(openQ),
+      rowBands: (part) => root.rowBands(part),
       owned: (a, s) => store.getCosBuyState(0, a, s),
       seedBuyable: (a, s) => store.setCosBuyState(0, a, s, 1),
       exchanges: () => net.exchanges.map((e) => ({ task: e.task, result: e.result, url: e.url, cb: e.cb && e.cb.cb, point: e.json && e.json.result_point })),
@@ -2583,7 +2596,9 @@ const rop6MobileCostumeBuyTouch = {
     await page.evaluate(() => window.__r6.seedBuyable(0, 3));
     assert.equal(await page.evaluate(() => window.__r6.owned(0, 3)), 1);
     // (3) a REAL tap on row band 3 opens the question and grants nothing.
-    const t0 = await realTap(page, 620, 232);
+    const band3Cell = await page.evaluate(() => window.__r6.rowBands(0)[3]);
+    assert.equal(band3Cell.left, 1018, 'Wave 3 anchored costume buy row 3 starts at x=1018');
+    const t0 = await realTap(page, (band3Cell.left + band3Cell.right) >> 1, band3Cell.y + (band3Cell.h >> 1));
     assert.equal(t0.out.hit, 2312, 'the band point resolves to the head area through the real hit-test');
     assert.equal(t0.out.economy.action, 'buy-question');
     assert.equal(t0.out.economy.refusal, 'rop6-ui-cos-buy-is-server-verdict');
@@ -2683,18 +2698,18 @@ async function realDrag(page, pts) {
  *  `loop.invenMergePopClose`). */
 async function buildDragStage(page) {
   return page.evaluate(async ({ design }) => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const fmod = await import('/src/ui/rop6/forms.js');
-    const bmod = await import('/src/game/rop6/boot.js');
-    const vmod = await import('/src/game/rop6/vm.js');
-    const smod = await import('/src/game/rop6/script.js');
-    const tb = await import('/src/game/rop6/tables.js');
-    const lz2 = await import('/src/game/rop5/lzma.js');
-    const imod = await import('/src/ui/rop6/inven.js');
-    const ipnt = await import('/src/render/rop6/inven-paint.js');
-    const pmod = await import('/src/ui/rop6/popup.js');
-    const amod = await import('/src/render/rop6/assets.js');
-    const hpnt = await import('/src/render/rop6/hud-paint.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const fmod = await import('/src/packs/rop6/ui/forms.js');
+    const bmod = await import('/src/packs/rop6/core/boot.js');
+    const vmod = await import('/src/packs/rop6/core/vm.js');
+    const smod = await import('/src/packs/rop6/core/script.js');
+    const tb = await import('/src/packs/rop6/core/tables.js');
+    const lz2 = await import('/src/platform/primitives/lzma.js');
+    const imod = await import('/src/packs/rop6/ui/inventory-screen.js');
+    const ipnt = await import('/src/packs/rop6/render/inventory-painter.js');
+    const pmod = await import('/src/packs/rop6/ui/popup.js');
+    const amod = await import('/src/packs/rop6/resources/assets.js');
+    const hpnt = await import('/src/packs/rop6/render/hud-paint.js');
     const res = await fetch('/assets6/containers/gameui.png');
     if (!res.ok) throw new Error(`rop6-ch: cannot fetch gameui.png (${res.status})`);
     const bytes = new Uint8Array(await res.arrayBuffer());

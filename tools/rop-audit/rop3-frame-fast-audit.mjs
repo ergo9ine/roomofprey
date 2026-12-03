@@ -126,9 +126,9 @@ export async function runFrameAudit(root, { measureSource = true } = {}) {
   const files = [fileURLToPath(import.meta.url), ...['rop3-return-fast-audit.mjs', 'rop3-minigame-fast-audit.mjs', 'rop2-primitive-fast-audit.mjs', 'rop2-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map((f) => resolve(HERE, f))];
   const hashes = files.map((f) => sha(readFileSync(f))), c = readFrameContract(readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32')));
   const load = (p) => import(pathToFileURL(resolve(root, p)).href), read = (p) => JSON.parse(readFileSync(resolve(root, 'public/assets3', p)));
-  const modules = await Promise.all(['src/game/rop3/minigames/index.js', 'src/render/rop3/minigame.js', 'src/game/rop3/minigames/contract.js',
-    'src/game/rop3/minigames/touch.js', 'src/resources/rop3/touch-layout.js', 'src/render/rop3/sprite.js'].map(load));
-  const [rules, painter] = modules, { createRoP3Boot } = await load('src/game/rop3/boot.js');
+  const modules = await Promise.all(['src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/render/minigame.js', 'src/packs/rop3/core/minigames/contract.js',
+    'src/packs/rop3/core/minigames/touch.js', 'src/packs/rop3/resources/touch-layout.js', 'src/packs/rop3/render/sprite.js'].map(load));
+  const [rules, painter] = modules, { createRoP3Boot } = await load('src/packs/rop3/core/boot.js');
   const manifest = read('manifest.json'), maps = read('maps.json'), pin = RETURN_RECORDS[0];
   const originalScript = readReturnRecord(readFileSync(resolve(root, '.analysis/rop3/analysis/records', pin.file)), pin, maps.scenes.find((s) => s.id === 39));
   for (const p of FRAME_RECORDS) {
@@ -139,7 +139,7 @@ export async function runFrameAudit(root, { measureSource = true } = {}) {
   assert.equal(room.imageId, readFileSync(resolve(root, '.analysis/rop3/analysis/records', FRAME_RECORDS[0].file))[1]);
   assert.equal(background.name, FRAME_RECORDS[1].name); // scene39 room22's reviewed raw image record
   const bgImages = background.imageIds.map((id) => manifest.images.find((i) => i.id === id).src);
-  const host = extractFrameHost(readFileSync(resolve(root, 'src/app.js'), 'utf8'));
+  const host = extractFrameHost(readFileSync(resolve(root, 'src/packs/rop3/index.js'), 'utf8'));
   const checks = [], check = (id, scope) => {
     const row = { id, scope, cases: 0, mismatches: 0, samples: [] }; checks.push(row);
     return (input, expected, actual) => { row.cases += 1; if (JSON.stringify(expected) !== JSON.stringify(actual)) {

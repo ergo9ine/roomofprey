@@ -51,15 +51,15 @@
       "inventoryNotebook": "ASSERTED-PRESENT-ONLY:mobile-softkey-menu-skip",
       "menu": "ASSERTED-PRESENT-ONLY:mobile-softkey-menu-skip",
       "minigame": "ASSERTED-PRESENT-ONLY:rop1-dryer-minigame-touch",
-      "save": "BUILT-UNTESTED:src/game/vm.js+src/game/saves.js (FAITHFUL - all 13 native fields carried, zero disagreements)",
+      "save": "BUILT-UNTESTED:src/game/vm.js+src/storage/saves.js (FAITHFUL - all 13 native fields carried, zero disagreements)",
       "select": "BUILT-UNTESTED:src/render/native-choice.js+src/ui/native-choice.js (FAITHFUL - ~50 native words, zero disagreements; ops 50/51)",
       "skip": "ASSERTED-PRESENT-ONLY:mobile-softkey-menu-skip",
       "worldTap": "ASSERTED-PRESENT-ONLY:mobile-touch-first-room"
     },
     "pack2": {
-      "audio": "BUILT-UNTESTED:src/game/rop2/audio.js+src/ui/rop2/host/audio.js (FAITHFUL - fmt/bounds/loop verified against native bytes)",
+      "audio": "BUILT-UNTESTED:src/packs/rop2/core/audio.js+src/packs/rop2/ui/host/audio.js (FAITHFUL - fmt/bounds/loop verified against native bytes)",
       "boot": "ASSERTED-PRESENT-ONLY:rop2-normal-touch-first-room",
-      "dialogue": "BUILT-UNTESTED:src/render/rop2/text.js+src/app.js (NOT FAITHFUL - wrap 218 vs native 200, op37/41 budget 3 vs native 5)",
+      "dialogue": "BUILT-UNTESTED:src/packs/rop2/render/text.js+src/app.js (NOT FAITHFUL - wrap 218 vs native 200, op37/41 budget 3 vs native 5)",
       "fitGeometry": "BUILT-UNTESTED:src/ui/frame-shell.js+src/render/renderer.js (native LCD 240x400; FAITHFUL - zero disagreements vs own-APK native)",
       "inventoryNotebook": "ASSERTED-PRESENT-ONLY:rop2-native-menu-leaves",
       "menu": "ASSERTED-PRESENT-ONLY:rop2-mobile-softkey-menu-skip",
@@ -70,15 +70,15 @@
       "worldTap": "ASSERTED-PRESENT-ONLY:rop2-world-tap-object-event"
     },
     "pack3": {
-      "audio": "BUILT-UNTESTED:src/game/rop3/vm-rop3.js+src/ui/rop3/audio.js (FAITHFUL - fmt/bounds/loop verified against native bytes)",
+      "audio": "BUILT-UNTESTED:src/packs/rop3/core/vm.js+src/packs/rop3/core/audio-policy.js (FAITHFUL - fmt/bounds/loop verified against native bytes)",
       "boot": "ASSERTED-PRESENT-ONLY:rop3-mobile-touch-newgame",
-      "dialogue": "BUILT-UNTESTED:src/game/rop3/boot.js+vm-rop3.js (NOT FAITHFUL - paints unwrapped with markup as glyphs, one tap drops all later pages)",
+      "dialogue": "BUILT-UNTESTED:src/packs/rop3/core/boot.js+vm-rop3.js (NOT FAITHFUL - paints unwrapped with markup as glyphs, one tap drops all later pages)",
       "fitGeometry": "BUILT-UNTESTED:src/ui/frame-shell.js+src/render/renderer.js (native LCD 240x400; FAITHFUL - zero disagreements vs own-APK native)",
       "inventoryNotebook": "ASSERTED-PRESENT-ONLY:rop3-mobile-softkey-menu-skip",
       "menu": "ASSERTED-PRESENT-ONLY:rop3-mobile-softkey-menu-skip",
       "minigame": "ASSERTED-PRESENT-ONLY:rop3-minigame-slot7-reached",
-      "save": "BUILT-UNTESTED:src/game/rop3/saves3.js+src/ui/rop3/saves.js (FIXED - seam now projects 6 sourced fields; 11 unsourced written as native-init zeros, never invented)",
-      "select": "BUILT-UNTESTED:src/render/rop3/select.js+src/ui/rop3/select.js (layout+hit-test+row-rect plan; canvas paint REFUSED - colours/insets/backdrop unlocated)",
+      "save": "BUILT-UNTESTED:src/packs/rop3/core/saves.js+src/packs/rop3/ui/saves.js (FIXED - seam now projects 6 sourced fields; 11 unsourced written as native-init zeros, never invented)",
+      "select": "BUILT-UNTESTED:src/packs/rop3/render/select.js+src/packs/rop3/ui/select.js (layout+hit-test+row-rect plan; canvas paint REFUSED - colours/insets/backdrop unlocated)",
       "skip": "ASSERTED-PRESENT-ONLY:rop3-mobile-softkey-menu-skip",
       "worldTap": "ASSERTED-PRESENT-ONLY:rop3-world-tap-object-event"
     },
@@ -89,9 +89,9 @@
       "fitGeometry": "ASSERTED-PRESENT-ONLY:rop4-mobile-boot-fit",
       "inventoryNotebook": "ASSERTED-PRESENT-ONLY:rop4-inventoryframe-open-touch",
       "menu": "ASSERTED-PRESENT-ONLY:rop4-controls-ingame-menu-touch",
-      "minigame": "BUILT-UNTESTED:src/game/rop4/minigame-host.js+src/render/rop4/minigame-ui.js (FAITHFUL - gameIdx/wiring/modes match native, 120 words)",
+      "minigame": "BUILT-UNTESTED:src/packs/rop4/core/minigames/host.js+src/packs/rop4/ui/minigame.js (FAITHFUL - gameIdx/wiring/modes match native, 120 words)",
       "save": "ASSERTED-PRESENT-ONLY:rop4-mobile-save-continue",
-      "select": "BUILT-UNTESTED:src/render/rop4/dialogue.js+src/app.js",
+      "select": "BUILT-UNTESTED:src/packs/rop4/render/dialogue.js+src/app.js",
       "skip": "ASSERTED-PRESENT-ONLY:rop4-controls-ingame-skip-touch",
       "worldTap": "ASSERTED-PRESENT-ONLY:rop4-mobile-canvas-tap"
     },
@@ -100,25 +100,25 @@
       "boot": "ASSERTED-PRESENT-ONLY:rop5-mobile-boot-fit",
       "dialogue": "ASSERTED-PRESENT-ONLY:rop5-mobile-scene-touch",
       "fitGeometry": "ASSERTED-PRESENT-ONLY:rop5-mobile-boot-fit",
-      "inventoryNotebook": "BUILT-UNTESTED:src/ui/rop5/router.js+src/ui/rop5/screens.js (finger-pageable collection seam case rop5-mobile-collection-touch: category tabs + page next/prev + select by real touch on the 358x239 surface, native fill byte-settled (char set 6 @0x1269ec, unlock GetSwitchCollData @0x11a991, locked tile @0x12ac62); native tab rest layout @0x125e35/@0x12b615 custom-input refused by name)",
-      "menu": "BUILT-UNTESTED:src/ui/rop5/router.js+src/ui/rop5/screens.js (runtime form router OnSpriteEnd_MainForm @0x15fe4c settled: system menu/options/game-menu/popup enter+leave by touch on the seam, rop5-mobile-router-touch; browser mount is the boot.js handoff hunk)",
+      "inventoryNotebook": "BUILT-UNTESTED:src/packs/rop5/ui/router.js+src/packs/rop5/ui/screens.js (finger-pageable collection seam case rop5-mobile-collection-touch: category tabs + page next/prev + select by real touch on the 358x239 surface, native fill byte-settled (char set 6 @0x1269ec, unlock GetSwitchCollData @0x11a991, locked tile @0x12ac62); native tab rest layout @0x125e35/@0x12b615 custom-input refused by name)",
+      "menu": "BUILT-UNTESTED:src/packs/rop5/ui/router.js+src/packs/rop5/ui/screens.js (runtime form router OnSpriteEnd_MainForm @0x15fe4c settled: system menu/options/game-menu/popup enter+leave by touch on the seam, rop5-mobile-router-touch; browser mount is the boot.js handoff hunk)",
       "minigame": "NOT-BUILT:rop5-minigame-unwired (forms 36-42, opcodes 239-245 parsed, no runtime touch surface)",
       "save": "ASSERTED-PRESENT-ONLY:rop5-mobile-save-reload",
-      "select": "BUILT-UNTESTED:src/ui/rop5/dialogue.js+src/ui/rop5/router.js+src/game/rop5/boot.js (settled placement + tap-answers-row seam proof rop5-mobile-choice-touch; the browser runtime still hit-tests the authored negative rects until the boot.js mount hunk; rop5-play-choice-origin-unpinned)",
+      "select": "BUILT-UNTESTED:src/packs/rop5/ui/dialogue.js+src/packs/rop5/ui/router.js+src/packs/rop5/core/boot.js (settled placement + tap-answers-row seam proof rop5-mobile-choice-touch; the browser runtime still hit-tests the authored negative rects until the boot.js mount hunk; rop5-play-choice-origin-unpinned)",
       "skip": "NOT-BUILT:rop5-play-panel-unported (skip/auto/backlog/voice panels refuse by name, boot.js ROP5_PLAY_PANEL_RECTS)",
       "worldTap": "NOT-BUILT:rop5-field-view-unwired (sceneView.field null, vmFieldView open K-scene section 8)"
     },
     "pack6": {
-      "audio": "BUILT-UNTESTED:src/game/rop6/audio.js+src/game/rop6/tables.js (SOUND rows to files, buses and duck modelled offline; the only sound cases are the desktop browser-live lane and no phone-profile case drives audio)",
-      "boot": "BUILT-UNTESTED:src/game/rop6/boot.js+src/app.js (boot, title art and the first Hangul line proven on the desktop browser-live lane rop6-boot-title and the built-site rop6-pages; no phone-profile boot or title case in the rop6 phone lane)",
+      "audio": "BUILT-UNTESTED:src/packs/rop6/core/audio.js+src/packs/rop6/core/tables.js (SOUND rows to files, buses and duck modelled offline; the only sound cases are the desktop browser-live lane and no phone-profile case drives audio)",
+      "boot": "BUILT-UNTESTED:src/packs/rop6/core/boot.js+src/app.js (boot, title art and the first Hangul line proven on the desktop browser-live lane rop6-boot-title and the built-site rop6-pages; no phone-profile boot or title case in the rop6 phone lane)",
       "dialogue": "ASSERTED-PRESENT-ONLY:rop6-mobile-talk-touch",
-      "fitGeometry": "BUILT-UNTESTED:src/game/rop6/boot.js+src/render/rop6/draw.js (canvas mounts 1:1 to the live surface; the phone-surface fit is not proven by a phone-profile case)",
+      "fitGeometry": "BUILT-UNTESTED:src/packs/rop6/core/boot.js+src/packs/rop6/render/paint.js (canvas mounts 1:1 to the live surface; the phone-surface fit is not proven by a phone-profile case)",
       "inventoryNotebook": "ASSERTED-PRESENT-ONLY:rop6-mobile-costume-touch",
       "menu": "ASSERTED-PRESENT-ONLY:rop6-mobile-menu-touch",
       "minigame": "ASSERTED-PRESENT-ONLY:rop6-mobile-minigame-keypad-touch",
-      "save": "BUILT-UNTESTED:src/game/rop6/save.js+src/game/rop6/boot.js (autosave and reload proven on the desktop browser-live lane rop6-autosave-reload; no phone-profile save case)",
+      "save": "BUILT-UNTESTED:src/packs/rop6/core/save.js+src/packs/rop6/core/boot.js (autosave and reload proven on the desktop browser-live lane rop6-autosave-reload; no phone-profile save case)",
       "select": "ASSERTED-PRESENT-ONLY:rop6-mobile-choice-touch",
-      "skip": "BUILT-UNTESTED:src/game/rop6/vm.js+src/game/rop6/opcodes.js (SetSkip @0x15f380 modelled, ev.skip short-circuits the delay and text arms, vm.js:995 and 1001 and 1015; no phone case drives a skip)",
+      "skip": "BUILT-UNTESTED:src/packs/rop6/core/vm.js+src/packs/rop6/core/opcodes.js (SetSkip @0x15f380 modelled, ev.skip short-circuits the delay and text arms, vm.js:995 and 1001 and 1015; no phone case drives a skip)",
       "talent": "ASSERTED-PRESENT-ONLY:rop6-mobile-talent-touch",
       "qte": "ASSERTED-PRESENT-ONLY:rop6-mobile-qte-touch",
       "worldTap": "ASSERTED-PRESENT-ONLY:rop6-mobile-field-tap",
@@ -136,8 +136,8 @@
   "selectRowCitations": {
     "pack1": "src/render/native-choice.js + src/ui/native-choice.js (EventMgr_setSelect @0x36c74, ops 50/51)",
     "pack2": "rop2-select-touch (browser-live, full phone profile)",
-    "pack3": "src/render/rop3/select.js + src/ui/rop3/select.js (layout+tap; draw loop not ported)",
-    "pack4": "src/render/rop4/dialogue.js + src/app.js (parametric geometry + tap branch; answers by park id + slot)"
+    "pack3": "src/packs/rop3/render/select.js + src/packs/rop3/ui/select.js (layout+tap; draw loop not ported)",
+    "pack4": "src/packs/rop4/render/dialogue.js + src/app.js (parametric geometry + tap branch; answers by park id + slot)"
   },
   "surfaces": [
     "audio",
@@ -171,7 +171,7 @@
     "pack5Collection": "NOT-BUILT (forms 12/55-58 parsed; base OnConstruct @0x1023cf is a 2-byte stub, game class wiring undecoded @0x125e35 - router named park, never a crash)"
   },
   "faithfulnessFindings": {
-    "pack2/save": "NOT FAITHFUL — the seam (src/app.js:13192) supplies 12 of 27 codec fields; 15 silently zero, and restore lands on dead keys except mapId. The codec itself is byte-exact vs GameData_SaveGame @0x41750. Pinned by tests/rop2-save-faithful.test.js. NOTE: the cell stays ASSERTED-PRESENT-ONLY because rop2-save-continue-run exists — presence and faithfulness are separate axes, and that case passes while the save is broken.",
+    "pack2/save": "NOT FAITHFUL — the seam (src/app.js:13192) supplies 12 of 27 codec fields; 15 silently zero, and restore lands on dead keys except mapId. The codec itself is byte-exact vs GameData_SaveGame @0x41750. Pinned by tests/unit/rop2/rop2-domain-p6.test.js. NOTE: the cell stays ASSERTED-PRESENT-ONLY because rop2-save-continue-run exists — presence and faithfulness are separate axes, and that case passes while the save is broken.",
     "pack2/menu": "NOT FAITHFUL — native pauses game+playtime clocks (TimerPause(1)+PlaytimePause(1) @0x44ec4); openRoP2NativeMenu never pauses. Player: chapter timer drains under the notebook.",
     "pack2/skip": "NOT FAITHFUL — native fast-forwards delay/camera/fade (movieSkip @0x37a5c); port verdicts consume. Player: SKIP dead during pans and fades.",
     "pack4/menu": "NOT FAITHFUL — native pauses timers (SelectMenu @0x9727c idx0); port sets only a dataset latch. Player: timers run under the menu.",
@@ -180,10 +180,10 @@
     "pack4/worldTap": "NOT FAITHFUL — native priority is doors > colAni > zones (@0x5ea88/@0x5ec4c/@0x5edf8); the port SKIPS colAni, so an overlapping colAni+zone resolves the zone. Player: tapping a character fires the floor event. Also resolves at the tap point where the native confirms at the delta-stepped cursor, so it answers far taps the native drops.",
     "pack2/worldTap": "NOT FAITHFUL (host half) — src/app.js:13408 hardcodes ani enabled:true, ignoring the native hide rule that pack 3 honors. Player: hidden sprites stay tappable.",
     "pack2+3/boot": "NOT FAITHFUL — paintTitle is a static centered blit; the native animates sprite cells with prompts and BGM (pack 2 BGM 0 @0x38500, pack 3 per-frame SM_PlayBg(1) @0x402b4).",
-    "pack4/dialogue": "NOT FAITHFUL, severe — the port never wraps (28 corpus lines exceed 400px, max 840px), renders caption.slice(0,60) at an invented (8,H-12) instead of the native per-mode y arms (@0x842a0), and draws no background box (native DrawTextBackGround @0x8450c). Player: truncated single-line text with no frame. Paging DOES match (one tap = one stage, @0x85940). Pinned by tests/rop4-dialogue-faithful.test.js.",
+    "pack4/dialogue": "NOT FAITHFUL, severe — the port never wraps (28 corpus lines exceed 400px, max 840px), renders caption.slice(0,60) at an invented (8,H-12) instead of the native per-mode y arms (@0x842a0), and draws no background box (native DrawTextBackGround @0x8450c). Player: truncated single-line text with no frame. Paging DOES match (one tap = one stage, @0x85940). Pinned by tests/unit/rop4/rop4-domain-p2.test.js.",
     "pack1/menu+skip": "FAITHFUL — menu pauses both clocks (@0x3d8f8/@0x3d900) with a resume helper; skip drains the whole chain (movieSkip @0x37a5c). Port matches.",
     "pack3/skip": "FAITHFUL — skip engine @0x49d48; port matches.",
     "pack3/menu": "NOT FAITHFUL — gate FAILS OPEN. Native requires entry gates + [ev+0x1c]==0; port hudKey(-16) has zero state checks and opens the notebook over dialogue/select/popup/minigame, with the minigame clock running underneath. Clocks themselves match (three pauses @0x5918c/94/9c).",
-    "pack5/dialogue": "CLIP on narrow surfaces (S-mobile section 4.3): the TalkS text box is a fixed 832-50=782 design px (IsUseSmallUi @0x18135a swaps PANELS, never wrap widths; NotifyDisplayChanged @0x10a150 is a stub) and the phone lane measured ink maxX 357 of a 782-wide layout on a 358 px surface — a full line is not fully readable. The settled port rule (src/render/rop5/text.js ROP5_TALK_OVERFLOW_RULE: keep the 782 layout, fit the frame with ONE uniform ctx scale) awaits its mount (boot.js X-touch handoff hunk T); the published Korean text is complete and the walk drives."
+    "pack5/dialogue": "CLIP on narrow surfaces (S-mobile section 4.3): the TalkS text box is a fixed 832-50=782 design px (IsUseSmallUi @0x18135a swaps PANELS, never wrap widths; NotifyDisplayChanged @0x10a150 is a stub) and the phone lane measured ink maxX 357 of a 782-wide layout on a 358 px surface — a full line is not fully readable. The settled port rule (src/packs/rop5/render/text.js ROP5_TALK_OVERFLOW_RULE: keep the 782 layout, fit the frame with ONE uniform ctx scale) awaits its mount (boot.js X-touch handoff hunk T); the published Korean text is complete and the walk drives."
   }
 }

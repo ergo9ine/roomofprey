@@ -8,12 +8,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decodeRoP4MapFile } from '../../../src/game/rop4/scene4.js';
-import { loadRoP4Scenario } from '../../../src/game/rop4/scenario.js';
-import { resolveEvtIdx, reachableTransitions } from '../../../src/game/rop4/events4.js';
-import { doorsOf, zonesOf, colAniOf, findOp80Targets } from '../../../src/game/rop4/mapfile4.js';
-import { parseRoP4ConditionChunk } from '../../../src/game/rop4/cond.js';
-import { ROP4_GEOMETRY, CONDITION_NAMES_ROP4 } from '../../../src/game/rop4/opcode.js';
+import { decodeRoP4MapFile } from '../../../src/packs/rop4/core/scene.js';
+import { loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
+import { resolveEvtIdx, reachableTransitions } from '../../../src/packs/rop4/core/events.js';
+import { doorsOf, zonesOf, colAniOf, findOp80Targets } from '../../../src/packs/rop4/core/map-file.js';
+import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
+import { ROP4_GEOMETRY, CONDITION_NAMES_ROP4 } from '../../../src/packs/rop4/core/opcode.js';
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 const R4REC = path.join(ROOT, '.analysis', 'rop4', 'analysis', 'records');

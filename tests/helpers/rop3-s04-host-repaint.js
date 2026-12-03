@@ -20,7 +20,7 @@ import { createRequire } from 'node:module';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
-import { rop3DialoguePageView, rop3DialogueAdvance } from '../../src/game/rop3/boot.js';
+import { rop3DialoguePageView, rop3DialogueAdvance } from '../../src/packs/rop3/core/boot.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const { parse } = createRequire(import.meta.resolve('eslint'))('espree');
@@ -34,7 +34,7 @@ const EXTRACT = [
 ];
 
 /** The exact production declarations, in source order. */
-export function extractRoP3RepaintSource(source = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8')) {
+export function extractRoP3RepaintSource(source = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8')) {
   const found = new Map();
   (function walk(node) {
     if (!node?.type) return;

@@ -33,7 +33,8 @@ g.stub('ItemData_DrawOutlineText', lambda mu: rec(['outline', s32(g.reg(1)), s32
 g.stub('EventMgr_drawDnArrow', lambda mu: rec(['arrow', s16(g.reg(0)), s16(g.reg(1))]))
 g.stub('DM_DrawEffect', lambda mu: rec(['effect', s32(g.reg(1)), s32(g.reg(2))]))
 import json
-man=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','public','assets3','manifest.json')))
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','public','assets3','manifest.json')) as _f:
+    man=json.load(_f)
 grec=[r for r in man['records'] if r.get('name')=='i/MGR_GUI'][0]; dims={i['id']:(i['width'],i['height']) for i in man['images']}
 kids=[dims[i] for i in grec['imageIds']]
 gui=g.syms['_cGUIImage']; arr=g.alloc(0x18*len(kids))
@@ -164,5 +165,6 @@ for text, lines in btexts:
         'sha1': hashlib.sha1(';'.join('%d,%d,%04x' % t for t in lit).encode()).hexdigest()})
 OUT=sys.argv[1] if len(sys.argv)>1 else os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','tests','fixtures','rop3-parity-acquire','native-vectors.json')
 os.makedirs(os.path.dirname(OUT),exist_ok=True)
-json.dump(out,open(OUT,'w'),separators=(',',':'))
+with open(OUT,'w') as _f:
+    json.dump(out,_f,separators=(',',':'))
 print('wrote',OUT,len(out['cases']))

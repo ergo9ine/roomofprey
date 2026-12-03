@@ -96,9 +96,6 @@ export function breakMotion(count) {
   if (count <= 14) return 3;
   return 4;
 }
-export function breakBroken(count) {
-  return count >= 15;
-}
 
 // ID1 steam: DRY_RELEASE_TIME, DRY_CHECK_IDX, heat cap, hold gate, delays.
 export const DRY_RELEASE_TIME = Object.freeze([0, 500, 1000, 1500, 4000]);

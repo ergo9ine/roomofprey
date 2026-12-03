@@ -295,6 +295,12 @@ html[data-pack="5"] canvas#game {
   touch-action: none;
 }
 
+/* Pack 1 acquisition is a separate owner above the open bag, even when
+   the bag was appended later. Recovery still paints above both. */
+html[data-pack="1"] #acquire-layer {
+  z-index: 20;
+}
+
 #secondary-menu-layer[hidden],
 #title-layer[hidden],
 #acquire-layer[hidden],
@@ -558,7 +564,8 @@ html[data-pack="1"] #native-exit-layer button:focus-visible {
    and its cancel zone reaches into the 8-px rim outside the panel, so both
    the layer and its descendants must be forced off. */
 .frame-wrap:has(#frame-error:not([hidden])) #native-menu-layer,
-.frame-wrap:has(#frame-error:not([hidden])) #native-menu-layer button {
+.frame-wrap:has(#frame-error:not([hidden])) #native-menu-layer button,
+html[data-pack="1"] .frame-wrap:has(#frame-error:not([hidden])) #acquire-layer button {
   pointer-events: none;
 }
 
@@ -715,16 +722,6 @@ canvas#game[hidden] {
   text-align: left;
 }
 
-.inspector button.linklike {
-  background: none;
-  border: none;
-  padding: 0;
-  color: var(--accent);
-  cursor: pointer;
-  font: inherit;
-  text-decoration: underline;
-}
-
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -831,10 +828,13 @@ html:not([data-inspect="1"]) .shortcuts {
   display: none;
 }
 
-/* [p6-PP] H4: the pack-6 diagnostic shell is a body-level flex item; left
-   visible in production it shoves the stage left and crops 58 px of the
-   portrait canvas (QA1 M1/B1). Out of layout unless ?inspect=1 (the object
-   stays: verbs + paintShell keep working, only the box goes). */
+/* [p6-PP] H4 / unified shell chrome: body-level diagnostic shells for packs
+   4-6 are flex siblings of .stage; left visible in normal play they push
+   .stage off-center/off-screen or leave debug controls in the Tab focus
+   order. Out of layout unless ?inspect=1 (the DOM nodes and host handles
+   stay attached: verbs + paintShell keep working, only the boxes go). */
+html:not([data-inspect="1"]) #rop4-shell,
+html:not([data-inspect="1"]) #rop5-shell,
 html:not([data-inspect="1"]) #rop6-shell {
   display: none;
 }
@@ -906,6 +906,18 @@ html[data-series-select] body {
   user-select: auto;
 }
 
+/* Obsidian dark-sanctuary ("성역의 문") canvas: deep obsidian #050609
+   with cathedral champagne-gold halo above, nocturnal silver-azure mist
+   below, and a crisp inner vignette. */
+html[data-series-select] body {
+  background-color: #050609;
+  background-image:
+    radial-gradient(ellipse 75% 48% at 50% 0%, rgba(218, 189, 128, 0.14), transparent 72%),
+    radial-gradient(ellipse 80% 45% at 50% 100%, rgba(114, 168, 224, 0.08), transparent 72%),
+    radial-gradient(circle at 50% 42%, rgba(255, 250, 238, 0.025), transparent 65%);
+  background-attachment: fixed;
+}
+
 .series-select {
   width: 100%;
   min-height: 100vh;
@@ -914,25 +926,92 @@ html[data-series-select] body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 16px;
-  padding: 20px 16px;
-  padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  gap: 20px;
+  padding: 24px 16px;
+  padding: max(24px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
 }
 
 .series-select .series-head {
   text-align: center;
 }
 
+/* Pure-CSS sanctuary sigil: subtle gold ring with rotated diamond & glowing core. */
+.series-select .series-crest {
+  position: relative;
+  display: block;
+  width: 34px;
+  height: 34px;
+  margin: 0 auto 12px;
+  border: 1px solid rgba(224, 195, 137, 0.45);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(224, 195, 137, 0.12) 0%, transparent 70%);
+  box-shadow:
+    0 0 18px rgba(224, 195, 137, 0.18),
+    inset 0 0 10px rgba(224, 195, 137, 0.08);
+}
+
+.series-select .series-crest::before {
+  content: '';
+  position: absolute;
+  inset: 7px;
+  border: 1px solid rgba(224, 195, 137, 0.62);
+  transform: rotate(45deg);
+}
+
+.series-select .series-crest::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #f6ebd4;
+  box-shadow: 0 0 10px rgba(224, 195, 137, 0.85), 0 0 4px #fffaf0;
+  transform: translate(-50%, -50%);
+}
+
 .series-select h1 {
   margin: 0;
-  font-size: 1.6rem;
-  letter-spacing: 0.04em;
+  font-family: "Nanum Myeongjo", "Batang", "AppleMyungjo", Georgia, serif;
+  font-size: 1.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.25;
+  color: #f6ebd4;
+  background: linear-gradient(180deg, #fffaf0 0%, #dfc084 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow: 0 2px 18px rgba(224, 195, 137, 0.18);
+}
+
+.series-select .series-divider {
+  position: relative;
+  display: block;
+  width: min(160px, 46vw);
+  height: 1px;
+  margin: 10px auto 8px;
+  background: linear-gradient(90deg, transparent, rgba(224, 195, 137, 0.65), transparent);
+}
+
+.series-select .series-divider::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  background: #e0c389;
+  box-shadow: 0 0 8px rgba(224, 195, 137, 0.65);
+  transform: translate(-50%, -50%) rotate(45deg);
 }
 
 .series-select .series-lead {
-  margin: 6px 0 0;
-  color: #a8b0ba;
-  font-size: 0.95rem;
+  margin: 0;
+  color: #b9c2cf;
+  font-size: 0.94rem;
+  letter-spacing: 0.03em;
 }
 
 .series-select nav {
@@ -945,51 +1024,121 @@ html[data-series-select] body {
   padding: 0;
   display: grid;
   grid-template-columns: 1fr;
-  gap: 10px;
+  gap: 11px;
 }
 
 .series-select .series-card {
+  --card-accent: #e0c389;
+  --card-glow: rgba(224, 195, 137, 0.22);
+  --card-tint: rgba(224, 195, 137, 0.08);
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
-  gap: 14px;
-  min-height: 72px;
-  padding: 10px 14px;
+  gap: 12px;
+  min-height: 82px;
+  padding: 13px 15px;
   color: var(--fg);
-  background: #0d0f12;
-  border: 1px solid #2a2f36;
+  background: linear-gradient(165deg, rgba(19, 22, 30, 0.94) 0%, rgba(9, 11, 16, 0.98) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 12px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 214, 0.09),
+    0 10px 26px rgba(0, 0, 0, 0.45);
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
 
+.series-select .series-card.series-card-product {
+  --card-accent: #8ec8ff;
+  --card-glow: rgba(142, 200, 255, 0.24);
+  --card-tint: rgba(142, 200, 255, 0.09);
+}
+
+.series-select .series-card::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 14%;
+  right: 14%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--card-accent), transparent);
+  opacity: 0.28;
+  pointer-events: none;
+}
+
+.series-select .series-card::after {
+  content: '›';
+  flex: none;
+  margin-left: auto;
+  padding-left: 2px;
+  font-family: Georgia, serif;
+  font-size: 1.35rem;
+  line-height: 1;
+  color: var(--card-accent);
+  opacity: 0.5;
+}
+
 .series-select .series-card.is-last {
-  border-color: var(--accent);
-  background: #101822;
+  border-color: var(--card-accent);
+  background:
+    radial-gradient(circle at 14% 24%, var(--card-tint), transparent 64%),
+    linear-gradient(165deg, rgba(22, 26, 36, 0.96) 0%, rgba(10, 12, 18, 0.98) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 214, 0.16),
+    0 0 28px -6px var(--card-glow),
+    0 12px 28px rgba(0, 0, 0, 0.5);
 }
 
 .series-select .series-card:hover {
-  border-color: var(--accent);
+  border-color: var(--card-accent);
+  background:
+    radial-gradient(circle at 14% 24%, var(--card-tint), transparent 64%),
+    linear-gradient(165deg, rgba(24, 28, 39, 0.96) 0%, rgba(11, 13, 19, 0.98) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 214, 0.16),
+    0 0 26px -6px var(--card-glow),
+    0 12px 28px rgba(0, 0, 0, 0.52);
+  transform: translateY(-1px);
+}
+
+.series-select .series-card.is-last::before,
+.series-select .series-card:hover::before,
+.series-select .series-card:focus-visible::before {
+  opacity: 0.92;
+}
+
+.series-select .series-card.is-last::after,
+.series-select .series-card:hover::after,
+.series-select .series-card:focus-visible::after {
+  opacity: 0.92;
+  transform: translateX(2px);
 }
 
 .series-select .series-card:active {
-  background: #16212e;
+  background: linear-gradient(165deg, rgba(26, 32, 44, 0.98) 0%, rgba(12, 15, 22, 1) 100%);
+  transform: translateY(0);
 }
 
 .series-select .series-card:focus-visible {
   outline: 3px solid #fff;
   outline-offset: 2px;
-  border-color: var(--accent);
+  border-color: var(--card-accent);
 }
 
 .series-select .series-num {
   flex: none;
-  width: 2.2ch;
+  width: calc(1.6ch + 13px);
+  padding-right: 12px;
+  border-right: 1px solid rgba(255, 255, 255, 0.07);
   text-align: center;
-  font-size: 2.6rem;
+  font-family: "Nanum Myeongjo", "Batang", "AppleMyungjo", Georgia, serif;
+  font-size: 2.55rem;
   font-weight: 700;
   line-height: 1;
-  color: var(--accent);
+  color: var(--card-accent);
+  text-shadow: 0 0 18px var(--card-glow);
 }
 
 .series-select .series-body {
@@ -997,23 +1146,26 @@ html[data-series-select] body {
   flex-direction: column;
   gap: 3px;
   min-width: 0;
+  flex: 1;
 }
 
 .series-select .series-name {
-  font-size: 1.15rem;
+  font-size: 1.12rem;
   font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #f4f2ec;
   white-space: nowrap;
 }
 
 .series-select .series-caption {
-  color: #c9d1da;
-  font-size: 0.95rem;
+  color: #b7c1ce;
+  font-size: 0.92rem;
 }
 
 /* A caption that is the entry's product name (회색도시 / 회색도시 2): the
    series numeral stays the prominent label, the product name is accented. */
 .series-select .series-caption-product {
-  color: var(--accent);
+  color: var(--card-accent);
   font-weight: 700;
 }
 
@@ -1021,27 +1173,31 @@ html[data-series-select] body {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-top: 2px;
+  margin-top: 3px;
 }
 
 .series-select .series-tag {
   white-space: nowrap;
-  padding: 1px 8px;
-  border: 1px solid #3a414a;
+  padding: 2px 7px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 999px;
-  color: #a8b0ba;
-  font-size: 0.75rem;
+  color: #a4aebc;
+  font-size: 0.72rem;
+  line-height: 1.3;
 }
 
 .series-select .series-tag-landscape {
-  color: #d8ecff;
-  border-color: #4a6a8a;
+  color: #cfe6ff;
+  background: rgba(142, 200, 255, 0.08);
+  border-color: rgba(142, 200, 255, 0.32);
 }
 
 .series-select .series-tag-last {
-  color: #000;
-  background: var(--accent);
-  border-color: var(--accent);
+  color: #090b10;
+  font-weight: 700;
+  background: var(--card-accent);
+  border-color: var(--card-accent);
 }
 
 /* Keyboard hint: three phrases that each stay on one line (wrapping happens
@@ -1052,15 +1208,19 @@ html[data-series-select] body {
   display: none;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 2px 14px;
-  margin: 0;
-  max-width: 440px;
+  gap: 6px 10px;
+  margin: 2px 0 0;
+  max-width: 520px;
   text-align: center;
-  color: #7f8892;
-  font-size: 0.8rem;
+  color: #9aa4b3;
+  font-size: 0.78rem;
 }
 
 .series-select .series-hint span {
+  padding: 3px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.025);
   white-space: nowrap;
 }
 
@@ -1078,12 +1238,12 @@ html[data-series-select] body {
    and the like, which would otherwise be one scrolling column). */
 @media (min-width: 640px), (orientation: landscape) and (min-width: 480px) {
   .series-select nav {
-    width: min(100%, 880px);
+    width: min(100%, 920px);
   }
 
   .series-select .series-list {
     grid-template-columns: repeat(3, 1fr);
-    gap: 12px;
+    gap: 14px;
   }
 }
 
@@ -1092,18 +1252,36 @@ html[data-series-select] body {
    card is focused. Name + caption on the left, tags on the right. */
 @media (orientation: portrait) and (max-width: 639px) and (max-height: 780px) {
   .series-select {
-    gap: 12px;
-    padding-top: 12px;
-    padding-bottom: 12px;
+    gap: 10px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+
+  .series-select .series-crest {
+    width: 22px;
+    height: 22px;
+    margin-bottom: 5px;
+  }
+
+  .series-select .series-crest::before {
+    inset: 5px;
+  }
+
+  .series-select .series-crest::after {
+    width: 4px;
+    height: 4px;
   }
 
   .series-select h1 {
     font-size: 1.4rem;
   }
 
+  .series-select .series-divider {
+    margin: 5px auto 3px;
+  }
+
   .series-select .series-lead {
-    margin-top: 2px;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
   }
 
   .series-select .series-list {
@@ -1112,11 +1290,18 @@ html[data-series-select] body {
 
   .series-select .series-card {
     min-height: 0;
-    padding: 8px 14px;
+    padding: 8px 12px;
+    gap: 12px;
+  }
+
+  .series-select .series-card::after {
+    display: none;
   }
 
   .series-select .series-num {
-    font-size: 2.2rem;
+    width: calc(1.6ch + 11px);
+    padding-right: 10px;
+    font-size: 2.15rem;
   }
 
   .series-select .series-body {
@@ -1140,17 +1325,19 @@ html[data-series-select] body {
 
 @media (max-height: 460px) {
   .series-select {
-    gap: 10px;
-    padding-top: 10px;
-    padding-bottom: 10px;
+    gap: 8px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .series-select .series-crest,
+  .series-select .series-divider,
+  .series-select .series-lead {
+    display: none;
   }
 
   .series-select h1 {
     font-size: 1.25rem;
-  }
-
-  .series-select .series-lead {
-    display: none;
   }
 
   .series-select .series-list {
@@ -1160,11 +1347,18 @@ html[data-series-select] body {
   .series-select .series-card {
     min-height: 0;
     padding: 8px 12px;
-    gap: 10px;
+    gap: 8px;
+  }
+
+  .series-select .series-card::after {
+    display: none;
   }
 
   .series-select .series-num {
-    font-size: 2.1rem;
+    width: 1.5ch;
+    padding-right: 0;
+    border-right: none;
+    font-size: 1.9rem;
   }
 }
 
@@ -1176,9 +1370,15 @@ html[data-series-select] body {
     padding: 6px 8px;
   }
 
+  .series-select .series-card::after {
+    display: none;
+  }
+
   .series-select .series-num {
     width: 1.5ch;
-    font-size: 1.8rem;
+    padding-right: 0;
+    border-right: none;
+    font-size: 1.7rem;
   }
 
   .series-select .series-name {
@@ -1191,22 +1391,24 @@ html[data-series-select] body {
 }
 
 /* Coming-soon page (?game=7..99, no registered pack): the chooser's centred
-   layout and card styling, one clear way back. */
+   layout and sanctuary styling, one clear way back. */
 .series-select.series-soon {
   text-align: center;
   gap: 22px;
 }
 
 .series-select .series-soon-name {
-  margin: 0 0 6px;
-  font-size: 2.6rem;
+  margin: 0 0 8px;
+  font-family: "Nanum Myeongjo", "Batang", "AppleMyungjo", Georgia, serif;
+  font-size: 2.5rem;
   font-weight: 700;
   line-height: 1.1;
-  color: var(--accent);
+  color: #e0c389;
+  text-shadow: 0 0 22px rgba(224, 195, 137, 0.28);
 }
 
 .series-select.series-soon h1 {
-  font-size: 1.4rem;
+  font-size: 1.45rem;
 }
 
 .series-select.series-soon .series-lead {
@@ -1220,12 +1422,15 @@ html[data-series-select] body {
   align-items: center;
   justify-content: center;
   min-height: 48px;
-  padding: 10px 24px;
+  padding: 11px 26px;
   color: var(--fg);
-  background: #0d0f12;
-  border: 1px solid #2a2f36;
+  background: linear-gradient(165deg, rgba(19, 22, 30, 0.94) 0%, rgba(9, 11, 16, 0.98) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 12px;
-  font-size: 1.05rem;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 214, 0.09),
+    0 10px 26px rgba(0, 0, 0, 0.45);
+  font-size: 1.02rem;
   font-weight: 700;
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
@@ -1233,22 +1438,28 @@ html[data-series-select] body {
 }
 
 .series-select .series-soon-back:hover {
-  border-color: var(--accent);
+  border-color: #e0c389;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 244, 214, 0.16),
+    0 0 24px -6px rgba(224, 195, 137, 0.24),
+    0 12px 28px rgba(0, 0, 0, 0.5);
+  transform: translateY(-1px);
 }
 
 .series-select .series-soon-back:active {
-  background: #16212e;
+  background: linear-gradient(165deg, rgba(26, 32, 44, 0.98) 0%, rgba(12, 15, 22, 1) 100%);
+  transform: translateY(0);
 }
 
 .series-select .series-soon-back:focus-visible {
   outline: 3px solid #fff;
   outline-offset: 2px;
-  border-color: var(--accent);
+  border-color: #e0c389;
 }
 
 @media (max-height: 460px) {
   .series-select .series-soon-name {
-    font-size: 2rem;
+    font-size: 1.95rem;
   }
 
   .series-select.series-soon {
@@ -1256,9 +1467,61 @@ html[data-series-select] body {
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .series-select .series-card,
-  .series-select .series-soon-back {
-    transition: border-color 0.12s ease, background-color 0.12s ease;
+@keyframes series-sanctuary-pulse {
+  0%, 100% {
+    opacity: 0.72;
+    box-shadow: 0 0 8px rgba(224, 195, 137, 0.65), 0 0 3px #fffaf0;
   }
+  50% {
+    opacity: 1;
+    box-shadow: 0 0 15px rgba(224, 195, 137, 0.95), 0 0 6px #fffaf0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .series-select .series-crest::after {
+    animation: series-sanctuary-pulse 4.8s ease-in-out infinite;
+  }
+
+  .series-select .series-card,
+  .series-select .series-card::before,
+  .series-select .series-card::after,
+  .series-select .series-soon-back {
+    transition:
+      border-color 0.16s ease,
+      background 0.16s ease,
+      box-shadow 0.16s ease,
+      transform 0.16s ease,
+      opacity 0.16s ease;
+  }
+}
+
+/* Pack-6 landscape inspect frame (1280x768) */
+html[data-pack="6"][data-inspect="1"] .frame-wrap {
+  width: min(92vw, calc((100vh - 24px) * (1280 / 768)), 720px);
+  max-width: 720px;
+  min-width: 0;
+  max-height: calc(100vh - 24px);
+  margin: 0;
+}
+
+html[data-pack="6"][data-inspect="1"] canvas#game {
+  aspect-ratio: 1280 / 768;
+}
+
+html[data-pack="6"][data-inspect="1"] body {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+
+html[data-pack="6"][data-inspect="1"] .stage {
+  width: fit-content;
+  max-width: 100vw;
+  flex: 0 0 auto;
+  min-height: auto;
+}
+
+html[data-pack="6"][data-inspect="1"] #rop6-shell {
+  min-width: 0;
+  max-width: 100%;
 }

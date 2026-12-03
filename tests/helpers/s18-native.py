@@ -2,45 +2,29 @@ import io, json, struct, sys, zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT / '.analysis/native-audit/deps'), str(ROOT / '.analysis/rop1/unicorn-runtime')]
-from elftools.elf.elffile import ELFFile
-from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'lib'))
+from unicorn_arm_guest import ArmElfGuest, read_apk_member
+from unicorn import UC_HOOK_CODE
 from unicorn.arm_const import *
 
-class Native:
+class Native(ArmElfGuest):
     def __init__(self):
-        with zipfile.ZipFile(ROOT / 'roomofprey1_64bit_v6.apk') as apk:
-            elf = ELFFile(io.BytesIO(apk.read('assets/guest/libroomofprey1.arm32')))
-        self.u = Uc(UC_ARCH_ARM, UC_MODE_ARM)
-        self.u.mem_map(0, 0x100000)
-        self.u.mem_map(0x1000000, 0x200000)
-        self.u.mem_map(0x3000000, 0x10000)
-        for seg in elf.iter_segments():
-            if seg['p_type'] == 'PT_LOAD': self.u.mem_write(seg['p_vaddr'], seg.data())
-        self.syms = {s.name: s['st_value'] for s in elf.get_section_by_name('.symtab').iter_symbols() if s.name}
-        self.hooks = {}
-        self.external = {}
-        for section in elf.iter_sections():
-            if section['sh_type'] != 'SHT_REL': continue
-            syms = elf.get_section(section['sh_link'])
-            for rel in section.iter_relocations():
-                kind = rel['r_info_type']
-                if kind not in [2, 21, 22]: continue
-                s = syms.get_symbol(rel['r_info_sym'])
-                addr = s['st_value']
-                if not addr:
-                    if s.name not in self.external:
-                        self.external[s.name] = 0x3001000 + len(self.external) * 4
-                    addr = self.external[s.name]
-                if kind == 2: addr += self.read(rel['r_offset'])
-                self.write(rel['r_offset'], addr)
+        super().__init__(
+            read_apk_member(ROOT / 'roomofprey1_64bit_v6.apk', 'assets/guest/libroomofprey1.arm32'),
+            image_size=0x100000,
+            regions=((0x1000000, 0x200000), (0x3000000, 0x10000)),
+            sp=0x11FFF00,
+            lr=0x3000000,
+            stub_externals=True,
+            external_base=0x3001000,
+        )
+        self.u = self.uc
+        self.syms = self.symbols
         self.u.hook_add(UC_HOOK_CODE, self.hook)
         self.alloc = 0x1000000
         self.samples = []
         self.reads = []
         self.stub('MC_knlCurrentTime', self.clock)
-    def read(self, a, fmt='I'): return struct.unpack('<'+fmt, self.u.mem_read(a, struct.calcsize(fmt)))[0]
-    def write(self, a, v, fmt='I'): self.u.mem_write(a, struct.pack('<'+fmt, v & ((1 << (8*struct.calcsize(fmt))) - 1)))
     def allocate(self, n):
         a = self.alloc; self.alloc += (n+7)&~7
         return a
@@ -60,12 +44,7 @@ class Native:
         elif addr in self.external.values():
             raise AssertionError('unstubbed external: '+str([k for k,v in self.external.items() if v == addr]))
     def call(self, name, *args):
-        self.u.reg_write(UC_ARM_REG_SP, 0x11fff00)
-        self.u.reg_write(UC_ARM_REG_LR, 0x3000000)
-        for r, a in zip([UC_ARM_REG_R0,UC_ARM_REG_R1,UC_ARM_REG_R2,UC_ARM_REG_R3], args): self.u.reg_write(r,a&0xffffffff)
-        self.u.emu_start(self.syms[name], 0x3000000, timeout=2000000, count=100000)
-        assert self.u.reg_read(UC_ARM_REG_PC) == 0x3000000, hex(self.u.reg_read(UC_ARM_REG_PC))
-        return self.u.reg_read(UC_ARM_REG_R0) | self.u.reg_read(UC_ARM_REG_R1) << 32
+        return super().call(name, *args, timeout=2000000, count=100000, return_64=True)
 
 def steam():
     n = Native()

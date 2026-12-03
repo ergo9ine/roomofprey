@@ -101,8 +101,8 @@ def dump(name, out):
 
 names = sorted((s.name for s in syms if s.name.startswith(("MiniGame",)) or "Battle" in s.name or "battle" in s.name),
                key=lambda n: byname[n].entry.st_value)
-out = (pathlib.Path(__file__).resolve().parents[5] / ".analysis" / "rop3" / "spec-minigames" / "evidence" / "literals-mini3b.txt").open("w", encoding="utf-8")
-for n in names:
-    dump(n, out)
-out.close()
-print("wrote", out)
+out_path = pathlib.Path(__file__).resolve().parents[5] / ".analysis" / "rop3" / "spec-minigames" / "evidence" / "literals-mini3b.txt"
+with out_path.open("w", encoding="utf-8") as out:
+    for n in names:
+        dump(n, out)
+print("wrote", out_path)

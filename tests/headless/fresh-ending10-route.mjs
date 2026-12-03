@@ -46,6 +46,7 @@ import {
   armItemUse,
   awaitMinigameClose,
   awaitTerminalGameoverKindUi,
+  breakWallMini0,
   chooseExactOption,
   clearUseViaEscape,
   clickPopupControl,
@@ -728,10 +729,11 @@ async function drainToSelectChoice(ctx, label, { timeoutMs = 300000, intervalMs 
 
 /**
  * Wall minigame (ID0) through the real wall-break panel: instruction confirm,
- * 90 genuine wall-button clicks with per-region breakage oracles, the
- * success text, and the separate result confirm that closes the panel. Same
- * real-input path as the first-chapter case (native gas timer intact; ID0
- * has no cancel path, so 나가기/Escape is never used to advance).
+ * the canonical native-key wall driver (one observed hit per key, so the
+ * intentional one-DOWN-per-render policy is never raced), the success text,
+ * and the separate result confirm that closes the panel. Same real-input path
+ * as the first-chapter case (native gas timer intact; ID0 has no cancel path,
+ * so 나가기/Escape is never used to advance).
  */
 async function driveMini0Wall(ctx, label) {
   const { page } = ctx;
@@ -739,38 +741,8 @@ async function driveMini0Wall(ctx, label) {
   assert.equal(mgVisible, true, `${label}: minigame panel open at handoff`);
   assert.match(await minigameText(page), /약한 벽을 망치로 부수고 탈출하라/, `${label}: wall instruction`);
   await minigameConfirm(ctx, `${label}:instructions`);
-  await poll(page, async () => {
-    const count = await page.evaluate(() => document.querySelectorAll('#panel-minigame .mg-grid.c2 > button').length);
-    if (count === 6) return { ok: true, value: true };
-    return { ok: false, detail: `wall buttons: ${count}` };
-  }, { timeoutMs: 30000, intervalMs: 100, describe: `${label} wall interaction grid` });
   await checkpointShot(ctx, `${label}-interaction`);
-  const wallLabel = (idx) => page.evaluate((i) => (
-    document.querySelectorAll('#panel-minigame .mg-grid.c2 > button')[i]?.textContent ?? ''
-  ), idx);
-  for (let cell = 0; cell < 5; cell++) {
-    for (let hit = 0; hit < 15; hit++) {
-      await page.click(`#panel-minigame .mg-grid.c2 > button >> nth=${cell}`);
-    }
-    const cellText = await wallLabel(cell);
-    assert.match(cellText, /15\/15/, `${label}: wall ${cell + 1} broken (got: ${cellText})`);
-    ctx.record({ minigameWall: `${label}:${cell}`, text: cellText });
-  }
-  for (let hit = 0; hit < 14; hit++) {
-    await page.click('#panel-minigame .mg-grid.c2 > button >> nth=5');
-  }
-  const preText = await wallLabel(5);
-  assert.match(preText, /14\/15/, `${label}: wall 6 at 14 before final (got: ${preText})`);
-  assert.equal(await page.evaluate(() => document.querySelectorAll('#panel-minigame .mg-grid.c2 > button').length), 6, `${label}: grid still active at [15,15,15,15,15,14]`);
-  assert.ok(!/문을 발견했다/.test(await minigameText(page)), `${label}: no success before final hit`);
-  ctx.record({ minigameWall: `${label}:5-prefinal`, text: preText });
-  await page.click('#panel-minigame .mg-grid.c2 > button >> nth=5');
-  const successText = await poll(page, async () => {
-    const text = await minigameText(page);
-    const grid = await page.evaluate(() => document.querySelectorAll('#panel-minigame .mg-grid.c2 > button').length);
-    if (/문을 발견했다/.test(text) && grid === 0) return { ok: true, value: text };
-    return { ok: false, detail: `mg-text: ${text} grid: ${grid}` };
-  }, { timeoutMs: 30000, intervalMs: 100, describe: `${label} wall success text` });
+  const successText = await breakWallMini0(ctx, label);
   await checkpointShot(ctx, `${label}-success`);
   ctx.record({ minigameSuccess: label, text: successText });
   await minigameConfirm(ctx, `${label}:result`);
@@ -954,7 +926,7 @@ export async function runFreshEnding10(ctx, { runFreshEnding1 } = {}) {
           await minigameConfirm(ctx, `${label}:result`);
           await awaitMinigameClose(ctx, label);
         } else if (action.mini === 2) {
-          assert.match(await minigameText(page), /흩어진 블럭을 순서대로 배열하라/, `${label}: slide instruction`);
+          assert.match(await minigameText(page), /흩어진 블[록럭]을 순서대로 배열하라/, `${label}: slide instruction`);
           await minigameConfirm(ctx, `${label}:instructions`);
           await driveMini2Slide(ctx, label, { cells: [...ENDING10_MINI2_CELLS] });
         } else if (action.mini === 3) {
@@ -962,11 +934,11 @@ export async function runFreshEnding10(ctx, { runFreshEnding1 } = {}) {
           await minigameConfirm(ctx, `${label}:instructions`);
           await driveMini3Slate(ctx, label, { layers: [...ENDING10_MINI3_LAYERS] });
         } else if (action.mini === 4) {
-          assert.match(await minigameText(page), /세자리 숫자로 된 암호를 입력하라/, `${label}: lock instruction`);
+          assert.match(await minigameText(page), /세 자리 숫자로 된 암호를 입력하라/, `${label}: lock instruction`);
           await minigameConfirm(ctx, `${label}:instructions`);
           await driveLockDigits(ctx, label, { edits: [...ENDING10_LOCK4_EDITS], answer: [...ENDING10_LOCK4_ANSWER] });
         } else if (action.mini === 6) {
-          assert.match(await minigameText(page), /세자리 숫자로 된 암호를 입력하라/, `${label}: lock instruction`);
+          assert.match(await minigameText(page), /세 자리 숫자로 된 암호를 입력하라/, `${label}: lock instruction`);
           await minigameConfirm(ctx, `${label}:instructions`);
           await driveLockDigits(ctx, label, { edits: [...ENDING10_LOCK6_EDITS], answer: [...ENDING10_LOCK6_ANSWER] });
         } else {

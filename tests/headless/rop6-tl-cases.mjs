@@ -29,7 +29,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRoP6GameSwitch, serializeRoP6Save } from '../../src/game/rop6/save.js';
+import { createRoP6GameSwitch, serializeRoP6Save } from '../../src/packs/rop6/core/save.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -152,8 +152,8 @@ async function bootFresh(page, base, query) {
 
 async function screenRateCells(page) {
   return page.evaluate(async () => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const srm = await import('/src/ui/rop6/screenrate.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const srm = await import('/src/packs/rop6/ui/screen-rate.js');
     const res = await fetch('/assets6/containers/gameui.png');
     const bytes = new Uint8Array(await res.arrayBuffer());
     const parsed = ftt.parseFttContainer(bytes, { name: 'gameui.png' });
@@ -348,8 +348,8 @@ async function hubContinue(page, base, input, query) {
  *  mission code, read through the repo's HUD module; the finger taps its
  *  Talk-only sliver (the Menu twin covers x < its right edge). */
 async function talkTwinPoint() {
-  const hud = await import('../../src/ui/rop6/hud.js');
-  const forms = await import('../../src/ui/rop6/forms.js');
+  const hud = await import('../../src/packs/rop6/ui/hud.js');
+  const forms = await import('../../src/packs/rop6/ui/forms.js');
   const R = path.join(A6, 'blobs', 'gameui.png');
   const info = new Uint8Array(fs.readFileSync(path.join(R, '0.bin')));
   const fb = new Uint8Array(fs.readFileSync(path.join(R, '1_0.bin')));
@@ -682,7 +682,7 @@ const rop6TlContinueBadEnd = {
     // object here is invisible to readRoP6SaveMapTail (typeof string required), so the tail is encoded with
     // the repo's own rop6EncodeMapTail + btoa (bytesToB64-identical, standard padded base64).
     await page.evaluate(async () => {
-      const m = await import('/src/game/rop6/save.js');
+      const m = await import('/src/packs/rop6/core/save.js');
       const tail = m.rop6EncodeMapTail({ id: 1, sub: -1 });
       let bin = '';
       for (const b of tail) bin += String.fromCharCode(b);
@@ -697,7 +697,7 @@ const rop6TlContinueBadEnd = {
     assert.equal(obs.presses.length, 6, `six answers before the bad end (${obs.presses.join(' ')})`);
     // OBSERVATION: the position and the D-tail Map leg the game wrote, read back through the repo's reader
     const wrote = await page.evaluate(async () => {
-      const m = await import('/src/game/rop6/save.js');
+      const m = await import('/src/packs/rop6/core/save.js');
       const { vm, map } = m.readRoP6Save(localStorage);
       return { raw: localStorage.getItem('roomofprey6.save'), map, pos: vm && vm.length ? JSON.parse(new TextDecoder().decode(vm)) : null };
     });
@@ -718,7 +718,7 @@ const rop6TlContinueBadEnd = {
     assert.equal(String(dev.end.ds.rop6Cross || '').indexOf('verdict:talent:8360'), -1, `no retry fired (${dev.end.ds.rop6Cross})`);
     // (b) HARNESS-ONLY: the same envelope WITHOUT its Map leg — the bytes this play wrote before RS (a pre-RS save)
     const staged = await page.evaluate(async (raw) => {
-      const m = await import('/src/game/rop6/save.js');
+      const m = await import('/src/packs/rop6/core/save.js');
       // [P6-C09] a v1-shaped (pre-RS) envelope written back ON PURPOSE: it migrates at read time
       const env = m.rop6SaveSlotView(JSON.parse(raw));
       delete env.map;

@@ -16,6 +16,14 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { sendStaticFile } from './lib/http-static.mjs';
+import {
+  trackServerSockets,
+  closeServerBounded as closeTrackedServerBounded,
+  launchBrowserBounded,
+  closeBrowserBounded,
+  installGracefulShutdown,
+} from './lib/node-resources.mjs';
 // PACK-AWARE gate constants come from the product registry (the single source
 // of per-game profile namespace / ending count / bank width, docs/MULTI_GAME.md)
 // instead of a hardcoded game-1/2 table. The registry imports only pure modules.
@@ -151,31 +159,6 @@ function isMobileCase(caseMeta) {
 // truncated away.
 const EVENT_TAIL_KEEP = 50;
 const MAX_FINGERPRINT_FILES = 5000;
-
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.htm': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.mjs': 'text/javascript; charset=utf-8',
-  '.cjs': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.map': 'application/json; charset=utf-8',
-  '.webmanifest': 'application/manifest+json',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp',
-  '.svg': 'image/svg+xml',
-  '.ogg': 'audio/ogg',
-  '.mp3': 'audio/mpeg',
-  '.wav': 'audio/wav',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.ttf': 'font/ttf',
-  '.txt': 'text/plain; charset=utf-8',
-};
 
 function usage(exitCode = 2) {
   const text = `qa-headless — real-Chromium parallel verification runner
@@ -368,45 +351,11 @@ function chromeMissingMessage(candidates) {
   ].join('\n');
 }
 
-// P5-DD: single "bytes" range parser, same semantics as
-// scripts/dev-server.mjs (206 + Content-Range for one valid range, 416 for
-// an unsatisfiable one, ignore unparseable/multi-range headers).
-// Returns null (ignore), {from,to}, or {unsat:true}.
-function parseRange(value, size) {
-  if (typeof value !== 'string') return null;
-  const spec = value.trim();
-  if (!spec.startsWith('bytes=')) return null;
-  const list = spec.slice('bytes='.length).split(',');
-  if (list.length !== 1) return null;
-  const dash = list[0].indexOf('-');
-  if (dash < 0) return null;
-  const first = list[0].slice(0, dash).trim();
-  const last = list[0].slice(dash + 1).trim();
-  if (first === '' && last === '') return null;
-  if (size === 0) return { unsat: true };
-  if (first === '') {
-    const n = Number(last);
-    if (!Number.isInteger(n) || n <= 0) return null;
-    return { from: Math.max(0, size - n), to: size - 1 };
-  }
-  if (!/^\d+$/.test(first)) return null;
-  const from = Number(first);
-  if (from >= size) return { unsat: true };
-  let to = size - 1;
-  if (last !== '') {
-    if (!/^\d+$/.test(last)) return null;
-    const end = Number(last);
-    if (end < from) return { unsat: true };
-    to = Math.min(end, size - 1);
-  }
-  return { from, to };
-}
-
 // Static server: actual public/ + src/ (same mapping as scripts/dev-server.mjs)
 // plus read-only test fixtures under /__qa/ -> tests/headless/. Localhost only.
 // Containment uses realpath on every request so symlink escapes are rejected.
 // Media requests are byte-ranged by Chromium (and bypass page.route), so the
-// generic file path answers 206/416 like the dev server does.
+// generic file path answers 206/416 via scripts/lib/http-static.mjs streaming.
 function createStaticServer(realDirs) {
   const { pubDir, srcDir, qaDir } = realDirs;
 
@@ -470,13 +419,13 @@ function createStaticServer(realDirs) {
         const loadRealOgg = async () => {
           const preferred = join(pubDir, 'assets', 'audio', '93ed5a5e.ogg');
           try {
-            return await (await import('node:fs/promises')).readFile(preferred);
+            return await readFile(preferred);
           } catch {
             // fall through to sorted fallback
           }
           const names = (await readdir(join(pubDir, 'assets', 'audio'))).filter((f) => /\.ogg$/i.test(f)).sort();
           if (names.length > 0) {
-            return (await import('node:fs/promises')).readFile(join(pubDir, 'assets', 'audio', names[0]));
+            return readFile(join(pubDir, 'assets', 'audio', names[0]));
           }
           return null;
         };
@@ -572,37 +521,16 @@ function createStaticServer(realDirs) {
       const allowed = [pubDir, srcDir, qaDir];
       const inside = allowed.some((d) => real === d || real.startsWith(d + sep));
       if (!inside) throw Object.assign(new Error('Invalid path'), { code: 'EINVAL' });
-      const info = await stat(real);
-      if (!info.isFile()) throw Object.assign(new Error('Not a file'), { code: 'ENOENT' });
-      const { readFile: read } = await import('node:fs/promises');
-      const data = await read(real);
-      const ext = real.slice(real.lastIndexOf('.')).toLowerCase();
-      const headers = {
-        'Content-Type': MIME[ext] || 'application/octet-stream',
-        'Cache-Control': 'no-cache',
-        'X-Content-Type-Options': 'nosniff',
-        'Accept-Ranges': 'bytes',
-      };
-      const range = parseRange(req.headers.range, data.length);
-      if (range && range.unsat) {
-        res.writeHead(416, { ...headers, 'Content-Length': 0, 'Content-Range': `bytes */${data.length}` });
-        res.end();
-        return;
-      }
-      if (range) {
-        const slice = data.subarray(range.from, range.to + 1);
-        res.writeHead(206, { ...headers, 'Content-Length': slice.length, 'Content-Range': `bytes ${range.from}-${range.to}/${data.length}` });
-        res.end(req.method === 'HEAD' ? undefined : slice);
-        return;
-      }
-      res.writeHead(200, { ...headers, 'Content-Length': data.length });
-      res.end(req.method === 'HEAD' ? undefined : data);
+      await sendStaticFile(req, res, real);
     } catch (error) {
-      const code = error && error.code === 'ENOENT' ? 404 : 400;
-      res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8' });
-      res.end('Resource unavailable');
+      if (!res.headersSent) {
+        const code = error && error.code === 'ENOENT' ? 404 : 400;
+        res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Resource unavailable');
+      }
     }
   });
+  trackServerSockets(server);
   return server;
 }
 
@@ -662,24 +590,7 @@ function listenLocalhost(server, { maxAttempts = 25 } = {}) {
 }
 
 function closeServerBounded(server) {
-  const sockets = new Set();
-  server.on('connection', (socket) => {
-    sockets.add(socket);
-    socket.on('close', () => sockets.delete(socket));
-  });
-  return withTimeout(
-    new Promise((resolvePromise) => server.close(() => resolvePromise())).finally(() => {
-      for (const s of sockets) {
-        try {
-          s.destroy();
-        } catch {
-          // ignore
-        }
-      }
-    }),
-    SERVER_CLOSE_MS,
-    `Local server did not close within ${SERVER_CLOSE_MS}ms (sockets destroyed)`,
-  );
+  return closeTrackedServerBounded(server, SERVER_CLOSE_MS);
 }
 
 async function loadCases() {
@@ -983,9 +894,7 @@ function sameJson(a, b) {
 // format string is the pack's own storage.profileFormat. For games 1/2 these
 // derive to exactly the previously hardcoded values (regression-safe); game 3
 // (roomofprey3.profile) is now pack-aware instead of unroutable.
-const NATIVE_PROFILE_KEY = ROP1_PACK.storage.profileKey;
 const NATIVE_ENDING_ENCODING = 'native-ending-bank';
-const NATIVE_ENDING_MAX = ROP1_PACK.endings.count - 1;
 const NATIVE_ENDING_BANK_BYTES = ROP1_PACK.endings.bankBytes;
 const NATIVE_PROFILE_FORMAT = ROP1_PACK.storage.profileFormat;
 const NATIVE_PROFILE_VERSION = 1;
@@ -1966,6 +1875,7 @@ async function runSingleCase({ browser, testCase, artifactDir, baseUrl, caseTime
   // case-declared allowlisted subset; validated in loadCases, resolved here
   // so the recorded value is exactly what the context was created with).
   let effectiveContextOptions = null;
+  const caseAbort = new AbortController();
 
   const runBody = async () => {
     effectiveContextOptions = resolveContextOptions(testCase, DEFAULT_CONTEXT_OPTIONS);
@@ -2025,7 +1935,7 @@ async function runSingleCase({ browser, testCase, artifactDir, baseUrl, caseTime
         record({ type: 'harness-warning', message: `start storage snapshot unavailable: ${(snap.error || snap.status).slice(0, 200)}` });
       }
     }
-    const ctx = { page, context, baseUrl, artifactDir, record };
+    const ctx = { page, context, baseUrl, artifactDir, record, signal: caseAbort.signal };
     const runPromise = testCase.run(ctx);
     // If the overall budget fires first, this noop handler detaches the late
     // settlement so it cannot reject unhandled or affect other cases.
@@ -2033,11 +1943,16 @@ async function runSingleCase({ browser, testCase, artifactDir, baseUrl, caseTime
       () => {},
       () => {},
     );
-    details = await withTimeout(
-      runPromise,
-      caseTimeoutMs,
-      `Case run() exceeded ${caseTimeoutMs}ms (bounded per-case run budget)`,
-    );
+    try {
+      details = await withTimeout(
+        runPromise,
+        caseTimeoutMs,
+        `Case run() exceeded ${caseTimeoutMs}ms (bounded per-case run budget)`,
+      );
+    } catch (error) {
+      caseAbort.abort(error);
+      throw error;
+    }
     if (details !== null && (typeof details !== 'object' || Array.isArray(details))) {
       throw new Error('Case run() must resolve to a details object (or throw on failure)');
     }
@@ -2236,6 +2151,7 @@ async function runSingleCase({ browser, testCase, artifactDir, baseUrl, caseTime
     status = 'FAIL';
     if (!failure) failure = error;
     state.abandoned = true;
+    caseAbort.abort(error);
     record({ type: 'harness-case-timeout', message: errorMessage(error).slice(0, 500) });
   }
 
@@ -2994,17 +2910,38 @@ async function runMediaSelftest({ chromePath }) {
   const outDir = join(ROOT, '.analysis', 'qa', stamp);
   await mkdir(outDir, { recursive: true });
   const dirs = await realDirs();
-  const server = createStaticServer(dirs);
-  const baseUrl = await withTimeout(listenLocalhost(server), 15000, 'selftest server listen timed out');
-  const { chromium } = await import('playwright-core');
-  const browser = await withTimeout(
-    chromium.launch({ executablePath: chromePath, headless: true }),
-    LAUNCH_TIMEOUT_MS,
-    'selftest browser launch timed out',
-  );
   const checks = [];
+  let server = null;
+  let browser = null;
+  let context = null;
+  let baseUrl = null;
+  const uninstallShutdown = installGracefulShutdown(
+    async () => {
+      if (context) {
+        await withTimeout(context.close(), 5000, 'selftest context close timed out').catch(() => {});
+        context = null;
+      }
+      if (browser) {
+        await closeBrowserBounded(browser, BROWSER_CLOSE_MS).catch(() => {});
+        browser = null;
+      }
+      if (server) {
+        await closeServerBounded(server).catch(() => {});
+        server = null;
+      }
+    },
+    { exitCode: 130 },
+  );
   try {
-    const context = await browser.newContext();
+    server = createStaticServer(dirs);
+    baseUrl = await withTimeout(listenLocalhost(server), 15000, 'selftest server listen timed out');
+    const { chromium } = await import('playwright-core');
+    browser = await launchBrowserBounded(
+      () => chromium.launch({ executablePath: chromePath, headless: true }),
+      LAUNCH_TIMEOUT_MS,
+      'selftest browser launch timed out',
+    );
+    context = await browser.newContext();
     const page = await context.newPage();
     const httpErrors = [];
     const requestFailures = [];
@@ -3242,17 +3179,35 @@ async function runMediaSelftest({ chromePath }) {
         ? `observed media ERR_ABORTED in selftest page: ${JSON.stringify(requestFailures)}`
         : 'no media abort occurred on fast localhost (informational only)',
     });
-    await context.close();
-  } finally {
-    try {
-      await withTimeout(browser.close(), BROWSER_CLOSE_MS, 'selftest browser close timed out');
-    } catch {
-      // ignore
+    if (context) {
+      await context.close();
+      context = null;
     }
-    try {
-      await closeServerBounded(server);
-    } catch {
-      // ignore
+  } finally {
+    uninstallShutdown();
+    if (context) {
+      try {
+        await withTimeout(context.close(), 5000, 'selftest context close timed out');
+      } catch {
+        /* expected: teardown timeout on aborted selftest context */
+      }
+      context = null;
+    }
+    if (browser) {
+      try {
+        await closeBrowserBounded(browser, BROWSER_CLOSE_MS);
+      } catch {
+        /* expected: closeBrowserBounded already reaped the Chromium process tree */
+      }
+      browser = null;
+    }
+    if (server) {
+      try {
+        await closeServerBounded(server);
+      } catch {
+        /* expected: teardown timeout on selftest static server */
+      }
+      server = null;
     }
   }
   const gated = checks.filter((c) => c.name !== 'abort-observation');
@@ -3319,6 +3274,7 @@ async function main() {
     try {
       baseUrl = await withTimeout(listenLocalhost(server), 15000, 'local server listen timed out');
     } catch (error) {
+      await closeServerBounded(server).catch(() => {});
       console.error(`Local server failed to start: ${errorMessage(error)}`);
       process.exit(2);
     }
@@ -3446,10 +3402,26 @@ async function main() {
   let exitCode = 0;
   let gateNote = '';
   const plannedIds = selected.map((c) => c.id);
+  const uninstallShutdown = installGracefulShutdown(
+    async (signal) => {
+      harnessWarnings.push(`headless runner interrupted by ${signal}`);
+      if (browser) {
+        try {
+          await closeBrowserBounded(browser, BROWSER_CLOSE_MS);
+        } catch {
+          /* expected: closeBrowserBounded already reaped the Chromium process tree */
+        } finally {
+          browser = null;
+        }
+      }
+      await closeLocalServer();
+    },
+    { exitCode: 130 },
+  );
   try {
     // Fresh headed-off browser per run; never attaches to the user's browser.
-    browser = await withTimeout(
-      chromium.launch({ executablePath: chromePath, headless: true }),
+    browser = await launchBrowserBounded(
+      () => chromium.launch({ executablePath: chromePath, headless: true }),
       LAUNCH_TIMEOUT_MS,
       `Browser launch exceeded ${LAUNCH_TIMEOUT_MS}ms`,
     );
@@ -3493,11 +3465,12 @@ async function main() {
     harnessWarnings.push(`runner-level crash: ${errorMessage(error).slice(0, 500)}`);
     exitCode = 1;
   } finally {
+    uninstallShutdown();
     if (browser) {
       try {
-        await withTimeout(browser.close(), BROWSER_CLOSE_MS, 'browser close exceeded bound');
+        await closeBrowserBounded(browser, BROWSER_CLOSE_MS);
       } catch (error) {
-        harnessWarnings.push(`browser close exceeded bound; process exit reaps the child: ${errorMessage(error).slice(0, 200)}`);
+        harnessWarnings.push(`browser close exceeded bound; Chromium process tree killed: ${errorMessage(error).slice(0, 200)}`);
       } finally {
         browser = null;
       }

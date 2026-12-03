@@ -10,14 +10,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parse } from 'acorn';
 
-import { RoP2GameSession } from '../../src/game/rop2/vm-rop2.js';
+import { RoP2GameSession } from '../../src/packs/rop2/core/vm.js';
 import { ROP2_PACK } from '../../src/game/registry.js';
-import { disposeMiniGame } from '../../src/game/rop2/minigames/index.js';
-import { rop2NativeKeyForBrowserKey } from '../../src/ui/rop2/keys.js';
-import { rop2MiniGameKeyPressed, rop2MiniGameKeyReleased, rop2SetTouchPoint } from '../../src/ui/rop2/keylatch.js';
+import { disposeMiniGame } from '../../src/packs/rop2/core/minigames/index.js';
+import { rop2NativeKeyForBrowserKey } from '../../src/packs/rop2/ui/keys.js';
+import { rop2MiniGameKeyPressed, rop2MiniGameKeyReleased, rop2SetTouchPoint } from '../../src/packs/rop2/ui/key-latch.js';
 import { createRealRoP2HostContext } from './rop2-mini-host.js';
 
-export const appSrc = fs.readFileSync(new URL('../../src/app.js', import.meta.url), 'utf8');
+export const appSrc = fs.readFileSync(new URL('../../src/packs/rop2/index.js', import.meta.url), 'utf8');
 export const flush = async () => { for (let i = 0; i < 24; i += 1) await Promise.resolve(); };
 
 export function newSession(slot) {

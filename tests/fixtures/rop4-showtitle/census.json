@@ -1,5 +1,5 @@
 {
-  "note": "RoP4 op81/op6 census: operand domains (full corpus + reachable closure) and unblock measurement vs the base-51 implemented set. Reachable = rop4-entry-edges/closure.json candidate set (guards ignored). Regenerate: node one-liner over rop4-scenario/scenario.json (see tests/rop4-showtitle.test.js live recompute).",
+  "note": "RoP4 op81/op6 census: operand domains (full corpus + reachable closure) and unblock measurement vs the base-51 implemented set. Reachable = rop4-entry-edges/closure.json candidate set (guards ignored). Regenerate: node one-liner over rop4-scenario/scenario.json (see tests/unit/rop4/rop4-native-p4.test.js live recompute).",
   "op81": {
     "width": 0,
     "case": "0x8b314",

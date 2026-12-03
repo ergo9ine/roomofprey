@@ -1,3 +1,4 @@
+// @ts-check
 /** Display list of the 검은방 series chooser (docs/MULTI_GAME.md §5).
  *
  * The page's front door (src/entry.js) must show the chooser BEFORE any game

@@ -237,10 +237,10 @@ export async function runTimingAudit(root, { measureSource = true } = {}) {
   assert.ok(raw, 'Timing wire record exists');
   const bytes = Buffer.from(raw.payloadHex, 'hex'), wire = readReviewedTimingSprite(bytes);
   const load = (path) => import(pathToFileURL(resolve(root, path)).href);
-  const [rules, painter, sprite, latch] = await Promise.all([load('src/game/rop2/minigames/index.js'), load('src/render/rop2/minigame.js'), load('src/render/rop2/sprite.js'), load('src/ui/rop2/keylatch.js')]);
+  const [rules, painter, sprite, latch] = await Promise.all([load('src/packs/rop2/core/minigames/index.js'), load('src/packs/rop2/render/minigame.js'), load('src/packs/rop2/render/sprite.js'), load('src/packs/rop2/ui/key-latch.js')]);
   const parsed = sprite.parseSpriteRecord(bytes, SPRITE);
   const art = makeArt(JSON.parse(readFileSync(resolve(root, 'public/assets2/manifest.json'), 'utf8')), parsed);
-  const host = extractTimingHost(readFileSync(resolve(root, 'src/app.js'), 'utf8'));
+  const host = extractTimingHost(readFileSync(resolve(root, 'src', 'packs', 'rop2', 'index.js'), 'utf8'));
   const checks = [];
   const check = (id, scope) => {
     const row = { id, scope, cases: 0, mismatches: 0, samples: [] }; checks.push(row);

@@ -18,7 +18,7 @@
  *    rop3DialogueState            'idle'|'held'|...                   NEW-CONTRACT
  *    rop3DialogueText             current VM-published dialogue text  NEW-CONTRACT
  *    rop3Items / rop3Inventory    JSON array of live item slot ids    NEW-CONTRACT
- *    rop3TitlePhase               committed src/ui/rop3/index.js title adapter
+ *    rop3TitlePhase               committed src/packs/rop3/ui/index.js title adapter
  *    rop3AudioBgm                 committed audio adapter ('bgm:<id>'|'silent')
  *    rop3SaveHasRun/Stored/Loaded committed saves adapter
  *    rop3WorldCursor / rop3WorldTap  committed world-input convention (NEW-CONTRACT)
@@ -34,17 +34,17 @@ import { fileURLToPath } from 'node:url';
 import { poll } from './helpers.mjs';
 import { tapCanvasLogical } from './mobile-touch.mjs';
 import { rop3WaitVerdictKind } from '../helpers/rop3-wait-walk.js';
-import { ROP3_MAINMENU_ROWS } from '../../src/render/rop3/mainmenu.js';
-import { ACT_BASE, loadTouchLayouts } from '../../src/resources/rop3/touch-layout.js';
+import { ROP3_MAINMENU_ROWS } from '../../src/packs/rop3/render/mainmenu.js';
+import { ACT_BASE, loadTouchLayouts } from '../../src/packs/rop3/resources/touch-layout.js';
 import {
   decodeProfileSave, decodeRunSave, decodeItemSave,
-} from '../../src/game/rop3/saves3.js';
-import { bgmSrc } from '../../src/ui/rop3/audio.js';
+} from '../../src/packs/rop3/core/saves.js';
+import { bgmSrc } from '../../src/packs/rop3/core/audio-policy.js';
 
 const root = new URL('../..', import.meta.url);
 const shellRecordsFile = fileURLToPath(new URL('public/assets3/shell-records.json', root));
 
-/** Native RoP3 run envelope format (src/ui/rop3/saves.js NATIVE_RUN_FORMAT). */
+/** Native RoP3 run envelope format (src/packs/rop3/ui/saves.js NATIVE_RUN_FORMAT). */
 export const ROP3_RUN_FORMAT = 'roomofprey3-native-save-v1';
 /** Native RoP3 one-slot run key (ROP3_PACK.storage.savePrefix + 'run'). */
 export const ROP3_RUN_KEY = 'roomofprey3.save.run';
@@ -90,8 +90,10 @@ export function readRoP3HostState(page) {
       dialogueText: s('rop3DialogueText'),
       dialogueReveal: s('rop3DialogueReveal'),
       dialoguePage: s('rop3DialoguePage'),
+      select: s('rop3Select'),
       selectSel: s('rop3SelectSel'),
       selectOp: s('rop3SelectOp'),
+      selectTap: s('rop3SelectTap'),
       selectPaint: j('rop3SelectPaint'),
       softkey: s('rop3SoftkeyTap'),
       mainMenuVia: s('rop3MainMenuVia'),
@@ -158,7 +160,6 @@ export async function waitRoP3InGame(ctx, { timeoutMs = 45000, label = 'rop3-in-
       throw new Error(`${label}: host error after start: ${String(st.status).slice(0, 300)}`);
     }
     if (st.hostError) throw new Error(`${label}: host seam error: ${st.hostError}`);
-    if (st.map !== null) return { ok: true, value: st };
     if (st.state !== null && st.state !== 'title') return { ok: true, value: st };
     return { ok: false, detail: `still on title (state=${st.state}, map=${st.map}, titlePhase=${st.titlePhase})` };
   }, { timeoutMs, intervalMs: 100, describe: label });
@@ -218,18 +219,21 @@ async function rop3TouchBox(ctx, st, tally, label) {
 async function rop3TouchSelect(ctx, st, tally, choose, label, prev) {
   let cur = st;
   if (prev !== 'wait:select') {
-    for (let k = 0; k < 8 && (cur.selectOp === null || cur.selectSel === null); k += 1) {
+    for (let k = 0; k < 8 && cur.state === 'wait:select' && cur.select !== 'closed' && (cur.selectOp === null || cur.selectSel === null); k += 1) {
       await ctx.page.waitForTimeout(60);
       cur = await readRoP3HostState(ctx.page);
     }
+    if (cur.state !== 'wait:select' || cur.select === 'closed') return 'closed';
     tally.selects.push({ map: cur.map ?? st.map, op: cur.selectOp, sel0: cur.selectSel });
   }
   let paint = cur.selectPaint;
-  if (!paint || !Array.isArray(paint.rows)) {
+  if (!paint || !Array.isArray(paint.rows) || paint.rows.length === 0) {
     const deadline = Date.now() + 2000;
-    while (Date.now() < deadline && (!paint || !Array.isArray(paint.rows))) {
+    while (Date.now() < deadline && (!paint || !Array.isArray(paint.rows) || paint.rows.length === 0)) {
       await ctx.page.waitForTimeout(80);
-      paint = (await readRoP3HostState(ctx.page)).selectPaint;
+      cur = await readRoP3HostState(ctx.page);
+      if (cur.state !== 'wait:select' || cur.select === 'closed') return 'closed';
+      paint = cur.selectPaint;
     }
   }
   if (!paint || !Array.isArray(paint.rows) || !paint.rows[choose]) {
@@ -237,21 +241,29 @@ async function rop3TouchSelect(ctx, st, tally, choose, label, prev) {
     // audit must FAIL the touch proof, never silently reroute through the key
     // legs (a keyboard fallback proves neither the touch route nor its painted
     // hit geometry). The product publishes rop3SelectPaint from
-    // src/ui/rop3/select.js paint() (row-rect audit), so a live select always
+    // src/packs/rop3/ui/select.js paint() (row-rect audit), so a live select always
     // has rows; the key-mode cases exercise the keyboard route separately.
     throw new Error(`${label}: touch select: rop3SelectPaint has no row ${choose} (paint=${JSON.stringify(paint)}) — touch-only proof cannot use the key legs`);
   }
   const row = paint.rows[choose];
   const cx = Math.round(row.x + row.w / 2);
   const cy = Math.round(row.y + row.h / 2);
-  if (st.selectSel !== String(choose)) {
+  const beforeTap = cur.selectTap;
+  if (cur.selectSel !== String(choose)) {
     await tapCanvasLogical(ctx, cx, cy, `${label}:select-move`);
     tally.selectMove += 1;
-  } else {
-    await tapCanvasLogical(ctx, cx, cy, `${label}:select-confirm`);
-    tally.selectConfirm += 1;
+    await ctx.page.waitForTimeout(120);
+    return 'moved';
   }
+  await tapCanvasLogical(ctx, cx, cy, `${label}:select-confirm`);
+  tally.selectConfirm += 1;
   await ctx.page.waitForTimeout(120);
+  const after = await readRoP3HostState(ctx.page);
+  if (after.state === 'wait:select' && after.select !== 'closed' && after.selectTap !== beforeTap
+    && (after.selectTap === 'answered' || (typeof after.selectTap === 'string' && after.selectTap.endsWith(':confirm')))) {
+    return 'confirmed';
+  }
+  return 'confirm-pending';
 }
 
 /**
@@ -312,7 +324,11 @@ export async function rop3AnswerWaitsUntil(ctx, {
       }
     } else if (state === 'wait:select') {
       if (input === 'touch') {
-        await rop3TouchSelect(ctx, st, tally, choose, label, prev);
+        if (!confirmed) {
+          if (await rop3TouchSelect(ctx, st, tally, choose, label, prev) === 'confirmed') confirmed = true;
+        } else {
+          await ctx.page.waitForTimeout(80);
+        }
       } else if (!confirmed) {
         let sel = st;
         if (prev !== 'wait:select') {
@@ -562,7 +578,7 @@ export function rop3ItemBagIds(decoded) {
 
 /**
  * Wait for the native in-game menu to own the frame (the committed
- * src/ui/rop3/index.js menu adapter publishes `rop3Menu`). Fails naming the
+ * src/packs/rop3/ui/index.js menu adapter publishes `rop3Menu`). Fails naming the
  * missing seam rather than guessing a key.
  */
 export async function waitRoP3Menu(ctx, { open = true, timeoutMs = 15000, label = 'rop3-menu' } = {}) {

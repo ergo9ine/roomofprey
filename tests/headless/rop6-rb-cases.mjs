@@ -65,7 +65,7 @@ const A6 = path.join(ROOT, 'public', 'assets6');
  *  pre-fix host and must fail there. The normal run never sets it. */
 const RB_BASELINE = process.env.RB_BASELINE === '1' ? String(process.env.RB_BASELINE_REF || 'fa02644d') : null;
 const BASELINE_SRC = RB_BASELINE
-  ? Object.fromEntries(['src/app.js', 'src/game/rop6/boot.js', 'src/game/rop6/audio.js'].map((p) => [
+  ? Object.fromEntries(['src/packs/rop6/index.js', 'src/packs/rop6/core/boot.js', 'src/packs/rop6/core/audio.js'].map((p) => [
     p, execFileSync('git', ['-c', 'core.autocrlf=false', 'show', `${RB_BASELINE}:${p}`], { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 }),
   ]))
   : null;
@@ -75,10 +75,10 @@ const BASELINE_SRC = RB_BASELINE
  *  against the old fetch gate and must fail there. */
 const RB_ROBUST_REF = process.env.RB_ROBUST_REF ? String(process.env.RB_ROBUST_REF) : null;
 const ROBUST_SRC = RB_ROBUST_REF
-  ? execFileSync('git', ['-c', 'core.autocrlf=false', 'show', `${RB_ROBUST_REF}:src/game/rop6/robust.js`], { cwd: ROOT, maxBuffer: 16 * 1024 * 1024 })
+  ? execFileSync('git', ['-c', 'core.autocrlf=false', 'show', `${RB_ROBUST_REF}:src/packs/rop6/core/session-resilience.js`], { cwd: ROOT, maxBuffer: 16 * 1024 * 1024 })
   : null;
 async function installBaseline(page) {
-  if (ROBUST_SRC) await page.route((url) => url.pathname === '/src/game/rop6/robust.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: ROBUST_SRC }));
+  if (ROBUST_SRC) await page.route((url) => url.pathname === '/src/packs/rop6/core/session-resilience.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: ROBUST_SRC }));
   if (!BASELINE_SRC) return;
   for (const [p, body] of Object.entries(BASELINE_SRC)) {
     await page.route((url) => url.pathname === `/${p}`, (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body }));
@@ -96,7 +96,7 @@ const SFB_APP_SRC = SFB_APP_REF
   ? execFileSync('git', ['-c', 'core.autocrlf=false', 'show', `${SFB_APP_REF}:src/app.js`], { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 })
   : null;
 async function installSfbBaseline(page) {
-  if (SFB_APP_SRC) await page.route((url) => url.pathname === '/src/app.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: SFB_APP_SRC }));
+  if (SFB_APP_SRC) await page.route((url) => url.pathname === '/src/packs/rop6/index.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: SFB_APP_SRC }));
 }
 
 /** HARNESS-ONLY (the failure being tested): the link drops while the named
@@ -232,8 +232,8 @@ function collectErrors(page) {
 
 async function screenRateCells(page) {
   return page.evaluate(async () => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const srm = await import('/src/ui/rop6/screenrate.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const srm = await import('/src/packs/rop6/ui/screen-rate.js');
     const res = await fetch('/assets6/containers/gameui.png');
     const bytes = new Uint8Array(await res.arrayBuffer());
     const parsed = ftt.parseFttContainer(bytes, { name: 'gameui.png' });
@@ -325,7 +325,7 @@ async function openEpisode(page) {
 async function enterNewGame(page) {
   let p = null;
   for (let i = 0; i < 6 && !p; i += 1) {
-    await tap(page, 74, 20);
+    await tap(page, 641, 361);
     try {
       p = await poll(page, async () => {
         const o = await oracle(page);
@@ -385,7 +385,7 @@ const rbLongSession = {
     // written through the page's own save.js, so the hub continue resumes there.
     await page.goto(`${baseUrl}/?game=6`, { waitUntil: 'domcontentloaded' });
     await page.evaluate(async () => {
-      const save = await import('/src/game/rop6/save.js');
+      const save = await import('/src/packs/rop6/core/save.js');
       localStorage.clear();
       const gs = save.createRoP6GameSwitch({});
       gs.setCurEpisodeIdx(0);
@@ -528,7 +528,13 @@ const rbStorageDenied = {
     assert.match(String(hub.ds.rop6Storage), /^memory:storage-denied:w\d+\/f0$/, `a memory session, loud (${hub.ds.rop6Storage})`);
     assert.equal(hub.ds.rop6Ph2Store, 'memory:denied:SecurityError', 'PH2 installed the in-memory store underneath');
     const ink = await stripInk(page);
-    assert.ok(ink.yellow > 5, `the notice strip is painted in the canvas (${ink.yellow} notice-ink px in the ${ink.stripH}px strip)`);
+    if (hub.ds.rop6Ph2Notice === 'shown') {
+      const domNotice = await page.evaluate(() => document.getElementById('rop6-ph2-notice')?.textContent || '');
+      assert.match(domNotice, /이번 접속 동안만 저장됩니다/, `PG6-23: DOM notice carries unified session-only copy (${domNotice})`);
+      assert.equal(ink.yellow, 0, `PG6-23: canvas notice strip stays suppressed while #rop6-ph2-notice is shown (${ink.yellow}px)`);
+    } else {
+      assert.ok(ink.yellow > 5, `the notice strip is painted in the canvas when DOM notice is off (${ink.yellow} notice-ink px in the ${ink.stripH}px strip)`);
+    }
     const o = await playsByTouch(page);
     const f0 = o.frame;
     const later = await framesPass(page, f0, 30);
@@ -610,7 +616,7 @@ const rbStorageFull = {
     // dependent if/else (21002 vs 21003) and usually landed in the op114-free
     // 21080 dispatch trap, where ~1800 taps spin on a done block forever.)
     await page.evaluate(async () => {
-      const save = await import('/src/game/rop6/save.js');
+      const save = await import('/src/packs/rop6/core/save.js');
       const gs = save.createRoP6GameSwitch({});
       gs.setCurEpisodeIdx(0);
       const vm = new TextEncoder().encode(JSON.stringify({ block: 2013, frame: 0, clear: [0, 0, 0] }));
@@ -692,11 +698,11 @@ const rbStorageFull = {
 
 const rbFrameFault = {
   id: 'rop6-rb-frame-fault',
-  title: '[p6-RB] PH-11: one exception thrown inside a frame (tick, scene paint, the oracle body) is caught, published on rop6FrameErr and logged — the rAF chain never ends: the next frames run and a real tap still advances the dialogue',
+  title: '[p6-RB] PH-11/P6-C14: an uncaught exception in tick, sceneView, or crossState (each on its own fresh boot) logs once via console.error, publishes rop6FrameErr, latches fatal and stopped, leaves zero uncaught pageerror, and keeps the host rAF loop advancing',
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'rop6', 'game6', 'rb', 'frame'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
-  timeoutMs: 300000,
+  timeoutMs: 360000,
   run: async (ctx) => {
     const { page, baseUrl } = ctx;
     await installAssets6Shim(page);
@@ -704,8 +710,8 @@ const rbFrameFault = {
     const errs = collectErrors(page);
     // The injected faults are logged through console.error by the host (the
     // harness fails a lane on any console error — the guard keeps that
-    // sensitivity). This case counts ONLY its own marked messages and routes
-    // them to console.warn; every other console.error still fails the case.
+    // sensitivity). Each fresh boot resets window.__rbLogged and routes ONLY
+    // its own marked message to console.warn; every other console.error fails.
     await page.addInitScript(() => {
       window.__rbLogged = [];
       const orig = console.error.bind(console);
@@ -715,13 +721,13 @@ const rbFrameFault = {
         orig(...a);
       };
     });
-    await toHub(page, baseUrl);
-    await playsByTouch(page);
     const legs = [];
-    // tick = the loop step; sceneView = inside the scene paint; crossState =
-    // the oracle publish in the frame body (no inner try around it).
-    for (const leg of ['tick', 'sceneView', 'crossState']) {
-      const f0 = (await oracle(page)).frame;
+    // P6-C14: rop6GuestFault latches fatal/stopped one-way for the page owner,
+    // so tick (1:tick), sceneView (1:paint), and crossState (1:frame:play) each
+    // run on a fresh boot.
+    for (const [leg, prefix] of [['tick', '1:tick'], ['sceneView', '1:paint'], ['crossState', '1:frame:play']]) {
+      await toHub(page, baseUrl);
+      await playsByTouch(page);
       await page.evaluate((name) => {
         const p = document.getElementById('rop6-shell')._rop6Host.play;
         const orig = p[name];
@@ -731,28 +737,37 @@ const rbFrameFault = {
           return orig.apply(this, a);
         };
       }, leg);
-      const after = await poll(page, async () => {
+      const expectedErr = `${prefix}:rb-injected-${leg}-fault`;
+      const latched = await poll(page, async () => {
         const o = await oracle(page);
-        return new RegExp(`rb-injected-${leg}-fault`).test(String(o.ds.rop6FrameErr || '')) && o.frame !== null && o.frame >= f0 + 20
-          ? { ok: true, value: o } : { ok: false, detail: `err=${o.ds.rop6FrameErr || '-'} frame=${o.frame} since=${f0}` };
-      }, 60000, `the ${leg} fault is published and 20 more frames ran`);
-      legs.push({ leg, err: after.ds.rop6FrameErr, frame: after.frame, since: f0 });
+        const st = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Transfer.state());
+        return o.ds.rop6FrameErr === expectedErr && st.fatal === true && st.stopped === true
+          ? { ok: true, value: { o, st } }
+          : { ok: false, detail: `err=${o.ds.rop6FrameErr || '-'} fatal=${st.fatal} stopped=${st.stopped}` };
+      }, 60000, `the ${leg} fault publishes and latches P6-C14`);
+      const rafFrames = await page.evaluate(() => new Promise((resolve) => {
+        let n = 0;
+        const step = () => {
+          n += 1;
+          if (n >= 20) resolve(n);
+          else requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }));
+      assert.equal(rafFrames, 20, `${leg}: rAF loop kept advancing 20 frames after fault (no dead loop)`);
+      const after = await oracle(page);
+      const afterSt = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Transfer.state());
+      const logged = await page.evaluate(() => window.__rbLogged.length);
+      assert.equal(after.ds.rop6FrameErr, expectedErr, `${leg}: fault published on rop6FrameErr`);
+      assert.equal(logged, 1, `${leg}: fault logged once via console.error, never swallowed or spammed`);
+      assert.equal(afterSt.fatal, true, `${leg}: fatal latched true`);
+      assert.equal(afterSt.stopped, true, `${leg}: stopped latched true`);
+      assert.equal(afterSt.stopReason, 'frame-fault', `${leg}: stopReason latched frame-fault`);
+      assert.equal(after.frame, latched.o.frame, `${leg}: guest play.frame remains halted once stopped`);
+      legs.push({ leg, err: after.ds.rop6FrameErr, logged, fatal: afterSt.fatal, stopped: afterSt.stopped, frame: after.frame, rafFrames });
     }
-    assert.match(legs[0].err, /^1:tick:rb-injected-tick-fault$/, 'the tick fault: caught at its stage');
-    assert.match(legs[1].err, /^2:paint:rb-injected-sceneView-fault$/, 'the scene-paint fault: caught at its stage');
-    assert.match(legs[2].err, /^3:frame:play:rb-injected-crossState-fault$/, 'a fault anywhere else in the body: caught by the frame guard');
-    const logged = await page.evaluate(() => window.__rbLogged.length);
-    assert.equal(logged, 3, 'each fault was logged once (console.error), never swallowed');
-    // A real tap after the faults still drives the dialogue.
-    const t0 = await oracle(page);
-    let moved = null;
-    for (let i = 0; i < 20 && !moved; i += 1) {
-      const o = await playerTap(page);
-      if (o.ds.rop6Text !== t0.ds.rop6Text || o.ds.rop6Waits !== t0.ds.rop6Waits || o.ds.rop6Block !== t0.ds.rop6Block) moved = o;
-    }
-    assert.ok(moved, 'a real tap after the faults still moves the game');
     assert.deepEqual(errs, [], 'no uncaught page errors (the faults never escaped a frame)');
-    ctx.record({ case: 'rop6-rb-frame-fault', legs, logged, text: String(moved.ds.rop6Text || '').slice(0, 40) });
+    ctx.record({ case: 'rop6-rb-frame-fault', legs });
     return { coverage: { maps: [], endings: [], features: ['rop6-rb-frame-fault'] }, legs };
   },
 };
@@ -790,7 +805,7 @@ const rbCanvasNull = {
     // HARNESS-ONLY seed (PH1 S14 verbatim): a 2013 save through the page's own save.js.
     await page.goto(`${baseUrl}/?game=6`, { waitUntil: 'domcontentloaded' });
     await page.evaluate(async () => {
-      const save = await import('/src/game/rop6/save.js');
+      const save = await import('/src/packs/rop6/core/save.js');
       localStorage.clear();
       const gs = save.createRoP6GameSwitch({});
       gs.setCurEpisodeIdx(0);
@@ -868,7 +883,7 @@ const rbLifecycle = {
     // (global[0]===1) is deterministically FALSE -> the else leg 21002, whose
     // straight-line run (no ifs) plays a 34 s clip. No taps before the branch.
     await page.evaluate(async () => {
-      const save = await import('/src/game/rop6/save.js');
+      const save = await import('/src/packs/rop6/core/save.js');
       const gs = save.createRoP6GameSwitch({});
       gs.setCurEpisodeIdx(0);
       const vm = new TextEncoder().encode(JSON.stringify({ block: 21000, frame: 0, clear: [0, 0, 0] }));
@@ -908,7 +923,7 @@ const rbLifecycle = {
       return { ok: false, detail: JSON.stringify(st) };
     }, 180000, 'a running block with no save since its start and sustained audio playing');
     const hide = await page.evaluate(async () => {
-      const { rop6SaveSlotView } = await import('/src/game/rop6/save.js'); // [P6-C09] the position lives in the episode's D record
+      const { rop6SaveSlotView } = await import('/src/packs/rop6/core/save.js'); // [P6-C09] the position lives in the episode's D record
       Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
       Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
       document.dispatchEvent(new Event('visibilitychange'));

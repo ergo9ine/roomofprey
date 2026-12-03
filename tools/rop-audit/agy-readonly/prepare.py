@@ -1,10 +1,12 @@
 """Stage a separate evidence workspace and pinned read-only AGY hook. No launch."""
 import argparse
 import base64
+from contextlib import ExitStack
 import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 import uuid
@@ -53,38 +55,41 @@ def prepare(sources, parent=None):
         raise ValueError('at least one evidence file is required')
     if len({p.name.casefold() for p,_ in originals})!=len(originals):
         raise ValueError('duplicate input basenames')
-    base=Path(tempfile.mkdtemp(prefix='rop-agy-readonly-',dir=parent)).resolve()
-    workspace=base/'workspace'
-    (workspace/'inputs').mkdir(parents=True)
-    (workspace/'.agents').mkdir()
-    policy={'schema':'rop-agy-readonly-v1','workspace':str(workspace),'files':[]}
-    source_records=[]
-    for source,raw in originals:
-        dest=workspace/'inputs'/source.name
-        write_new(dest,raw)
-        identity={'path':str(dest),'bytes':len(raw),'sha256':digest(raw)}
-        policy['files'].append(identity)
-        source_records.append({'original':str(source),**identity})
-    guard=base/'guard.py'
-    write_new(guard,Path(__file__).with_name('guard.py').read_bytes())
-    policy_path=base/'policy.json'
-    policy_raw=json_bytes(policy)
-    write_new(policy_path,policy_raw)
-    audit=base/'decisions.jsonl'
-    # Trusted Python is isolated from PYTHONPATH, user site, and workspace imports.
-    command=hook_command(sys.executable,guard,policy_path,digest(policy_raw),audit)
-    hook={'rop-evidence-readonly':{'enabled':True,'PreToolUse':[{'matcher':'*','hooks':[{'type':'command','command':command,'timeout':10}]}]}}
-    hook_path=workspace/'.agents/hooks.json'
-    write_new(hook_path,json_bytes(hook))
-    package={'schema':'rop-agy-readonly-package-v1','id':str(uuid.uuid4()),'base':str(base),
-             'workspace':str(workspace),'sources':source_records,'policy':str(policy_path),'policy_sha256':digest(policy_raw),
-             'guard':str(guard),'guard_sha256':digest(guard.read_bytes()),
-             'hook':str(hook_path),'hook_sha256':digest(hook_path.read_bytes()),'audit':str(audit),
-             'python':sys.executable,'model_runs':0,'live_enforcement':'NOT_YET_TESTED',
-             'boundary':'AGY tool hook only, not OS process confinement; CLI runtime can write its own logs',
-             'launch_requirement':'AGY workspace and cwd must equal only the staged workspace; no original project add-dir'}
-    write_new(base/'package.json',json_bytes(package))
-    return package
+    with ExitStack() as rollback:
+        base=Path(tempfile.mkdtemp(prefix='rop-agy-readonly-',dir=parent)).resolve()
+        rollback.callback(shutil.rmtree,base,ignore_errors=True)
+        workspace=base/'workspace'
+        (workspace/'inputs').mkdir(parents=True)
+        (workspace/'.agents').mkdir()
+        policy={'schema':'rop-agy-readonly-v1','workspace':str(workspace),'files':[]}
+        source_records=[]
+        for source,raw in originals:
+            dest=workspace/'inputs'/source.name
+            write_new(dest,raw)
+            identity={'path':str(dest),'bytes':len(raw),'sha256':digest(raw)}
+            policy['files'].append(identity)
+            source_records.append({'original':str(source),**identity})
+        guard=base/'guard.py'
+        write_new(guard,Path(__file__).with_name('guard.py').read_bytes())
+        policy_path=base/'policy.json'
+        policy_raw=json_bytes(policy)
+        write_new(policy_path,policy_raw)
+        audit=base/'decisions.jsonl'
+        # Trusted Python is isolated from PYTHONPATH, user site, and workspace imports.
+        command=hook_command(sys.executable,guard,policy_path,digest(policy_raw),audit)
+        hook={'rop-evidence-readonly':{'enabled':True,'PreToolUse':[{'matcher':'*','hooks':[{'type':'command','command':command,'timeout':10}]}]}}
+        hook_path=workspace/'.agents/hooks.json'
+        write_new(hook_path,json_bytes(hook))
+        package={'schema':'rop-agy-readonly-package-v1','id':str(uuid.uuid4()),'base':str(base),
+                 'workspace':str(workspace),'sources':source_records,'policy':str(policy_path),'policy_sha256':digest(policy_raw),
+                 'guard':str(guard),'guard_sha256':digest(guard.read_bytes()),
+                 'hook':str(hook_path),'hook_sha256':digest(hook_path.read_bytes()),'audit':str(audit),
+                 'python':sys.executable,'model_runs':0,'live_enforcement':'NOT_YET_TESTED',
+                 'boundary':'AGY tool hook only, not OS process confinement; CLI runtime can write its own logs',
+                 'launch_requirement':'AGY workspace and cwd must equal only the staged workspace; no original project add-dir'}
+        write_new(base/'package.json',json_bytes(package))
+        rollback.pop_all()
+        return package
 
 
 def main():

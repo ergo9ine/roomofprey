@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import { playerAt, WORLD } from './derive.mjs';
 import { newSession } from './lib.mjs';
-import { vmHash, vmHeaderLine } from './vm-hash.mjs';
+import { vmHash, vmHeaderLine } from '../lib/vm-hash.mjs';
 
 const HERE = new URL('.', import.meta.url);
 const ids = [];
@@ -254,7 +254,7 @@ for (const id of idsHere) {
 const body = `/** RoP2 G6 fast-full-playthrough data (SCENARIOS owner; GENERATED).
  *
  * @GENERATED-DO-NOT-EDIT@ by \`npm run rop2:regen\` - review its diff, never hand-edit the body.
-${vmHeaderLine(vmHash())}
+${vmHeaderLine('rop2', vmHash('rop2'))}
  *
   * One entry per HONESTLY REPLAYABLE frozen VERIFIED-MODEL route in
   * tests/fixtures/rop2-routes (all 30 endings derive; any future

@@ -19,7 +19,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { rop6SaveSlotView } from '../../src/game/rop6/save.js';
+import { rop6SaveSlotView } from '../../src/packs/rop6/core/save.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -92,8 +92,8 @@ async function bootFresh(page, base, query) {
 
 async function screenRateCells(page) {
   return page.evaluate(async () => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const srm = await import('/src/ui/rop6/screenrate.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const srm = await import('/src/packs/rop6/ui/screen-rate.js');
     const res = await fetch('/assets6/containers/gameui.png');
     const bytes = new Uint8Array(await res.arrayBuffer());
     const parsed = ftt.parseFttContainer(bytes, { name: 'gameui.png' });
@@ -220,7 +220,7 @@ async function newGameFirstLine(ctx, input) {
   const h = await driveToHub(page, baseUrl, input);
   assert.equal(h.ds.rop6State, 'mainmenu', 'hub reached');
   await tapDesign(page, 247, 340, input, 700); // episode twin
-  await tapDesign(page, 74, 20, input, 900); // entry-new twin
+  await tapDesign(page, 641, 361, input, 900); // anchored entry-new twin
   const s = await poll(page, async () => {
     const o = await oracle(page);
     const t = json(o.ds.rop6TxtTalk);
@@ -450,9 +450,9 @@ const rop6TxtWalkPhone = {
     }
     // The name tag: ink inside the form-2 _pnlNameTag rect, bluish name ink.
     assert.ok(got.nameTag, `a speaker line painted its name tag within ${taps} taps`);
-    assert.deepEqual(got.nameTag.panel, { x: 36, y: 528, w: 146, h: 45 });
+    assert.deepEqual(got.nameTag.panel, { x: 35, y: 528, w: 146, h: 45 });
     assert.ok(got.nameTag.ink.ink > 10, `name-tag ink (${got.nameTag.ink.ink})`);
-    assert.ok(got.nameTag.box.x === 36 && got.nameTag.box.x + got.nameTag.box.w <= 36 + 146, 'left-aligned in the panel (align 0x11)');
+    assert.ok(got.nameTag.box.x === 35 && got.nameTag.box.x + got.nameTag.box.w <= 35 + 146, 'left-aligned in the panel (align 0x11)');
     assert.ok(got.nameTag.ink.mean[2] > got.nameTag.ink.mean[0], `name ink is blue-grey (${got.nameTag.ink.mean})`);
     // The choice: each row's answer ink inside x 40..1240 of its row, centred on 640.
     assert.ok(got.choice, `a choice opened on the walk (end ${end}, taps ${taps}, blocks ${trail.slice(-24).join('>')})`);

@@ -30,8 +30,9 @@ def main():
             union.setdefault(name, []).append(tag)
     names = sorted((n for n in union if n.startswith('df')), key=lambda n: int(n[2:-2]))
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    json.dump({'generator': 'tools/rop-audit/rop4-ui-assets-cpu.py', 'frames': FRAMES,
-               'names': names, 'usedBy': {n: sorted(set(union[n])) for n in names}}, open(OUT, 'w'), indent=1)
+    with open(OUT, 'w') as _f:
+        json.dump({'generator': 'tools/rop-audit/rop4-ui-assets-cpu.py', 'frames': FRAMES,
+                   'names': names, 'usedBy': {n: sorted(set(union[n])) for n in names}}, _f, indent=1)
     print(len(names), 'records ->', OUT)
 
 

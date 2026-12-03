@@ -82,7 +82,8 @@ def main():
             r = call(*a)
             seq.append([list(a), r, bag()])
         runs.append(seq)
-    json.dump({'runs': runs}, open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump({'runs': runs}, _f, separators=(',', ':'))
     print('wrote', OUT, len(runs), file=sys.stderr)
 
 

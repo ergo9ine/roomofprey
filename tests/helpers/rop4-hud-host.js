@@ -1,10 +1,10 @@
 /** Test harness of the in-game HUD frame (src/ui/rop4/frames/gamehud.js): a frame host with the GameHud as frame 2 over the node
  *  assets, the `host.gf` seam of the other native modules answered from the oracle scenario's `meta` (the GameData cells, the camera
  *  view, the option byte), and a replay of an oracle trace (tools/rop-audit/rop4-ui-hud-cpu.py). */
-import { createFrameHost, BaseFrame } from '../../src/ui/rop4/framehost.js';
-import { createGameHud } from '../../src/ui/rop4/frames/gamehud.js';
+import { createFrameHost, BaseFrame } from '../../src/packs/rop4/ui/framehost.js';
+import { createGameHud } from '../../src/packs/rop4/ui/frames/gamehud.js';
 import { nodeAssets, uiStringsDoc } from './rop4-ui-assets.js';
-import { createUiStrings } from '../../src/ui/rop4/uitext.js';
+import { createUiStrings } from '../../src/packs/rop4/ui/uitext.js';
 import { firstDiff } from './rop4-ui-host.js';
 
 /** Frames the HUD pushes (SelectMenu / SelectSystemMenu ChangeFrame targets): inert stubs - the oracle trace is cut at the request. */

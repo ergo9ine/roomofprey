@@ -10,6 +10,7 @@ Natively executed (.analysis/rop4/native/libroomofprey4.arm32, rop4_world_env.Wo
 EventMgr::ProcEvt @0x7e0e0 with their real callee (__aeabi_idiv @0xe09dc). Nothing is stubbed. Compared after
 every call: the EventMgr cells +0x750..+0x77f (the tone / mosaic bank) - the whole 0x30-byte window.
 """
+from pathlib import Path as _Path
 import hashlib
 import json
 import os
@@ -80,11 +81,12 @@ def main():
             trace.append([name, g.rb(em + WIN, LEN).hex()])
         dig = hashlib.sha256(json.dumps(trace, separators=(',', ':')).encode()).hexdigest()[:16]
         out.append({**c, 'digest': dig})
-    json.dump({
-        'source': {'binary': '.analysis/rop4/native/libroomofprey4.arm32', 'sha256': hashlib.sha256(open(BIN, 'rb').read()).hexdigest(),
-                   'generator': 'tools/rop-audit/rop4-evtfx-cpu.py', 'window': [WIN, LEN]},
-        'cases': out,
-    }, open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump({
+            'source': {'binary': '.analysis/rop4/native/libroomofprey4.arm32', 'sha256': hashlib.sha256(_Path(BIN).read_bytes()).hexdigest(),
+                       'generator': 'tools/rop-audit/rop4-evtfx-cpu.py', 'window': [WIN, LEN]},
+            'cases': out,
+        }, _f, separators=(',', ':'))
     print(f'{len(out)} cases -> {OUT}')
 
 
@@ -163,9 +165,10 @@ def draw_main():
             g.call(sym, em, w.gr, count=5_000_000)
             res[fn_name] = [decode(e) for e in log]
         out.append({'cells': cellhex, 'view': view, **res})
-    json.dump({'source': {'binary': '.analysis/rop4/native/libroomofprey4.arm32', 'sha256': hashlib.sha256(open(BIN, 'rb').read()).hexdigest(),
-                          'generator': 'tools/rop-audit/rop4-evtfx-cpu.py draw', 'window': [0x750, 0x30]}, 'cases': out},
-              open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump({'source': {'binary': '.analysis/rop4/native/libroomofprey4.arm32', 'sha256': hashlib.sha256(_Path(BIN).read_bytes()).hexdigest(),
+                              'generator': 'tools/rop-audit/rop4-evtfx-cpu.py draw', 'window': [0x750, 0x30]}, 'cases': out},
+                  _f, separators=(',', ':'))
     print(f'{len(out)} cases -> {OUT}')
 
 

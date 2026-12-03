@@ -11,6 +11,11 @@ import json
 import struct
 import zipfile
 from pathlib import Path
+from typing import Any
+
+_U16_LE = struct.Struct('<H')
+_U32_LE = struct.Struct('<I')
+_U32X2_LE = struct.Struct('<II')
 
 
 def djb2(name: bytes) -> int:
@@ -21,7 +26,7 @@ def djb2(name: bytes) -> int:
 
 
 class Reader:
-    def __init__(self, data: bytes):
+    def __init__(self, data: bytes) -> None:
         self.data = data
         self.pos = 0
 
@@ -36,13 +41,13 @@ class Reader:
         return self.take(1)[0]
 
     def u16(self) -> int:
-        return struct.unpack('<H', self.take(2))[0]
+        return _U16_LE.unpack(self.take(2))[0]
 
     def text8(self) -> str:
         return self.take(self.u8()).decode('cp949')
 
 
-def read_script(reader: Reader, width: int) -> dict:
+def read_script(reader: Reader, width: int) -> dict[str, Any]:
     start = reader.pos
     count = reader.u8()
     lengths = [(reader.u16() if width == 2 else reader.u8()) for _ in range(count)]
@@ -60,22 +65,22 @@ def read_script(reader: Reader, width: int) -> dict:
             'count': count, 'length': position, 'chunks': chunks}
 
 
-def read_objects(reader: Reader, size: int) -> list[dict]:
-    objects = []
+def read_objects(reader: Reader, size: int) -> list[dict[str, Any]]:
+    objects: list[dict[str, Any]] = []
     for _ in range(reader.u8()):
         start = reader.pos
         index, x, y = reader.u8(), reader.u16(), reader.u16()
-        item = {'offset': start, 'resourceIndex': index, 'x': x, 'y': y}
+        item: dict[str, Any] = {'offset': start, 'resourceIndex': index, 'x': x, 'y': y}
         if size == 6:
             item['eventId'] = reader.u8() & 127
         objects.append(item)
     return objects
 
 
-def read_map(data: bytes) -> dict:
+def read_map(data: bytes) -> dict[str, Any]:
     reader = Reader(data)
-    result = {'musicId': reader.u8(), 'imageId': reader.u8(),
-              'floor': reader.text8(), 'name': reader.text8()}
+    result: dict[str, Any] = {'musicId': reader.u8(), 'imageId': reader.u8(),
+                              'floor': reader.text8(), 'name': reader.text8()}
     result['imageResources'] = list(reader.take(reader.u8()))
     result['objects'] = {key: read_objects(reader, 5)
                          for key in ('default', 'top', 'bottom')}
@@ -111,16 +116,16 @@ def read_map(data: bytes) -> dict:
     return result
 
 
-def read_apk(apk: Path) -> dict:
+def read_apk(apk: Path) -> dict[str, Any]:
     with zipfile.ZipFile(apk) as archive:
         data = archive.read('assets/data.vfs.mp3')
     records = {}
     reader = Reader(data)
     while reader.pos < len(data):
-        file_hash, length = struct.unpack('<II', reader.take(8))
+        file_hash, length = _U32X2_LE.unpack(reader.take(8))
         records[file_hash] = reader.take(length)
     catalog = records[0xBC909D54]
-    count, = struct.unpack_from('<I', catalog)
+    count, = _U32_LE.unpack_from(catalog)
     names = catalog[4:].split(b'\0')
     if names.pop() != b'' or len(names) != count:
         raise ValueError('Invalid filename catalog')

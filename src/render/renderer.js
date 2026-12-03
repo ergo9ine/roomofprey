@@ -46,15 +46,30 @@
  *   caller separates frame rate from game-tick rate.
  */
 
-import { applyAnchor } from './anchors.js';
+import { applyAnchor } from '../platform/primitives/anchors.js';
 import { native565SurfaceFor } from './native-presentation.js';
 import { applyPngColorkey, isPack1AssetUrl, restorePackedOpaqueBlack, rgb565Of, stripPngTrns } from '../resources/assets.js';
 import { deriveInvertedRgba, validateInvertCount } from './background.js';
 import { drawLaidOutPage } from './text.js';
 import { VIEWPORT, viewportGeometry, worldToScreen } from './viewport.js';
 import { paintNativeMask } from './native-mask.js';
-import { paintNativeAlphaImage, paintNativeAlphaRect, paintNativeScreenImageClip } from './native-alpha.js';
-import { dmFillRectAlphaRGB, dmFillRoundRectRGB } from './rop2/prim565.js';
+import {
+  blendNativeAlphaRectInBuffer,
+  blendNativeScreenImageClipInBuffer,
+  paintNativeAlphaImage,
+  paintNativeAlphaRect,
+  paintNativeScreenImageClip,
+} from './native-alpha.js';
+import {
+  colorNumber,
+  createCanvasFb565,
+  getBlendTable565,
+  isFb565,
+  pack565,
+  procPixelBlending565,
+  withFb565Batch,
+} from '../platform/primitives/rgb565.js';
+import { fillAlphaPct565, fillRoundRect565 } from '../platform/primitives/raster565.js';
 import { KEYWORD_SUBJECTS, NAMEBOX_FILL_ALPHA, POPUP_HEADING } from './scene.js';
 import {
   HUD_BACKING_ALPHA,
@@ -88,6 +103,19 @@ import {
 import { MINIMAP_DIMMER_ALPHA, minimapAddress } from '../game/minimap.js';
 
 export const LOGICAL_WIDTH = 240;
+
+function rendererBlend565(src, dst, mode, alpha) {
+  return procPixelBlending565(src, dst, mode, alpha, { table: getBlendTable565(32), zeroAlphaNoop: false });
+}
+function dmFillRectAlphaRGB(target, x, y, w, h, pct, color) {
+  const fb = isFb565(target) ? target : createCanvasFb565(target, { defaultW: 240, defaultH: 400 });
+  return fillAlphaPct565(fb, (x | 0) + fb.ox, (y | 0) + fb.oy, w | 0, h | 0, pct, colorNumber(color));
+}
+function dmFillRoundRectRGB(target, x, y, w, h, r, pct, color) {
+  const fb = isFb565(target) ? target : createCanvasFb565(target, { defaultW: 240, defaultH: 400 });
+  const rgb = colorNumber(color);
+  return fillRoundRect565(fb, x, y, w, h, r, pct, rgb, pack565(rgb), rendererBlend565);
+}
 export const LOGICAL_HEIGHT = 400;
 
 /** Original minimap cancel art (MiniMap_Render 0x56598 calls
@@ -182,6 +210,34 @@ export function titleBannerPlan(counter, showW, showBottom, floor = null, native
 
 /** Bounded derived-background cache (source URL + invert count -> canvas). */
 export const MAX_DERIVED_BACKGROUNDS = 8;
+/** Bounded decoded-image cache limits (LRU; protects hot sprites/UI/rooms). */
+export const MAX_IMAGE_CACHE_ENTRIES = 256;
+export const MAX_IMAGE_CACHE_BYTES = 32 * 1024 * 1024;
+
+function requireContext2d(canvas, options, label = 'renderer') {
+  const ctx = typeof canvas?.getContext === 'function'
+    ? (options === undefined ? canvas.getContext('2d') : canvas.getContext('2d', options))
+    : null;
+  if (!ctx) {
+    const err = new Error(`${label}: 2D canvas context unavailable`);
+    err.code = 'CANVAS_2D_UNAVAILABLE';
+    throw err;
+  }
+  return ctx;
+}
+
+function closeBitmapSafe(bitmap) {
+  if (bitmap && typeof bitmap.close === 'function') {
+    try { bitmap.close(); } catch { /* best-effort release */ }
+  }
+}
+
+function surfaceByteWeight(surface) {
+  const w = Number(surface?.width);
+  const h = Number(surface?.height);
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return 0;
+  return Math.trunc(w) * Math.trunc(h) * 4;
+}
 
 /** DM_FillRectRGB 0x34674 packs each channel by truncation
  *  ((R>>3)<<11)|((G>>2)<<5)|(B>>3). Expanded back to the port raster that is
@@ -190,24 +246,25 @@ function paintExactRgb565Fill(ctx, color) {
   const width = ctx.canvas.width;
   const height = ctx.canvas.height;
   if (width <= 0 || height <= 0) return;
-  const image = ctx.getImageData(0, 0, width, height);
-  const data = image.data;
   const red = (color[0] >> 3) << 3;
   const green = (color[1] >> 2) << 2;
   const blue = (color[2] >> 3) << 3;
-  for (let p = 0; p < data.length; p += 4) {
-    data[p] = red;
-    data[p + 1] = green;
-    data[p + 2] = blue;
-    data[p + 3] = 255;
-  }
-  ctx.putImageData(image, 0, 0);
+  const prevAlpha = ctx.globalAlpha;
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = `rgb(${red},${green},${blue})`;
+  ctx.fillRect(0, 0, width, height);
+  ctx.globalAlpha = prevAlpha === undefined ? 1 : prevAlpha;
 }
 
 const hasDocument = () => typeof document !== 'undefined';
 
 export class Renderer {
-  constructor(canvas, { nativeRgb565Presentation = false, assetLoadTimeoutMs = 0 } = {}) {
+  constructor(canvas, {
+    nativeRgb565Presentation = false,
+    assetLoadTimeoutMs = 0,
+    maxCacheEntries = MAX_IMAGE_CACHE_ENTRIES,
+    maxCacheBytes = MAX_IMAGE_CACHE_BYTES,
+  } = {}) {
     if (!canvas || typeof canvas.getContext !== 'function') {
       throw new TypeError('Renderer needs a canvas element');
     }
@@ -220,9 +277,15 @@ export class Renderer {
     // a GPU-backed canvas that makes every readback a slow sync copy.
     this.presentation = native565SurfaceFor(canvas, { enabled: nativeRgb565Presentation });
     this.rasterCanvas = this.presentation?.raster ?? canvas;
-    this.ctx = this.presentation?.ctx ?? canvas.getContext('2d', { willReadFrequently: true });
+    this.ctx = this.presentation?.ctx ?? requireContext2d(canvas, { willReadFrequently: true }, 'renderer');
     this.ctx.imageSmoothingEnabled = false;
     this.cache = new Map();
+    this.cacheMeta = new Map();
+    this.cacheBytes = 0;
+    this.maxCacheEntries = Number.isInteger(maxCacheEntries) && maxCacheEntries > 0
+      ? maxCacheEntries : MAX_IMAGE_CACHE_ENTRIES;
+    this.maxCacheBytes = Number.isFinite(maxCacheBytes) && maxCacheBytes > 0
+      ? maxCacheBytes : MAX_IMAGE_CACHE_BYTES;
     this.assetLoadTimeoutMs = Number.isFinite(assetLoadTimeoutMs) && assetLoadTimeoutMs > 0
       ? assetLoadTimeoutMs : 0;
     this.nativeImagePixels = new WeakMap();
@@ -233,6 +296,51 @@ export class Renderer {
     // Derived (inverted) backgrounds: immutable source cache entries are
     // never mutated; conversions are cached per source URL + op count.
     this.bgDerived = new Map();
+  }
+
+  /** Evict least-recently-used image cache entries once entry/byte limits are exceeded. */
+  evictImageCache(protectKey = null) {
+    while (this.cache.size > this.maxCacheEntries || this.cacheBytes > this.maxCacheBytes) {
+      let victim = null;
+      for (const candidate of this.cache.keys()) {
+        if (candidate === protectKey) continue;
+        const meta = this.cacheMeta.get(candidate);
+        if (!meta || meta.settled) {
+          victim = candidate;
+          break;
+        }
+      }
+      if (victim === null) {
+        for (const candidate of this.cache.keys()) {
+          if (candidate !== protectKey) {
+            victim = candidate;
+            break;
+          }
+        }
+      }
+      if (victim === null) break;
+      const meta = this.cacheMeta.get(victim);
+      this.cache.delete(victim);
+      this.cacheMeta.delete(victim);
+      if (meta) {
+        if (meta.bytes > 0) this.cacheBytes = Math.max(0, this.cacheBytes - meta.bytes);
+        closeBitmapSafe(meta.surface);
+      }
+    }
+  }
+
+  /** Drop cached decoded images cleanly, closing any cached ImageBitmaps. */
+  clearImageCache() {
+    for (const meta of this.cacheMeta.values()) {
+      closeBitmapSafe(meta.surface);
+    }
+    this.cache.clear();
+    this.cacheMeta.clear();
+    this.cacheBytes = 0;
+    for (const surface of this.bgDerived.values()) {
+      closeBitmapSafe(surface);
+    }
+    this.bgDerived.clear();
   }
 
   /** Present only after the current owner has composed its final overlay. */
@@ -293,7 +401,12 @@ export class Renderer {
     const packSuffix = usePack1 === defaultPack1 ? '' : (usePack1 ? '::pack1' : '::legacy-pack');
     const key = `${url}${discardGamma ? '::native-png-gamma' : ''}${nativePng565 ? '::native-png-565' : ''}${packSuffix}`;
     const cached = this.cache.get(key);
-    if (cached) return cached;
+    if (cached) {
+      // Refresh LRU position so hot sprites/UI/active-room art stay resident.
+      this.cache.delete(key);
+      this.cache.set(key, cached);
+      return cached;
+    }
     const timeoutMs = this.assetLoadTimeoutMs;
     const controller = timeoutMs > 0 ? new AbortController() : null;
     const signal = controller?.signal;
@@ -308,8 +421,12 @@ export class Renderer {
         // Approved ROP1-B143 (S20-02): the APK's _knlGrpCreateImagePNG 0x633b8 discards tRNS (0x63600-0x63628) and internalGrpCopyFrameBuffer 0x5f10c skips only 0xF81F; for Pack 1 PNGs the port honours tRNS alpha while keeping the 0xF81F magenta key transparent.
         const stripped = stripPngTrns(raw, { discardGamma, keepTrns: usePack1 }).bytes;
         const bitmap = await createImageBitmap(new Blob([stripped], { type: 'image/png' }));
-        if (signal?.aborted) throw signal.reason;
-        return keyedCanvas(bitmap, { nativeRgb565: nativePng565, preserveAlpha: usePack1 });
+        try {
+          if (signal?.aborted) throw signal.reason;
+          return keyedCanvas(bitmap, { nativeRgb565: nativePng565, preserveAlpha: usePack1 });
+        } finally {
+          closeBitmapSafe(bitmap);
+        }
       }
       // Approved ROP1-B142 (S20-01): the APK's GM_LoadImageResID 0x40d18 + GM_DrawImageMirrorClip565 0x467dc treat every 0x0000 palette word as transparent; for Pack 1 packed images the port restores genuine 0x0000 entries to opaque black while keeping the first 0xF81F key transparent.
       if (format === 'rgb565-indexed' && usePack1
@@ -321,20 +438,28 @@ export class Renderer {
         if (signal?.aborted) throw signal.reason;
         const fixed = restorePackedOpaqueBlack(raw).bytes;
         const bitmap = await createImageBitmap(new Blob([fixed], { type: 'image/png' }));
+        try {
+          if (signal?.aborted) throw signal.reason;
+          const canvas = document.createElement('canvas');
+          canvas.width = bitmap.width;
+          canvas.height = bitmap.height;
+          requireContext2d(canvas, { willReadFrequently: true }, 'renderer:loadImage').drawImage(bitmap, 0, 0);
+          return canvas;
+        } finally {
+          closeBitmapSafe(bitmap);
+        }
+      }
+      const bitmap = await (signal ? loadBitmap(url, signal) : loadBitmap(url));
+      try {
         if (signal?.aborted) throw signal.reason;
         const canvas = document.createElement('canvas');
         canvas.width = bitmap.width;
         canvas.height = bitmap.height;
-        canvas.getContext('2d').drawImage(bitmap, 0, 0);
+        requireContext2d(canvas, { willReadFrequently: true }, 'renderer:loadImage').drawImage(bitmap, 0, 0);
         return canvas;
+      } finally {
+        closeBitmapSafe(bitmap);
       }
-      const bitmap = await (signal ? loadBitmap(url, signal) : loadBitmap(url));
-      if (signal?.aborted) throw signal.reason;
-      const canvas = document.createElement('canvas');
-      canvas.width = bitmap.width;
-      canvas.height = bitmap.height;
-      canvas.getContext('2d').drawImage(bitmap, 0, 0);
-      return canvas;
     })();
     let task = load;
     if (timeoutMs > 0) {
@@ -359,14 +484,34 @@ export class Renderer {
         load.then(value => settle(resolve, value), error => settle(reject, error));
       });
     }
+    const prevMeta = this.cacheMeta.get(key);
+    if (prevMeta) {
+      if (prevMeta.bytes > 0) this.cacheBytes = Math.max(0, this.cacheBytes - prevMeta.bytes);
+      closeBitmapSafe(prevMeta.surface);
+    }
+    const meta = { task, surface: null, bytes: 0, settled: false };
     this.cache.set(key, task);
-    // Bounded retry: a rejected fetch/decode must not poison the cache
-    // forever, or a single aborted original request would leave every
-    // later menu composition failing identically. Evict on rejection so
-    // the next preflight re-fetches; successes stay cached.
-    task.catch(() => {
+    this.cacheMeta.set(key, meta);
+    this.evictImageCache(key);
+    // Track resolved bytes for LRU budgeting and evict rejected loads so a
+    // transient failure never poisons the cache.
+    task.then((surface) => {
+      if (this.cache.get(key) !== task) {
+        closeBitmapSafe(surface);
+        return;
+      }
+      const bytes = surfaceByteWeight(surface);
+      meta.surface = surface;
+      meta.bytes = bytes;
+      meta.settled = true;
+      this.cacheBytes += bytes;
+      this.evictImageCache(key);
+    }, () => {
       try {
-        if (this.cache.get(key) === task) this.cache.delete(key);
+        if (this.cache.get(key) === task) {
+          this.cache.delete(key);
+          this.cacheMeta.delete(key);
+        }
       } catch { /* eviction is best-effort */ }
     });
     return task;
@@ -404,7 +549,7 @@ export class Renderer {
     const canvas = document.createElement('canvas');
     canvas.width = source.width;
     canvas.height = source.height;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const ctx = requireContext2d(canvas, { willReadFrequently: true }, 'renderer:derivedBackground');
     ctx.drawImage(source, 0, 0);
     const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
     frame.data.set(deriveInvertedRgba(frame.data, count));
@@ -413,28 +558,33 @@ export class Renderer {
     while (this.bgDerived.size > MAX_DERIVED_BACKGROUNDS) {
       const oldest = this.bgDerived.keys().next();
       if (oldest.done) break;
+      const evicted = this.bgDerived.get(oldest.value);
       this.bgDerived.delete(oldest.value);
+      closeBitmapSafe(evicted);
     }
     return canvas;
   }
 
-  drawNativeAlphaImage(source, x, y, alpha) {
+  getNativeImagePixels(source, label = 'renderer:getNativeImagePixels') {
     let raster = this.nativeImagePixels.get(source);
     if (!raster) {
-      raster = { w: source.width, h: source.height,
-        data: source.getContext('2d').getImageData(0, 0, source.width, source.height).data };
+      raster = {
+        w: source.width,
+        h: source.height,
+        data: requireContext2d(source, { willReadFrequently: true }, label).getImageData(0, 0, source.width, source.height).data,
+      };
       this.nativeImagePixels.set(source, raster);
     }
+    return raster;
+  }
+
+  drawNativeAlphaImage(source, x, y, alpha) {
+    const raster = this.getNativeImagePixels(source, 'renderer:drawNativeAlphaImage');
     paintNativeAlphaImage(this.ctx, raster, x, y, Math.round(alpha * 255));
   }
 
   drawNativeScreenImageClip(source, x, y, crop) {
-    let raster = this.nativeImagePixels.get(source);
-    if (!raster) {
-      raster = { w: source.width, h: source.height,
-        data: source.getContext('2d').getImageData(0, 0, source.width, source.height).data };
-      this.nativeImagePixels.set(source, raster);
-    }
+    const raster = this.getNativeImagePixels(source, 'renderer:drawNativeScreenImageClip');
     paintNativeScreenImageClip(this.ctx, raster, x, y, crop);
   }
 
@@ -507,21 +657,16 @@ export class Renderer {
   }
 
   async renderTitle(state, generation) {
-    // Resolve every asset first; painting below is fully synchronous.
+    // Resolve every asset first in parallel; painting below is fully synchronous.
     // Original title PNG decoding ignores gAMA; leave other screen/pack
     // image-cache entries untouched until their own decoder audit.
     const loadTitleImage = item => this.loadImage(item.url, item.format, { discardGamma: true });
-    const background = await loadTitleImage(state.background);
-    const group = await Promise.all(state.group.map(loadTitleImage));
-    const corner = await loadTitleImage(state.corner);
-    const spriteImages = [];
-    for (const op of state.ops) {
-      if (op.op === 'sprite') {
-        spriteImages.push(await Promise.all(op.images.map(loadTitleImage)));
-      } else {
-        spriteImages.push(null);
-      }
-    }
+    const [background, group, corner, spriteImages] = await Promise.all([
+      loadTitleImage(state.background),
+      Promise.all(state.group.map(loadTitleImage)),
+      loadTitleImage(state.corner),
+      Promise.all(state.ops.map((op) => (op.op === 'sprite' ? Promise.all(op.images.map(loadTitleImage)) : null))),
+    ]);
     if (!this.current(generation)) return 'stale';
     this.clear();
     this.drawAnchored(background, state.backgroundAnchor.x, state.backgroundAnchor.y, state.backgroundAnchor.anchor);
@@ -543,15 +688,15 @@ export class Renderer {
 
   async renderMap(state, generation) {
     const geometry = viewportGeometry(state.mapW, state.mapH, state.camera?.x, state.camera?.y);
-    // Resolve every asset first; the clip scope below holds no awaits.
-    const background = await this.loadImage(state.background.url, state.background.format);
-    const spriteImages = [];
-    for (const sprite of state.sprites) {
-      spriteImages.push(await Promise.all(sprite.images.map((item) => this.loadImage(item.url, item.format))));
-    }
-    const cursor = await this.loadCursor(state.cursor, {
-      nativeRgb565: state.nativeCursorBoundary === true && !this.presentation,
-    });
+    // Resolve every asset first in parallel; the clip scope below holds no awaits.
+    const gammaOpt = state.nativePngGamma === true ? { discardGamma: true } : undefined;
+    const [background, spriteImages, cursor] = await Promise.all([
+      this.loadImage(state.background.url, state.background.format, gammaOpt),
+      Promise.all(state.sprites.map((sprite) => Promise.all(sprite.images.map((item) => this.loadImage(item.url, item.format, gammaOpt))))),
+      this.loadCursor(state.cursor, {
+        nativeRgb565: state.nativeCursorBoundary === true && !this.presentation,
+      }),
+    ]);
     if (!this.current(generation)) return null;
     this.clear();
     const bgForPaint = this.derivedBackground(background, state.background.url, this.invertCountOf(state));
@@ -674,8 +819,7 @@ export class Renderer {
             const w = approvedB325 ? cameraX - dx - maxX : -dx;
             if (w > 0) this.ctx.fillRect(showX + geometry.displayedW - w, showY, w, geometry.displayedH);
           }
-          if (dy > 0 && cameraY - dy < 0) this.ctx.fillRect(showX, showY, geometry.displayedW, dy);
-          else if (dy < 0 && cameraY - dy > maxY) this.ctx.fillRect(showX, showY + geometry.displayedH + dy, geometry.displayedW, -dy);
+          paintVerticalShakeStrip(this.ctx, geometry, { showX, showY, dy, cameraY, maxY }, options);
         }
         // Native DM_MaskShape uses four RGB565 darkening bands around an
         // integer circle. The steady 'spot' stays on the stored focus
@@ -934,7 +1078,31 @@ export class Renderer {
     if (nativeRgb565) {
       // Pack1 LBack/RBack/Skip call DM_FillRectAlphaRGB with black150:
       // destination RGB565 channels multiply by105 and truncate /256.
-      for (const row of rows) paintNativeAlphaRect(this.ctx, row, 150);
+      if (!rows || rows.length === 0) return;
+      const cw = this.ctx.canvas.width;
+      const ch = this.ctx.canvas.height;
+      let minX = cw;
+      let minY = ch;
+      let maxX = 0;
+      let maxY = 0;
+      for (const row of rows) {
+        const l = Math.max(0, Math.trunc(row.x));
+        const t = Math.max(0, Math.trunc(row.y));
+        const r = Math.min(cw, Math.trunc(row.x + row.w));
+        const b = Math.min(ch, Math.trunc(row.y + row.h));
+        if (l < r && t < b) {
+          if (l < minX) minX = l;
+          if (t < minY) minY = t;
+          if (r > maxX) maxX = r;
+          if (b > maxY) maxY = b;
+        }
+      }
+      if (minX >= maxX || minY >= maxY) return;
+      const bw = maxX - minX;
+      const bh = maxY - minY;
+      const image = this.ctx.getImageData(minX, minY, bw, bh);
+      for (const row of rows) blendNativeAlphaRectInBuffer(image.data, minX, minY, bw, bh, row, 150);
+      this.ctx.putImageData(image, minX, minY);
       return;
     }
     this.ctx.globalAlpha = HUD_BACKING_ALPHA;
@@ -953,9 +1121,6 @@ export class Renderer {
       this.paintRoP2Band(ui, { icons: true, bars: true });
       return;
     }
-    this.paintHudBacking(leftBackingRows(), { nativeRgb565: hud.id === 1 });
-    this.paintHudBacking(centerBackingRows(), { nativeRgb565: hud.id === 1 });
-    this.paintHudBacking(rightBackingRows(), { nativeRgb565: hud.id === 1 });
     // Approved ROP1-B240 (S06-V01): the APK always paints child 1 '*MAP'
     // (GameFrame_drawGameLBack 0x3ccd8 MI_DrawImage at (2,398) anchor 0xc)
     // even though loadMiniMap 0x5bd34..0x5bd7c leaves _loadFloor=-1 for
@@ -965,19 +1130,73 @@ export class Renderer {
     // its place and every other bottom-HUD element is unchanged. Pack 1
     // maps 0..33, unknown ids and packs 2-6 keep the native label.
     const mapSoftkey = hud.id !== 1 || !Number.isInteger(mapId) || minimapAddress(mapId) !== null;
+    const clipTop = HUD_CENTER_CLIP_Y - HUD_CENTER_CLIP_H;
+    const canBatchStrip = hud.id === 1
+      && typeof this.ctx?.getImageData === 'function'
+      && typeof this.ctx?.putImageData === 'function'
+      && this.paintHudBacking === Renderer.prototype.paintHudBacking
+      && this.drawNativeScreenImageClip === Renderer.prototype.drawNativeScreenImageClip
+      && touch && typeof touch.getContext === 'function';
+    if (canBatchStrip) {
+      const leftRows = leftBackingRows();
+      const centerRows = centerBackingRows();
+      const rightRows = rightBackingRows();
+      const cw = this.ctx.canvas.width;
+      const ch = this.ctx.canvas.height;
+      let minX = cw;
+      let minY = ch;
+      let maxX = 0;
+      let maxY = 0;
+      const expand = (x, y, w, h) => {
+        const l = Math.max(0, Math.trunc(x));
+        const t = Math.max(0, Math.trunc(y));
+        const r = Math.min(cw, Math.trunc(x + w));
+        const b = Math.min(ch, Math.trunc(y + h));
+        if (l < r && t < b) {
+          if (l < minX) minX = l;
+          if (t < minY) minY = t;
+          if (r > maxX) maxX = r;
+          if (b > maxY) maxY = b;
+        }
+      };
+      for (const row of leftRows) expand(row.x, row.y, row.w, row.h);
+      for (const row of centerRows) expand(row.x, row.y, row.w, row.h);
+      for (const row of rightRows) expand(row.x, row.y, row.w, row.h);
+      for (const clip of HUD_CENTER_CLIPS) expand(clip.dx, clipTop, clip.w, HUD_CENTER_CLIP_H);
+      if (minX < maxX && minY < maxY) {
+        const bw = maxX - minX;
+        const bh = maxY - minY;
+        const image = this.ctx.getImageData(minX, minY, bw, bh);
+        const data = image.data;
+        for (const row of leftRows) blendNativeAlphaRectInBuffer(data, minX, minY, bw, bh, row, 150);
+        for (const row of centerRows) blendNativeAlphaRectInBuffer(data, minX, minY, bw, bh, row, 150);
+        for (const row of rightRows) blendNativeAlphaRectInBuffer(data, minX, minY, bw, bh, row, 150);
+        const touchRaster = this.getNativeImagePixels(touch, 'renderer:paintHudFullBottom');
+        for (const clip of HUD_CENTER_CLIPS) {
+          blendNativeScreenImageClipInBuffer(data, minX, minY, bw, bh, touchRaster, clip.dx, clipTop,
+            { x: clip.sx, y: 0, w: clip.w, h: HUD_CENTER_CLIP_H });
+        }
+        this.ctx.putImageData(image, minX, minY);
+      }
+      if (mapSoftkey) this.drawAnchored(ui[HUD_CHILD_LEFT_MAP], HUD_LEFT_LABEL.x, HUD_LEFT_LABEL.y, HUD_LEFT_LABEL.anchor);
+      this.drawAnchored(ui[HUD_CHILD_RIGHT_MENU], HUD_RIGHT_LABEL.x, HUD_RIGHT_LABEL.y, HUD_RIGHT_LABEL.anchor);
+      return;
+    }
+    this.paintHudBacking(leftBackingRows(), { nativeRgb565: hud.id === 1 });
+    this.paintHudBacking(centerBackingRows(), { nativeRgb565: hud.id === 1 });
+    this.paintHudBacking(rightBackingRows(), { nativeRgb565: hud.id === 1 });
     if (mapSoftkey) this.drawAnchored(ui[HUD_CHILD_LEFT_MAP], HUD_LEFT_LABEL.x, HUD_LEFT_LABEL.y, HUD_LEFT_LABEL.anchor);
     // Center strip clips (W<=240 branch): source (sx,0,w,12) of the
     // touch strip to (dx,398) anchor 0x0c (top = 398-12).
-    const top = HUD_CENTER_CLIP_Y - HUD_CENTER_CLIP_H;
     for (const clip of HUD_CENTER_CLIPS) {
       // Pack1 GameFrame_drawGameLBack 0x3cde4..0x3cf50 supplies mode4,
       // alpha255: GM_DrawEffectClip takes its 5-bit screen-blend table,
       // not opaque drawImage or the separate DM /256 alpha primitive.
       if (hud.id === 1) {
-        this.drawNativeScreenImageClip(touch, clip.dx, top,
+        this.drawNativeScreenImageClip(touch, clip.dx, clipTop,
           { x: clip.sx, y: 0, w: clip.w, h: HUD_CENTER_CLIP_H });
       } else {
-        this.ctx.drawImage(touch, clip.sx, 0, clip.w, HUD_CENTER_CLIP_H, clip.dx, top, clip.w, HUD_CENTER_CLIP_H);
+        this.ctx.drawImage(touch, clip.sx, 0, clip.w, HUD_CENTER_CLIP_H, clip.dx, clipTop, clip.w, HUD_CENTER_CLIP_H);
       }
     }
     this.drawAnchored(ui[HUD_CHILD_RIGHT_MENU], HUD_RIGHT_LABEL.x, HUD_RIGHT_LABEL.y, HUD_RIGHT_LABEL.anchor);
@@ -998,21 +1217,32 @@ export class Renderer {
     const fill = hud.bandFill;
     // Pack-2 565 primitives (src/render/rop2/prim565.js): the band is
     // DM_FillRectAlphaRGB @0x444a0, each backing DM_FillRoundRectRGB @0x44384.
-    dmFillRectAlphaRGB(this.ctx, fill.x, fill.y, fill.w, fill.h, Math.round(fill.alpha * 100), fill.rgb);
+    const fb = createCanvasFb565(this.ctx, { defaultW: 240, defaultH: 400 });
     if (icons) {
       const row = hud.quickRow;
+      const b = row.backing;
+      const backingPct = Math.round(b.alpha * 100);
+      const ux0 = Math.min(fill.x, row.x0 + b.dx - 1);
+      const uy0 = Math.min(fill.y, row.y + b.dy - 1);
+      const ux1 = Math.max(fill.x + fill.w, row.x0 + row.pitch * (row.count - 1) + b.dx + b.size + 1);
+      const uy1 = Math.max(fill.y + fill.h, row.y + b.dy + b.size + 1);
+      withFb565Batch(fb, ux0 + fb.ox, uy0 + fb.oy, ux1 + fb.ox, uy1 + fb.oy, () => {
+        dmFillRectAlphaRGB(fb, fill.x, fill.y, fill.w, fill.h, Math.round(fill.alpha * 100), fill.rgb);
+        for (let k = 0; k < row.count; k += 1) {
+          const x = row.x0 + row.pitch * k;
+          dmFillRoundRectRGB(fb, x + b.dx, row.y + b.dy, b.size, b.size, b.radius, backingPct, b.rgb);
+        }
+      });
       for (let k = 0; k < row.count; k += 1) {
         const x = row.x0 + row.pitch * k;
-        const b = row.backing;
-        const bx = x + b.dx;
-        const by = row.y + b.dy;
-        dmFillRoundRectRGB(this.ctx, bx, by, b.size, b.size, b.radius, Math.round(b.alpha * 100), b.rgb);
         const image = ui[row.childFirst + k];
         const [ix, iy] = [x + row.icon.dx, row.y + row.icon.dy];
         this.ctx.globalAlpha = row.icon.alpha;
         this.ctx.drawImage(image, ix, iy);
         this.ctx.globalAlpha = 1;
       }
+    } else {
+      dmFillRectAlphaRGB(fb, fill.x, fill.y, fill.w, fill.h, Math.round(fill.alpha * 100), fill.rgb);
     }
     const label = hud.menuLabel;
     this.drawAnchored(ui[label.child], label.x, label.y, label.anchor);
@@ -1102,63 +1332,60 @@ export class Renderer {
       geometry.originX += Number.isInteger(showMap.nativeShake.dx) ? showMap.nativeShake.dx : 0;
       geometry.originY += Number.isInteger(showMap.nativeShake.dy) ? showMap.nativeShake.dy : 0;
     }
-    // Resolve every asset first; painting below is fully synchronous.
-    const background = showMap ? await this.loadImage(showMap.background.url, showMap.background.format) : null;
-    const mapImages = [];
-    if (showMap) {
-      for (const sprite of showMap.sprites) {
-        mapImages.push(await Promise.all(sprite.images.map((item) => this.loadImage(item.url, item.format,
-          { discardGamma: showMap.nativePngGamma === true }))));
-      }
-    }
-    const fxImages = state.effectSprite
-      ? await Promise.all(state.effectSprite.images.map((item) => this.loadImage(item.url, item.format)))
-      : null;
-    const fxImage = state.effectImage
-      ? await this.loadImage(state.effectImage.image.url, state.effectImage.image.format)
-      : null;
-    const closeupImage = state.closeup
-      ? await this.loadImage(state.closeup.image.url, state.closeup.image.format)
-      : null;
-    const faceImages = state.face
-      ? await Promise.all(state.face.images.map((item) => this.loadImage(item.url, item.format)))
-      : null;
-    const iconImages = state.icons
-      ? await Promise.all(state.icons.map((item) => this.loadImage(item.url, item.format)))
-      : null;
-    const mapCursor = showMap ? await this.loadCursor(showMap.cursor ?? null,
-      { nativeRgb565: showMap.nativeCursorBoundary === true && !this.presentation }) : null;
-    // Finite native HUD art from the ACTIVE pack's HUD record (RoP1:
-    // p/_IMG_G_UI children + c/RPT_Touch strip; RoP2: i/IMG_GUI children
-    // — no strip): resolved here with every other asset, BEFORE the shared context
-    // is touched. A rejection aborts the whole frame (no partial paint,
-    // no silent fallback); the generation check below still owns staleness.
+    // Resolve every independent read-only asset in parallel; painting below is fully synchronous.
     const hud = state.hud ?? null;
     const hudGeo = hud?.descriptor ?? ROP1_HUD_DESCRIPTOR;
-    const hudUi = hud
-      ? await Promise.all(hud.ui.map((item) => this.loadImage(item.url, item.format)))
-      : null;
-    const hudTouch = hud && hud.touch
-      ? await this.loadImage(hud.touch.url, hud.touch.format)
-      : null;
-    if (hud) validateHudAssets(hudUi, hudTouch, { needTouch: hud.bottom === 'full', hud: hudGeo });
-    // Countdown strip (i/_IMG_TN, GameFrame_TimerOn 0x3d144), dn-arrow art
-    // (p/RMGC child 4, EventMgr_drawDnArrow 0x36114) and the transfer badge
-    // icon (p/_IMG_G_UI child 0, Map_drawImgSelPerson 0x4f5bc): resolved
-    // here with every other asset, BEFORE the shared context is touched.
-    const timerStrip = state.timerStrip
-      ? await this.loadImage(state.timerStrip.url, state.timerStrip.format)
-      : null;
-    const arrowImage = state.arrow?.image
-      ? await this.loadImage(state.arrow.image.url, state.arrow.image.format)
-      : null;
-    const badgeImage = state.badge?.image
-      ? await this.loadImage(state.badge.image.url, state.badge.image.format)
-      : null;
     const titleBadge = state.title?.badgeImage ?? state.title?.badge ?? null;
-    const floorBadgeImage = titleBadge?.url
-      ? await this.loadImage(titleBadge.url, titleBadge.format)
-      : (titleBadge && typeof titleBadge.width === 'number' ? titleBadge : null);
+    const [
+      background,
+      mapImages,
+      fxImages,
+      fxImage,
+      closeupImage,
+      faceImages,
+      iconImages,
+      mapCursor,
+      hudUi,
+      hudTouch,
+      timerStrip,
+      arrowImage,
+      badgeImage,
+      floorBadgeImage,
+    ] = await Promise.all([
+      showMap ? this.loadImage(showMap.background.url, showMap.background.format) : null,
+      showMap
+        ? Promise.all(showMap.sprites.map((sprite) => Promise.all(sprite.images.map((item) => this.loadImage(item.url, item.format,
+          { discardGamma: showMap.nativePngGamma === true })))))
+        : [],
+      state.effectSprite
+        ? Promise.all(state.effectSprite.images.map((item) => this.loadImage(item.url, item.format)))
+        : null,
+      state.effectImage
+        ? this.loadImage(state.effectImage.image.url, state.effectImage.image.format)
+        : null,
+      state.closeup
+        ? this.loadImage(state.closeup.image.url, state.closeup.image.format)
+        : null,
+      state.face
+        ? Promise.all(state.face.images.map((item) => this.loadImage(item.url, item.format)))
+        : null,
+      state.icons
+        ? Promise.all(state.icons.map((item) => this.loadImage(item.url, item.format)))
+        : null,
+      showMap
+        ? this.loadCursor(showMap.cursor ?? null,
+          { nativeRgb565: showMap.nativeCursorBoundary === true && !this.presentation })
+        : null,
+      hud ? Promise.all(hud.ui.map((item) => this.loadImage(item.url, item.format))) : null,
+      hud && hud.touch ? this.loadImage(hud.touch.url, hud.touch.format) : null,
+      state.timerStrip ? this.loadImage(state.timerStrip.url, state.timerStrip.format) : null,
+      state.arrow?.image ? this.loadImage(state.arrow.image.url, state.arrow.image.format) : null,
+      state.badge?.image ? this.loadImage(state.badge.image.url, state.badge.image.format) : null,
+      titleBadge?.url
+        ? this.loadImage(titleBadge.url, titleBadge.format)
+        : (titleBadge && typeof titleBadge.width === 'number' ? titleBadge : null),
+    ]);
+    if (hud) validateHudAssets(hudUi, hudTouch, { needTouch: hud.bottom === 'full', hud: hudGeo });
     return { state, showMap, geometry, background, mapImages, fxImages, fxImage, closeupImage, faceImages, iconImages, mapCursor, hud, hudUi, hudTouch, timerStrip, arrowImage, badgeImage, floorBadgeImage };
   }
 
@@ -1227,7 +1454,7 @@ export class Renderer {
     // with the presented frame untouched; exactly one drawImage presents
     // the frame after everything succeeds.
     const frame = this.compositionFrame();
-    const privateCtx = frame.getContext('2d');
+    const privateCtx = requireContext2d(frame, { willReadFrequently: true }, 'renderer:commitPreparedScene');
     privateCtx.imageSmoothingEnabled = false;
     const liveCtx = this.ctx;
     this.ctx = privateCtx;
@@ -1279,20 +1506,8 @@ export class Renderer {
       // canvas is converted; sprite/effect/face/closeup art below paints
       // from unconverted sources.
       const bgForPaint = this.derivedBackground(background, showMap.background.url, this.invertCountOf(showMap));
-      this.paintMap(geometry, bgForPaint, mapImages, showMap.sprites, showMap.markers, {
-        flipH: showMap.bgTransform?.flipH === true,
-        flipV: showMap.bgTransform?.flipV === true,
-        flashlight: showMap.flashlight ?? null,
-        cursor: mapCursor,
-        mapEffect: showMap.mapEffect ?? null,
-        focusSpot: showMap.focusSpot ?? null,
-        nativeFocusLcdClip: showMap.nativeFocusLcdClip === true,
-        nativeCursorBoundary: showMap.nativeCursorBoundary === true,
-        nativeCursorPaint: showMap.nativeCursorPaint,
-        nativeBadgePaint: paintBadge,
-        nativeShake: showMap.nativeShake ?? null,
-        covered: showMap.covered === true,
-      });
+      this.paintMap(geometry, bgForPaint, mapImages, showMap.sprites, showMap.markers,
+        mapPaintOptions(showMap, mapCursor, paintBadge));
       // Transfer-target badge (Map_drawImgSelPerson 0x4f5bc via drawMap
       // 0x4fb3c..0x4fb60: after Cursor_drawCursor, before the outer HUD):
       // p/_IMG_G_UI child 0 (10x12) at (DPX+4, DPY+3) = (4,55) anchor 9
@@ -1603,7 +1818,7 @@ export function keyedCanvas(source, { nativeRgb565 = false, preserveAlpha = fals
   const canvas = document.createElement('canvas');
   canvas.width = source.width;
   canvas.height = source.height;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const ctx = requireContext2d(canvas, { willReadFrequently: true }, 'renderer:keyedCanvas');
   ctx.drawImage(source, 0, 0);
   const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
   applyPngColorkey(data.data, { preserveAlpha });
@@ -1623,6 +1838,51 @@ export function keyedCanvas(source, { nativeRgb565 = false, preserveAlpha = fals
   }
   ctx.putImageData(data, 0, 0);
   return canvas;
+}
+
+// Approved ROP1-B410 (S04-R1-01): drawMap's state-4 vertical shake strip is always |dy| tall (0x50364..0x503c4) even when cameraY/maxY scroll absorbs part of the shift.
+function paintVerticalShakeStrip(ctx, geometry, { showX, showY, dy, cameraY, maxY }, options) {
+  const approvedB410 = options.approvedB410 === true;
+  if (dy > 0 && cameraY - dy < 0) {
+    const h = approvedB410 ? dy - cameraY : dy;
+    if (approvedB410 && h < dy) {
+      options.patchPolicy?.patchFired({
+        id: 'ROP1-B410',
+        site: 'renderer.paintMap.verticalShakeStrip',
+        detail: { dy, cameraY, maxY, unclipped: dy, clipped: h },
+      });
+    }
+    if (h > 0) ctx.fillRect(showX, showY, geometry.displayedW, h);
+  } else if (dy < 0 && cameraY - dy > maxY) {
+    const h = approvedB410 ? cameraY - dy - maxY : -dy;
+    if (approvedB410 && h < -dy) {
+      options.patchPolicy?.patchFired({
+        id: 'ROP1-B410',
+        site: 'renderer.paintMap.verticalShakeStrip',
+        detail: { dy, cameraY, maxY, unclipped: -dy, clipped: h },
+      });
+    }
+    if (h > 0) ctx.fillRect(showX, showY + geometry.displayedH - h, geometry.displayedW, h);
+  }
+}
+
+function mapPaintOptions(showMap, cursor, nativeBadgePaint) {
+  return {
+    flipH: showMap.bgTransform?.flipH === true,
+    flipV: showMap.bgTransform?.flipV === true,
+    flashlight: showMap.flashlight ?? null,
+    cursor,
+    mapEffect: showMap.mapEffect ?? null,
+    focusSpot: showMap.focusSpot ?? null,
+    nativeFocusLcdClip: showMap.nativeFocusLcdClip === true,
+    nativeCursorBoundary: showMap.nativeCursorBoundary === true,
+    nativeCursorPaint: showMap.nativeCursorPaint,
+    nativeBadgePaint,
+    nativeShake: showMap.nativeShake ?? null,
+    approvedB410: showMap.approvedB410 === true,
+    patchPolicy: showMap.patchPolicy ?? null,
+    covered: showMap.covered === true,
+  };
 }
 
 export const FLASHLIGHT_RADII = Object.freeze([60, 59, 58, 59]);

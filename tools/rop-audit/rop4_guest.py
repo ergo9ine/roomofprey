@@ -21,6 +21,7 @@ routine reads through GOT slot +0x328: +0x84 Cursor*, +0x88 EventMgr*, +0x8c ?,
 +0x90 GameData*, +0x94 Map*, +0x98 Camera*, +0xa4 Objects*, +0xb0 SoundMgr*,
 +0xb4 SpriteMgr*, +0xc0 display-info* (Camera/GameFrame views of the LCD).
 """
+from pathlib import Path as _Path
 import io
 import os
 import struct
@@ -28,6 +29,7 @@ import subprocess
 
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
+from uc_session import UcSession
 from unicorn import arm_const as A
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -60,7 +62,7 @@ class Guest:
     STACK, HEAP, RET, EXT = 0x10000000, 0x20000000, 0x3FF00000, 0x30000000
 
     def __init__(self):
-        raw = open(BIN, 'rb').read()
+        raw = _Path(BIN).read_bytes()
         self.raw = raw
         elf = ELFFile(io.BytesIO(raw))
         self.syms = {}      # mangled -> addr
@@ -77,7 +79,7 @@ class Guest:
             self.byaddr.setdefault(a, d)
         loads = [s for s in elf.iter_segments() if s['p_type'] == 'PT_LOAD']
         top = max(s['p_vaddr'] + s['p_memsz'] for s in loads)
-        self.uc = uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+        self.uc = uc = UcSession(UC_ARCH_ARM, UC_MODE_ARM)
         uc.mem_map(0, (top + 0xFFFF) & ~0xFFF)
         for seg in loads:
             uc.mem_write(seg['p_vaddr'], raw[seg['p_offset']:seg['p_offset'] + seg['p_filesz']])

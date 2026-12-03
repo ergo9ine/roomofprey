@@ -33,5 +33,6 @@ for (w, h, r) in ((4, 4, 4), (6, 5, 3), (8, 8, 2), (5, 9, 4), (7, 4, 2), (3, 3, 
                 px.append([x - X, y - Y, v])
     cases.append({'w': w, 'h': h, 'r': r, 'alpha': 100, 'color': 0x565149, 'px': px})
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
-json.dump({'source': 'DM_FillRoundRectRGB @0x3e7b0 on guest3.arm32', 'cases': cases}, open(OUT, 'w'), separators=(',', ':'))
+with open(OUT, 'w') as _f:
+    json.dump({'source': 'DM_FillRoundRectRGB @0x3e7b0 on guest3.arm32', 'cases': cases}, _f, separators=(',', ':'))
 print('wrote', OUT, len(cases))

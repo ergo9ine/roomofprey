@@ -35,14 +35,20 @@
  *   --build    run scripts/build.mjs into a temp dir and verify the pins (1.7 GB, ~30 s)
  * Exit 0 when `report.failures` is empty. Never writes into the repo.
  */
-import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  parseSfntDirectory,
+  sha256Bytes,
+  sha256File,
+  walkTreeAsync as walkTree,
+} from './lib/asset-check-common.mjs';
 
+export { sha256File, walkTree };
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PACK_DIR = 'public/assets6';
 const REF_MANIFEST = 'reference/assets/rop6/manifest.json';
@@ -68,43 +74,8 @@ async function mapLimit(items, n, fn) {
   return results;
 }
 
-/** Streamed size + sha256 (never holds a whole file; 1 MiB chunks). */
-export function sha256File(abs) {
-  return new Promise((resolve, reject) => {
-    const h = createHash('sha256');
-    let bytes = 0;
-    const s = fs.createReadStream(abs, { highWaterMark: 1 << 20 });
-    s.on('data', (c) => { bytes += c.length; h.update(c); });
-    s.on('error', reject);
-    s.on('end', () => resolve({ bytes, sha256: h.digest('hex') }));
-  });
-}
-
-const sha256Bytes = (u8) => createHash('sha256').update(u8).digest('hex');
 const readJson = async (abs) => JSON.parse(await fsp.readFile(abs, 'utf8'));
 const readU8 = async (abs) => new Uint8Array(await fsp.readFile(abs));
-
-/** lstat-based tree walk: files (rel -> size), symlinks / non-regular files, empty dirs. */
-export async function walkTree(rootAbs) {
-  const files = new Map();
-  const odd = [];
-  const emptyDirs = [];
-  const rec = async (dirAbs, rel) => {
-    const ents = await fsp.readdir(dirAbs, { withFileTypes: true });
-    if (ents.length === 0 && rel) emptyDirs.push(rel);
-    for (const e of ents) {
-      const abs = path.join(dirAbs, e.name);
-      const r = rel ? `${rel}/${e.name}` : e.name;
-      const st = await fsp.lstat(abs);
-      if (st.isSymbolicLink()) odd.push({ rel: r, why: 'symlink' });
-      else if (st.isDirectory()) await rec(abs, r);
-      else if (st.isFile()) files.set(r, st.size);
-      else odd.push({ rel: r, why: 'not-a-regular-file' });
-    }
-  };
-  await rec(rootAbs, '');
-  return { files, odd, emptyDirs };
-}
 
 /** Section result helper: failures are the section's own strings; `ok` = none. */
 function section(name, startedAt) {
@@ -330,15 +301,15 @@ const BLOB_CONTAINERS = ['costume.png', 'gameui.png', 'slm.png', 'sprite.png'];
 export const blobRelOfChild = (container, childPath) => `blobs/${container.replace(/[^\w.\-]+/g, '_')}/${childPath.replace(/\//g, '_').replace(/^_/, '') || 'root'}.bin`;
 
 /** Parse the image index (containers/image.png /0 mappings, /1 infos). */
-export async function loadImageIndex(ctx, pack) {
+export async function loadImageIndex(ctx, ftt) {
   const bytes = await ctx.rel('containers/image.png');
-  const parsed = pack.parseContainer(bytes, { name: 'image.png' });
+  const parsed = ftt.parseFttContainer(bytes, { name: 'image.png' });
   const kids = collectFiles(parsed.entries);
   const m = kids.get('/0');
   const i = kids.get('/1');
   if (!m || !i) throw new Error('image.png lacks /0 or /1');
-  const mappings = pack.parseImageMappings(pack.decodeEntry(bytes, m, { name: 'image.png' }).data);
-  const { sets } = pack.parseImageInfos(pack.decodeEntry(bytes, i, { name: 'image.png' }).data, mappings.count);
+  const mappings = ftt.parseImageMappings(ftt.decodeFttEntry(bytes, m, { name: 'image.png' }).data);
+  const { sets } = ftt.parseImageInfos(ftt.decodeFttEntry(bytes, i, { name: 'image.png' }).data, mappings.count);
   return { mappings, sets, childPaths: [...kids.keys()] };
 }
 
@@ -354,12 +325,13 @@ export async function checkDerived(ctx) {
   const t0 = nowMs();
   const sec = section('derived', t0);
   const { manifest, tree } = ctx;
+  const ftt = await loadRepoModule('src/platform/primitives/ftt-container.js');
   const pack = await loadRepoModule('scripts/rop6-pack.mjs');
   let childrenChecked = 0;
   const perContainer = {};
   for (const name of BLOB_CONTAINERS) {
     const bytes = await ctx.rel(`containers/${name}`);
-    const parsed = pack.parseContainer(bytes, { name });
+    const parsed = ftt.parseFttContainer(bytes, { name });
     const kids = pack.decodeAllChildren(bytes, parsed, name);
     const want = new Map();
     for (const [p, { decoded }] of kids) want.set(blobRelOfChild(name, p), decoded.data);
@@ -381,21 +353,21 @@ export async function checkDerived(ctx) {
     perContainer[name] = { children: want.size, blobsListed: have.length, identical: same };
   }
   // image-index.json recomputed from image.png
-  const idx = await loadImageIndex(ctx, pack);
+  const idx = await loadImageIndex(ctx, ftt);
   const doc = {
     kind: 'rop6.imageIndex',
     setCount: idx.mappings.count,
     array1: idx.mappings.array1,
     array2: idx.mappings.array2,
-    sets: idx.sets.map((s) => ({ index: s.index, countA: s.countA, countB: s.countB, countC: s.countC, src: pack.setPixelSource(idx.mappings, s.index) })),
+    sets: idx.sets.map((s) => ({ index: s.index, countA: s.countA, countB: s.countB, countC: s.countC, src: ftt.setPixelSource(idx.mappings, s.index) })),
   };
   const indexText = await fsp.readFile(ctx.abs('image-index.json'), 'utf8');
   const indexOk = indexText === JSON.stringify(doc);
   if (!indexOk) sec.fail('image-index.json is not the recomputation from containers/image.png');
   // raw servables: script000 / xlsx / cmd
-  const { decodeRoP6File } = await loadRepoModule('src/game/rop6/script.js');
-  const { parseRoP6Tables } = await loadRepoModule('src/game/rop6/tables.js');
-  const { decompressLzmaAlone } = await loadRepoModule('src/game/rop5/lzma.js');
+  const { decodeRoP6File } = await loadRepoModule('src/packs/rop6/core/script.js');
+  const { parseRoP6Tables } = await loadRepoModule('src/packs/rop6/core/tables.js');
+  const { decompressLzmaAlone } = await loadRepoModule('src/platform/primitives/lzma.js');
   const scriptBytes = await ctx.rel('blobs/script000.png/container.bin');
   const sv = new DataView(scriptBytes.buffer, scriptBytes.byteOffset, scriptBytes.byteLength);
   if (sv.getUint32(0, true) !== 0 || sv.getUint32(8, true) !== scriptBytes.length) sec.fail('script000 framing (u32@0 == 0, u32@8 == length) fails');
@@ -424,14 +396,14 @@ export async function checkDerived(ctx) {
 // D. image sets -> containers -> children (+ optional full decode)
 // ---------------------------------------------------------------------------
 
-export async function buildImageGraph(ctx, pack) {
-  const idx = await loadImageIndex(ctx, pack);
+export async function buildImageGraph(ctx, ftt) {
+  const idx = await loadImageIndex(ctx, ftt);
   const setInfo = [];
   const containerNames = Object.keys(ctx.manifest.files).filter((r) => r.startsWith('containers/')).map((r) => r.slice('containers/'.length));
   const childOut = new Map(); // container -> Map(path -> outSize)
   for (const name of containerNames) {
     const bytes = await ctx.rel(`containers/${name}`);
-    const parsed = pack.parseContainer(bytes, { name });
+    const parsed = ftt.parseFttContainer(bytes, { name });
     const m = new Map();
     for (const [p, e] of collectFiles(parsed.entries)) m.set(p, e.file.outSize);
     childOut.set(name, m);
@@ -441,7 +413,7 @@ export async function buildImageGraph(ctx, pack) {
   let images = 0;
   let rgbaBytes = 0;
   idx.sets.forEach((set) => {
-    const src = pack.setPixelSource(idx.mappings, set.index);
+    const src = ftt.setPixelSource(idx.mappings, set.index);
     const kids = childOut.get(src.file);
     const info = { index: set.index, file: src.file, sub: src.sub, imageCount: set.images.length, placed: new Set(), ok: false };
     setInfo.push(info);
@@ -450,7 +422,7 @@ export async function buildImageGraph(ctx, pack) {
     if (out === undefined) { problems.push(`set ${set.index}: ${src.file} lacks child /${src.sub}`); return; }
     usedChildren.get(src.file).add(`/${src.sub}`);
     try {
-      const split = pack.splitSetPixels(set, out);
+      const split = ftt.splitSetPixels(set, out);
       if (split.orphans.length) { problems.push(`set ${set.index}: ${split.orphans.length} orphan image(s)`); return; }
       for (const p of split.placements) {
         info.placed.add(p.imageIndex);
@@ -471,8 +443,8 @@ export async function checkImages(ctx, { deep = false, graph = null } = {}) {
   const t0 = nowMs();
   const sec = section('images', t0);
   const { manifest } = ctx;
-  const pack = await loadRepoModule('scripts/rop6-pack.mjs');
-  const g = graph || await buildImageGraph(ctx, pack);
+  const ftt = await loadRepoModule('src/platform/primitives/ftt-container.js');
+  const g = graph || await buildImageGraph(ctx, ftt);
   for (const p of g.problems.slice(0, 20)) sec.fail(p);
   if (g.problems.length > 20) sec.fail(`... and ${g.problems.length - 20} more image-set problem(s)`);
   // containers: every image container referenced; every child of an image container used
@@ -553,16 +525,16 @@ function lane(name, cite) {
 }
 
 export async function loadLaneContext(ctx, graph = null) {
-  const pack = await loadRepoModule('scripts/rop6-pack.mjs');
-  const spriteMod = await loadRepoModule('src/render/rop6/sprite.js');
-  const fieldMod = await loadRepoModule('src/render/rop6/field.js');
-  const formsMod = await loadRepoModule('src/ui/rop6/forms.js');
-  const costumeMod = await loadRepoModule('src/render/rop6/costume.js');
-  const tablesMod = await loadRepoModule('src/game/rop6/tables.js');
-  const scriptMod = await loadRepoModule('src/game/rop6/script.js');
-  const lzma = await loadRepoModule('src/game/rop5/lzma.js');
-  const effects = await loadRepoModule('src/render/rop6/effects.js');
-  const g = graph || await buildImageGraph(ctx, pack);
+  const ftt = await loadRepoModule('src/platform/primitives/ftt-container.js');
+  const spriteMod = await loadRepoModule('src/packs/rop6/render/sprite.js');
+  const fieldMod = await loadRepoModule('src/packs/rop6/render/field.js');
+  const formsMod = await loadRepoModule('src/packs/rop6/ui/forms.js');
+  const costumeMod = await loadRepoModule('src/packs/rop6/render/costume.js');
+  const tablesMod = await loadRepoModule('src/packs/rop6/core/tables.js');
+  const scriptMod = await loadRepoModule('src/packs/rop6/core/script.js');
+  const lzma = await loadRepoModule('src/platform/primitives/lzma.js');
+  const effects = await loadRepoModule('src/packs/rop6/render/effects.js');
+  const g = graph || await buildImageGraph(ctx, ftt);
   const spriteCount = Number(new DataView((await ctx.rel('blobs/sprite.png/0.bin')).buffer).getUint32(0, true));
   const sprites = [];
   for (let i = 0; i < spriteCount; i += 1) sprites.push(spriteMod.parseRoP6SpriteSet(await ctx.rel(`blobs/sprite.png/1_${i}.bin`), i));
@@ -570,7 +542,7 @@ export async function loadLaneContext(ctx, graph = null) {
   const scriptBytes = await ctx.rel('blobs/script000.png/container.bin');
   const script = scriptMod.decodeRoP6File(scriptBytes, { decompress: (p) => lzma.decompressLzmaAlone(p) });
   const slmIndex = await ctx.rel('blobs/slm.png/0.bin');
-  return { pack, spriteMod, fieldMod, formsMod, costumeMod, tablesMod, scriptMod, effects, graph: g, spriteCount, sprites, tables, script, slmIndex, resolver: fieldMod.createRoP6SlmResolver(slmIndex) };
+  return { ftt, spriteMod, fieldMod, formsMod, costumeMod, tablesMod, scriptMod, effects, graph: g, spriteCount, sprites, tables, script, slmIndex, resolver: fieldMod.createRoP6SlmResolver(slmIndex) };
 }
 
 /** Image-set reference check: set in range, container + child staged, image placed. */
@@ -819,15 +791,15 @@ export async function checkLanes(ctx, { L = null, graph = null } = {}) {
   const eArt = lane('named host art tables (exported constants)', 'effects.js FOCUSLINE/QUICKSCROLLLINE/heartbeat/QTE; inplay-art.js minigame + talent sets; spritestate.js menu sets; backlog/field/timer/timing/cashshop/mainmenu constants (each cites its guest address)');
   const mods = {};
   for (const [k, rel] of Object.entries({
-    effects: 'src/render/rop6/effects.js',
-    inplay: 'src/render/rop6/inplay-art.js',
-    spritestate: 'src/render/rop6/spritestate.js',
-    backlog: 'src/render/rop6/backlog-paint.js',
-    field: 'src/render/rop6/field.js',
-    timer: 'src/game/rop6/timer.js',
-    timing: 'src/render/rop6/timing-paint.js',
-    cashshop: 'src/ui/rop6/cashshop.js',
-    mainmenu: 'src/render/rop6/mainmenu-paint.js',
+    effects: 'src/packs/rop6/render/effects.js',
+    inplay: 'src/packs/rop6/render/inplay-art.js',
+    spritestate: 'src/packs/rop6/render/spritestate.js',
+    backlog: 'src/packs/rop6/render/backlog-paint.js',
+    field: 'src/packs/rop6/render/field.js',
+    timer: 'src/packs/rop6/core/timer.js',
+    timing: 'src/packs/rop6/render/timing-paint.js',
+    cashshop: 'src/packs/rop6/ui/cash-shop.js',
+    mainmenu: 'src/packs/rop6/render/main-menu-painter.js',
   })) mods[k] = await loadRepoModule(rel);
   const spr = (what, set, data) => { const p = spriteRefProblem(L, set, data); add(eArt, !p, `${what}: ${p}`, 'sprite', set); };
   const img = (what, set, image) => { const p = imageRefProblem(L, set, image); add(eArt, !p, `${what}: ${p}`, 'image', set); };
@@ -921,20 +893,13 @@ async function listJs(dirAbs) {
 export async function checkCode(ctx, { L = null } = {}) {
   const t0 = nowMs();
   const sec = section('code', t0);
-  const roots = ['src/game/rop6', 'src/render/rop6', 'src/ui/rop6'].map((d) => path.join(ctx.repo, d));
-  const files = [path.join(ctx.repo, 'src/app.js'), ...(await Promise.all(roots.map(listJs))).flat()];
+  const roots = ['src/packs/rop6'].map((d) => path.join(ctx.repo, d));
+  const files = (await Promise.all(roots.map(listJs))).flat();
   const lit = new Map(); // rel -> Set(files)
   const templ = new Map(); // family -> Set(files)
   const re = /(blobs\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.${}-]+|containers\/[A-Za-z0-9_.${}-]+\.png|fonts\/[A-Za-z0-9_.-]+\.ttf|image-index\.json|manifest(?:\.boot)?\.json)/g;
   for (const f of files) {
-    let text = await fsp.readFile(f, 'utf8');
-    if (f.endsWith(`${path.sep}app.js`) && f.includes(`${path.sep}src${path.sep}app.js`)) {
-      // app.js hosts all six packs: only startRoP6() (up to the next pack's start function) is pack 6
-      const a = text.indexOf('async function startRoP6()');
-      const b = text.indexOf('\nasync function start', a + 10);
-      if (a < 0) { sec.fail('src/app.js has no startRoP6()'); continue; }
-      text = text.slice(a, b < 0 ? text.length : b);
-    }
+    const text = await fsp.readFile(f, 'utf8');
     for (const m of text.matchAll(re)) {
       let s = m[1].replace(/[.,;)]+$/, '');
       const name = path.relative(ctx.repo, f).split(path.sep).join('/');
@@ -1178,37 +1143,8 @@ export async function checkAudio(ctx, { L = null, hash = true } = {}) {
 
 /** Parse an sfnt (big-endian): header, table directory bounds, per-table checksums. */
 export function parseSfnt(u8) {
-  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-  const tag = String.fromCharCode(...u8.subarray(0, 4));
-  const numTables = dv.getUint16(4, false);
-  const tables = [];
-  const problems = [];
-  const sum = (from, len) => {
-    let s = 0;
-    for (let o = from; o < from + len; o += 4) {
-      let w = 0;
-      for (let k = 0; k < 4; k += 1) w = (w * 256 + (o + k < from + len ? u8[o + k] : 0)) >>> 0;
-      s = (s + w) >>> 0;
-    }
-    return s;
-  };
-  for (let i = 0; i < numTables; i += 1) {
-    const at = 12 + i * 16;
-    const name = String.fromCharCode(...u8.subarray(at, at + 4));
-    const csum = dv.getUint32(at + 4, false);
-    const off = dv.getUint32(at + 8, false);
-    const len = dv.getUint32(at + 12, false);
-    if (off + len > u8.length) { problems.push(`table ${name} overruns the file`); continue; }
-    let got = sum(off, len);
-    if (name === 'head') got = (got - dv.getUint32(off + 8, false)) >>> 0; // checkSumAdjustment is excluded
-    if (got !== csum) problems.push(`table ${name} checksum ${got.toString(16)} != ${csum.toString(16)}`);
-    tables.push({ name, off, len });
-  }
-  const head = tables.find((t) => t.name === 'head');
-  if (!head) problems.push('no head table');
-  else if (dv.getUint32(head.off + 12, false) !== 0x5f0f3cf5) problems.push('head magic 0x5F0F3CF5 missing');
-  if (!tables.some((t) => t.name === 'cmap')) problems.push('no cmap table');
-  return { tag, numTables, tables: tables.map((t) => t.name), problems };
+  const { tag, numTables, tables, problems } = parseSfntDirectory(u8);
+  return { tag, numTables, tables, problems };
 }
 
 export async function checkFonts(ctx) {
@@ -1219,10 +1155,10 @@ export async function checkFonts(ctx) {
   for (const p of font.problems) sec.fail(`NanumBarunGothic.ttf: ${p}`);
   const raw = ctx.manifest.raw.find((r) => r.name === 'NanumBarunGothic.ttf');
   if (!raw || raw.tables !== font.numTables || raw.flavor !== 'CFF' || font.tag !== 'OTTO') sec.fail(`sfnt header ${font.tag}/${font.numTables} disagrees with the manifest raw record`);
-  const host = await loadRepoModule('src/game/rop6/boot.js');
+  const host = await loadRepoModule('src/packs/rop6/core/boot.js');
   const wanted = (host.ROP6_TITLE_FONTS || []).map((f) => f.file);
   for (const f of wanted) if (!ctx.manifest.files[f]) sec.fail(`ROP6_TITLE_FONTS names ${f}: not staged`);
-  const text = await loadRepoModule('src/render/rop6/text.js');
+  const text = await loadRepoModule('src/packs/rop6/render/text.js');
   Object.assign(sec, { file: 'fonts/NanumBarunGothic.ttf', bytes: bytes.length, flavor: font.tag, tables: font.tables, hostFontFiles: wanted, faceMetricsParse: parseFaceOk(text, bytes, sec) });
   return sec.done();
 }
@@ -1309,7 +1245,7 @@ export async function checkDelivery(ctx, { build = false } = {}) {
   const containerPins = Object.keys(ctx.manifest.files).filter((r) => r.startsWith('containers/')).length;
   if (Object.keys(slim.slim.files).length !== containerPins) sec.fail(`slim manifest pins ${Object.keys(slim.slim.files).length} containers, record has ${containerPins}`);
   // the dist pins the build test carries (tests/rop6-build.test.js) must equal the record arithmetic
-  const testText = await fsp.readFile(path.join(ctx.repo, 'tests/rop6-build.test.js'), 'utf8');
+  const testText = await fsp.readFile(path.join(ctx.repo, 'tests/unit/rop6/rop6-build.test.js'), 'utf8');
   const expect = {
     assets6Delivered: packs.assets6.deliveredByBuild,
     assets6RecordBytes: packs.assets6.recordBytes,
@@ -1393,8 +1329,8 @@ export function explainUnstaged(ctx) {
   return [
     { item: '.myst2_data_v1', ...keep('.myst2_data_v1'), kind: 'zero-byte marker entry (name only)', nativeBehaviour: 'no bytes to read (new in pack 6, rop6-pack.mjs header)', portNeed: 'none', substitute: 'n/a: nothing to preserve beyond the entry name' },
     { item: '433.png', ...keep('433.png'), kind: 'JPEG 580x240 (ff d8 ff e0), not an ftt container', nativeBehaviour: refused['433.png'] || 'purpose unproven', portNeed: 'none found: no sheet cell, script command or code path names it (the pool string "433" is a SET_33 text cell, unrelated)', substitute: 'bytes preserved in reference/assets/rop6/files' },
-    { item: 'cmd.png', ...keep('cmd.png'), kind: 'theater Lua binding text (-- /** ... cmd.m2t)', nativeBehaviour: 'read by the theater guest binary only', portNeed: 'theater lane (src/game/rop6/theater-play.js derives the 61 ops from it)', substitute: 'staged raw: blobs/cmd.png/container.bin' },
-    { item: 'ftt윤바탕15053.png', ...keep('ftt윤바탕15053.png'), kind: 'cSmartCacheFont glyph precache (tag byte 0x35 at +12), 9,211,602 B', nativeBehaviour: 'device regenerates it from the font; the port reads its advance table once', portNeed: 'none at run time: src/render/rop6/text.js ROP6_ALTER_ADV53 carries the 128 alter-font advances measured from it', substitute: 'fonts/NanumBarunGothic.ttf (the face the guest names); bytes preserved in reference/assets/rop6/files' },
+    { item: 'cmd.png', ...keep('cmd.png'), kind: 'theater Lua binding text (-- /** ... cmd.m2t)', nativeBehaviour: 'read by the theater guest binary only', portNeed: 'theater lane (src/packs/rop6/core/theater-play.js derives the 61 ops from it)', substitute: 'staged raw: blobs/cmd.png/container.bin' },
+    { item: 'ftt윤바탕15053.png', ...keep('ftt윤바탕15053.png'), kind: 'cSmartCacheFont glyph precache (tag byte 0x35 at +12), 9,211,602 B', nativeBehaviour: 'device regenerates it from the font; the port reads its advance table once', portNeed: 'none at run time: src/packs/rop6/render/text.js ROP6_ALTER_ADV53 carries the 128 alter-font advances measured from it', substitute: 'fonts/NanumBarunGothic.ttf (the face the guest names); bytes preserved in reference/assets/rop6/files' },
     { item: 'libmyst2.png', ...keep('libmyst2.png'), kind: 'ELF: embedded copy of the theater guest binary (byte-equal, tests/rop6-pack.test.js)', nativeBehaviour: 'native code; never loaded as game data', portNeed: 'none: the port re-implements behaviour in JS; the ELF is analysis input only', substitute: 'bytes preserved in reference/assets/rop6/files (never shipped to the web)' },
     { item: 'rList', ...keep('rList'), kind: 'Java ObjectOutputStream of a java.util.ArrayList [2130837581, 2130837580] (Android resource-id shaped ints), 84 B', nativeBehaviour: 'serialised Java list; no guest reader is cited anywhere in the repo', portNeed: 'none: no port path reads Java serialisation', substitute: 'bytes preserved in reference/assets/rop6/files' },
     { item: 'script000.png', ...keep('script000.png'), kind: 'script bytecode container (root tag 0x6f, not an ftt container)', nativeBehaviour: refused['script000.png'] || '', portNeed: 'REQUIRED: boot.js reads it as the VM corpus', substitute: 'staged raw: blobs/script000.png/container.bin (decodes 367 chunks / 39,618 blocks / 303,665 commands)' },
@@ -1431,8 +1367,8 @@ export async function runChecks({ repo = REPO, hash = true, deep = false, build 
   await run('reference', () => checkReference(ctx, { hash }));
   await run('derived', () => checkDerived(ctx));
   if (want.has('images') || needLanes) {
-    const pack = await loadRepoModule('scripts/rop6-pack.mjs');
-    graph = await buildImageGraph(ctx, pack);
+    const ftt = await loadRepoModule('src/platform/primitives/ftt-container.js');
+    graph = await buildImageGraph(ctx, ftt);
   }
   await run('images', () => checkImages(ctx, { deep, graph }));
   if (needLanes) L = await loadLaneContext(ctx, graph);
@@ -1494,17 +1430,17 @@ async function cli(argv) {
 /** worker thread body of `--deep`: pull container names, decode every child. */
 async function deepWorkerMain() {
   const { parentPort, workerData } = await import('node:worker_threads');
-  const pack = await import(pathToFileURL(path.join(workerData.repo, 'scripts/rop6-pack.mjs')).href);
+  const ftt = await import(pathToFileURL(path.join(workerData.repo, 'src/platform/primitives/ftt-container.js')).href);
   const stats = { children: 0, bytes: 0, failed: [] };
   const next = () => new Promise((resolve) => { parentPort.once('message', (m) => resolve(m.name)); parentPort.postMessage({ next: true }); });
   for (;;) {
     const name = await next();
     if (!name) break;
     const bytes = new Uint8Array(await fsp.readFile(path.join(workerData.repo, PACK_DIR, 'containers', name)));
-    const parsed = pack.parseContainer(bytes, { name });
+    const parsed = ftt.parseFttContainer(bytes, { name });
     for (const [p, e] of collectFiles(parsed.entries)) {
       try {
-        const d = pack.decodeEntry(bytes, e, { name });
+        const d = ftt.decodeFttEntry(bytes, e, { name });
         if (d.data.length !== e.file.outSize) throw new Error(`decoded ${d.data.length} != header ${e.file.outSize}`);
         stats.children += 1;
         stats.bytes += d.data.length;

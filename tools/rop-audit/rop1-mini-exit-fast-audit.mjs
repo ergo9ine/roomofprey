@@ -320,7 +320,7 @@ export function createMiniExitHost(host,m,env,id,{gasMs=null,beforeMount=null,na
   const walk=(pred)=>env.support.walk(container,pred);
   const click=label=>{const bs=walk(e=>e.tagName==='BUTTON'&&(e.getAttribute('aria-label')===label||e.textContent===label));
     const b=bs.find(x=>!x.disabled);assert.ok(b,`Missing enabled ${id} control ${label}`);b.click();assertNoViewError();};
-  const assertNoViewError=()=>{for(const e of walk(e=>typeof e.textContent==='string'&&e.textContent.startsWith('오류:')))throw new Error(e.textContent);};
+  const assertNoViewError=()=>{const first=walk(e=>typeof e.textContent==='string'&&e.textContent.startsWith('오류:'))[0];if(first)throw new Error(first.textContent);};
   const keyTarget=container.children[0];
   const keyEvent=(type,key)=>{
     assert.equal(mounted.controller.nativeKeyRender,true,'The actual Pack1 ID0/2/3/4/5/6 host enables native key render');

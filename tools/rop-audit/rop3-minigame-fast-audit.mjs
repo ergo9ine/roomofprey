@@ -85,9 +85,9 @@ export async function runFastAudit(root, { measureSource = true } = {}) {
   const before = measureSource ? fingerprint(root) : null;
   const native = readReviewedRop3Native(readFileSync(resolve(root, NATIVE_PATH)));
   AUDITED_ROOTS.add(root);
-  const [rules, light, painter, contract] = await Promise.all([
-    'src/game/rop3/minigames/index.js', 'src/game/rop3/minigames/light.js',
-    'src/render/rop3/minigame.js', 'src/game/rop3/minigames/contract.js',
+  const [rules, nativeMg, painter, contract] = await Promise.all([
+    'src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/core/minigames/native.js',
+    'src/packs/rop3/render/minigame.js', 'src/packs/rop3/core/minigames/contract.js',
   ].map((file) => import(pathToFileURL(resolve(root, file)).href)));
 
   // Addresses were resolved with the corrected GOT reader and independently
@@ -138,7 +138,7 @@ export async function runFastAudit(root, { measureSource = true } = {}) {
           for (let bit = 0; bit < 16; bit += 1) s.bulbs[bit] = (mask >>> bit) & 1;
           const expected = mask ^ stamp, left = attempts > 0 ? attempts - 1 : attempts;
           const popup = expected === 0xffff ? 'success' : left <= 0 ? 'failure' : 'play';
-          light.pressSelect(s);
+          nativeMg.nativeArms.keyProcLight(s, -5);
           pressCheck(boardMask(s.bulbs) === expected && s.attempts === left && s.popup === popup,
             () => ({ variant, combo, attempts, mask, expected: { mask: expected, attempts: left, popup }, actual: { mask: boardMask(s.bulbs), attempts: s.attempts, popup: s.popup } }));
         }
@@ -151,7 +151,7 @@ export async function runFastAudit(root, { measureSource = true } = {}) {
         const cursor = target === 0x7cb1c ? (combo + (key === -4 || key === 0x36 ? 1 : 5)) % 6 : combo;
         const mask = target === 0x7cb30 ? stamp : 0, attempts = target === 0x7cb30 ? 4 : 5;
         const popup = mask === 0xffff ? 'success' : 'play';
-        light.stepPlay(s, { type: 'key', key });
+        nativeMg.nativeArms.keyProcLight(s, key);
         keyCheck(s.combo === cursor && boardMask(s.bulbs) === mask && s.attempts === attempts && s.popup === popup,
           () => ({ variant, combo, key, target, expected: { cursor, mask, attempts, popup }, actual: { cursor: s.combo, mask: boardMask(s.bulbs), attempts: s.attempts, popup: s.popup } }));
       }

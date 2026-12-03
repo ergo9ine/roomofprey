@@ -1,0 +1,16 @@
+import { existsSync } from 'node:fs';
+
+const DEFAULT_CHROME_CANDIDATES = [
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/usr/bin/google-chrome',
+  '/usr/bin/chromium',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+];
+
+export function chromePath() {
+  return [process.env.QA_HEADLESS_CHROME_PATH, ...DEFAULT_CHROME_CANDIDATES]
+    .find((p) => p && existsSync(p));
+}

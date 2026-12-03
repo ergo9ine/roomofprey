@@ -9,7 +9,7 @@
  * tappable object's dispatch, plus every block of the map's script band); it
  * explains, it never decides — the VM decides in `sim.mjs`.
  */
-import { ROP6_GS_EVENT_BITS } from '../../../src/game/rop6/save.js';
+import { ROP6_GS_EVENT_BITS } from '../../../src/packs/rop6/core/save.js';
 
 export function explainStuck(env, sim, index, recipes) {
   const l = sim.loop;

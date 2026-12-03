@@ -5,8 +5,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseRoP6Field, roP6FieldRealRect, roP6FieldTouchCutCounts } from '../../../src/render/rop6/field.js';
-import { parseRoP6SpriteSet } from '../../../src/render/rop6/sprite.js';
+import { parseRoP6Field, roP6FieldRealRect, roP6FieldTouchCutCounts } from '../../../src/packs/rop6/render/field.js';
+import { parseRoP6SpriteSet } from '../../../src/packs/rop6/render/sprite.js';
 
 const SLM = path.join('public', 'assets6', 'blobs', 'slm.png');
 const SP = path.join('public', 'assets6', 'blobs', 'sprite.png');

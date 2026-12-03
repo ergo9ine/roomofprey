@@ -12,7 +12,7 @@
  * stepping to later frames.
  */
 
-import { applyAnchor } from '../render/anchors.js';
+import { applyAnchor } from '../platform/primitives/anchors.js';
 import { paintNativeAlphaImage } from '../render/native-alpha.js';
 
 export const TERMINAL_STAGE_W = 240;

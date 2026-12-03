@@ -19,6 +19,7 @@ The leaf case list (rects, colours, percents, modes, alphas, lines) is the
 pack-2 generator's, seeded identically, so the two packs' vectors are
 directly comparable.
 """
+from pathlib import Path as _Path
 import hashlib
 import importlib.util
 import io
@@ -30,6 +31,7 @@ import sys
 
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
+from uc_session import UcSession
 from unicorn import arm_const as A
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -53,12 +55,12 @@ def load_syms(elf):
 
 class Guest(R2.Guest):
     def __init__(self):  # noqa: D401 — pack-3 loader, same contract as pack 2's
-        raw = open(BIN, 'rb').read()
+        raw = _Path(BIN).read_bytes()
         elf = ELFFile(io.BytesIO(raw))
         self.syms = load_syms(elf)
         loads = [s for s in elf.iter_segments() if s['p_type'] == 'PT_LOAD']
         top = max(s['p_vaddr'] + s['p_memsz'] for s in loads)
-        self.uc = uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+        self.uc = uc = UcSession(UC_ARCH_ARM, UC_MODE_ARM)
         uc.mem_map(0, (top + 0xFFFF) & ~0xFFF)
         for seg in loads:
             uc.mem_write(seg['p_vaddr'], raw[seg['p_offset']:seg['p_offset'] + seg['p_filesz']])
@@ -242,7 +244,7 @@ def main():
         json.dump({
             'generator': 'tools/rop-audit/rop3-primitives-cpu.py',
             'guest': os.path.relpath(BIN, ROOT),
-            'guestSha256': hashlib.sha256(open(BIN, 'rb').read()).hexdigest(),
+            'guestSha256': hashlib.sha256(_Path(BIN).read_bytes()).hexdigest(),
             'framebuffer': {'width': W, 'height': H, 'format': 'rgb565le', 'seed': 'xorshift32 13/17/5, word = state >>> 16'},
             'cases': out,
             'procPixelBlending': pixels,

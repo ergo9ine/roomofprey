@@ -465,7 +465,7 @@ export function deleteNoticePlan(state, sprites, adapters = {}) {
   if (typeof text !== 'string' || text.length === 0) {
     throw new TypeError('native-title-render: delete-notice text must be a non-empty string');
   }
-  const rcno = requireSpriteEntry(sprites?.rcno, 's/RCNO');
+  requireSpriteEntry(sprites?.rcno, 's/RCNO');
   const { loadText = null, preview = null } = adapters;
   const retained = {
     ...state,

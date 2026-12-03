@@ -79,7 +79,7 @@ export async function earnedHitProbes(root, m, corpus, geometry, endingIds = [1,
   const { plans, prefix, inputs } = await readEndingPlans(root), routes = [], probes = [], seen = new Set(), reached = new Map(), probed = new Set();
   const candidates = geometry.filter(g => g.equal === false), key = g => `${g.map}/${g.index}/${g.motion}`;
   assert.ok(candidates.length && endingIds.length && new Set(endingIds).size === endingIds.length);
-  const { CURSOR_COLLISION: col } = await import(pathToFileURL(resolve(root, 'src/render/native-cursor.js')).href);
+  const { CURSOR_COLLISION: col } = await import(pathToFileURL(resolve(root, 'src/game/cursor-geometry.js')).href);
   for (const id of endingIds) {
     assert.ok(plans.has(id));
     const r = replayEnding(m, corpus, id, plans.get(id), prefix, { onBeforeAction(s, source) {

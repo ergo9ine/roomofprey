@@ -41,7 +41,6 @@
  * menu, disarm) while an OK-type one is up (`...:inven-open-ok-type`: no GoGame). A use / pass press (or a merge that
  * fires) leaves the form; with nothing armed a USE-type inventory costs the touch layer one GoGame and nothing else.
  */
-import { Sim } from './sim.mjs';
 import { makeRoot, startSimForExecution } from './search.mjs';
 import * as hands from './hands.mjs';
 

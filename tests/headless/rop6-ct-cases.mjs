@@ -101,8 +101,8 @@ async function bootFresh(page, base) {
 
 async function screenRateCells(page) {
   return page.evaluate(async () => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const srm = await import('/src/ui/rop6/screenrate.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const srm = await import('/src/packs/rop6/ui/screen-rate.js');
     const res = await fetch('/assets6/containers/gameui.png');
     const bytes = new Uint8Array(await res.arrayBuffer());
     const parsed = ftt.parseFttContainer(bytes, { name: 'gameui.png' });
@@ -132,7 +132,7 @@ function collectErrors(page) {
 async function enterStagedBlock(page, base, block, extra = {}) {
   await page.goto(base + '/?game=6', { waitUntil: 'domcontentloaded' });
   await page.evaluate(async ([N, more]) => {
-    const save = await import('/src/game/rop6/save.js');
+    const save = await import('/src/packs/rop6/core/save.js');
     try { localStorage.clear(); } catch (e) { /* noop */ }
     const gs = save.createRoP6GameSwitch({});
     gs.setCurEpisodeIdx(0); // the hub-continue twin gates on save epi >= 0 (mainmenu.js:302)

@@ -295,15 +295,11 @@ export function recordHappyEndClear(storage, playtimeMs, {
     const isRankFileExist = nativeRanks.get(nativeRankOwner)?.isRankFileExist ?? false;
     nativeRanks.set(nativeRankOwner, { ...updated, isRankFileExist });
   }
-  try {
-    if (readFailure) throw readFailure;
-    storeRank(storage, updated);
-  } catch (error) {
-    // Approved ROP1-B57 (S15-V03): Network_WriteMyRank 0x57298..0x572ac marks rf present for every result except -1;
-    // MX_sdSaveData 0x2c37c..0x2c398 returns -1106 on an open/header failure. The port treats every storage failure
-    // as a failure and leaves the previous rf-existence flag untouched; only a successful storeRank sets it.
-    throw error;
-  }
+  // Approved ROP1-B57 (S15-V03): Network_WriteMyRank 0x57298..0x572ac marks rf present for every result except -1;
+  // MX_sdSaveData 0x2c37c..0x2c398 returns -1106 on an open/header failure. The port treats every storage failure
+  // as a failure and leaves the previous rf-existence flag untouched; only a successful storeRank sets it.
+  if (readFailure) throw readFailure;
+  storeRank(storage, updated);
   if (nativeRankSlots) nativeRanks.set(nativeRankOwner, updated);
   return updated;
 }

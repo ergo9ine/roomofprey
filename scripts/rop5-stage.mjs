@@ -42,7 +42,9 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, unlinkSync, rmSync 
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ROP5_SCRIPT_BYTES } from '../src/game/rop5/boot.js';
+import { listZipEntries, localDataOffset } from './lib/zip-reader.mjs';
+import { verifySfntHeader } from './lib/stage-pack.mjs';
+import { ROP5_SCRIPT_BYTES } from '../src/packs/rop5/core/boot.js';
 import {
   parseFttContainer,
   decodeFttEntry,
@@ -56,8 +58,8 @@ import {
   FTT_IMGFLAG_ALPHA_PLANE,
   FTT_ATLASFLAG_FORCE_RGBA,
   FTT_NO_ATLAS,
-  FttError,
-} from '../src/render/rop5/ftt.js';
+} from '../src/platform/primitives/ftt-container.js';
+import { isPackError } from '../src/platform/primitives/errors.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PACK = join(ROOT, '.analysis/rop5/native/assets/game/city1.offline.pack');
@@ -87,40 +89,22 @@ const fail = (msg) => {
 const sha256 = (u8) => createHash('sha256').update(u8).digest('hex');
 
 // ---------------------------------------------------------------------------
-// minimal STORED-only ZIP reader (central directory + local headers)
+// STORED-only ZIP reader backed by scripts/lib/zip-reader.mjs
 // ---------------------------------------------------------------------------
 
 function readPackIndex(packPath) {
-  const fd = packPath;
-  const st = readFileSync(fd); // 406MB: one read is fine on modern hosts
+  const st = readFileSync(packPath);
   const b = Buffer.from(st.buffer, st.byteOffset, st.byteLength);
-  let eocd = -1;
-  for (let i = b.length - 22; i >= Math.max(0, b.length - 70000); i -= 1) {
-    if (b.readUInt32LE(i) === 0x06054b50) {
-      eocd = i;
-      break;
-    }
+  let listed;
+  try {
+    listed = listZipEntries(b, { prefix: 'rop5-stage' });
+  } catch (err) {
+    fail(err instanceof Error ? err.message : String(err));
   }
-  if (eocd < 0) fail('pack EOCD not found');
-  const count = b.readUInt16LE(eocd + 10);
-  const cdSize = b.readUInt32LE(eocd + 12);
-  const cdOff = b.readUInt32LE(eocd + 16);
-  const entries = [];
-  let o = cdOff;
-  for (let i = 0; i < count; i += 1) {
-    if (b.readUInt32LE(o) !== 0x02014b50) fail(`pack central-dir sig bad at entry ${i}`);
-    const method = b.readUInt16LE(o + 10);
-    const csize = b.readUInt32LE(o + 20);
-    const usize = b.readUInt32LE(o + 24);
-    const nlen = b.readUInt16LE(o + 28);
-    const elen = b.readUInt16LE(o + 30);
-    const clen = b.readUInt16LE(o + 32);
-    const lho = b.readUInt32LE(o + 42);
-    const name = b.subarray(o + 46, o + 46 + nlen).toString('binary');
-    entries.push({ name, method, csize, usize, lho });
-    o += 46 + nlen + elen + clen;
-  }
-  if (o !== cdOff + cdSize) fail('pack central-dir size mismatch');
+  const entries = listed.entries.map((e) => ({
+    ...e,
+    name: e.nameRaw.toString('binary'),
+  }));
   return { bytes: b, entries };
 }
 
@@ -128,9 +112,12 @@ function readStoredEntry(pack, entry) {
   const { bytes } = pack;
   if (entry.method !== 0) fail(`pack entry ${JSON.stringify(entry.name)} method ${entry.method} (want STORED)`);
   if (entry.csize !== entry.usize) fail(`pack entry ${JSON.stringify(entry.name)} csize != usize`);
-  const lh = entry.lho;
-  if (bytes.readUInt32LE(lh) !== 0x04034b50) fail(`pack local header sig bad for ${JSON.stringify(entry.name)}`);
-  const off = lh + 30 + bytes.readUInt16LE(lh + 26) + bytes.readUInt16LE(lh + 28);
+  let off;
+  try {
+    off = localDataOffset(bytes, entry, { prefix: 'rop5-stage' });
+  } catch (err) {
+    fail(err instanceof Error ? err.message : String(err));
+  }
   return new Uint8Array(bytes.buffer, bytes.byteOffset + off, entry.usize);
 }
 
@@ -142,30 +129,12 @@ const displayName = (bin) => {
   }
 };
 
-// Structural TrueType check (never a full font parse): sfnt magic
-// `00 01 00 00`, a sane table count, and in-bounds `OS/2` + `cmap` tables.
 function verifyTrueType(bytes, what) {
-  const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (b.length < 12 || b.readUInt32BE(0) !== 0x00010000) {
-    fail(`${what}: not a TrueType sfnt (magic ${b.subarray(0, 4).toString('hex')})`);
+  try {
+    return verifySfntHeader(bytes, what, { allowCff: false });
+  } catch (err) {
+    fail(err instanceof Error ? err.message : String(err));
   }
-  const numTables = b.readUInt16BE(4);
-  if (numTables < 1 || numTables > 64 || 12 + numTables * 16 > b.length) {
-    fail(`${what}: bad table count ${numTables}`);
-  }
-  const tags = new Set();
-  for (let i = 0; i < numTables; i += 1) {
-    const at = 12 + i * 16;
-    const tag = b.subarray(at, at + 4).toString('ascii');
-    const offset = b.readUInt32BE(at + 8);
-    const length = b.readUInt32BE(at + 12);
-    if (offset + length > b.length) fail(`${what}: table ${tag} overruns EOF`);
-    tags.add(tag);
-  }
-  for (const need of ['OS/2', 'cmap']) {
-    if (!tags.has(need)) fail(`${what}: TrueType table '${need}' missing`);
-  }
-  return { tables: numTables };
 }
 
 // ---------------------------------------------------------------------------
@@ -220,7 +189,7 @@ function main() {
     try {
       parsed = parseFttContainer(bytes, { name });
     } catch (err) {
-      refused.push({ name, reason: err instanceof FttError ? err.message : String(err) });
+      refused.push({ name, reason: isPackError(err, 'FTT_ERROR') ? err.message : String(err) });
       continue;
     }
     if (e.name === 'xlsx.png') {

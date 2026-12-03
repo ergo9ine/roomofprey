@@ -82,7 +82,6 @@ import {
   getProfileSex,
   getProfileSkill,
   getProfileWeight,
-  getRowCount,
   getUiText,
 } from '../resources/catalogs.js';
 import { getHelpBody, getHelpTitle } from '../resources/native-help-text.js';

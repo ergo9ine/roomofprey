@@ -56,7 +56,8 @@ def main():
             rec['frames'].append({'ctr': ctr_before, 'ctrAfter': G.r8(frm + 0x178), 'ops': ops})
         cases.append(rec)
         print(name, [len(f['ops']) for f in rec['frames']], file=sys.stderr)
-    json.dump({'cases': cases}, open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump({'cases': cases}, _f, separators=(',', ':'))
 
 
 if __name__ == '__main__':

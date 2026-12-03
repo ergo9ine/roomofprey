@@ -28,28 +28,28 @@ def options(x, y, base_y):
     # Execute OptionMenu_checkTouchPoint 0x5a814 and its real inclusive
     # MainFrame_checkPointSelectList 0x4dd04 / isPointInZone 0x4db3c calls.
     # Observe its key callback; drawing, audio and storage are not involved.
-    m = h['load'](h['guest'], UC_ARCH_ARM)
-    sp, stop = 0x40080000, 0x400f0000
-    lcd, tx, ty, menu, key_ptr, callback = [0x40010000 + i * 0x1000 for i in range(6)]
-    word = lambda at, value: m.mem_write(at, struct.pack('<I', value & 0xffffffff))
-    for offset, address in [(0x7c0, lcd), (0x7cc, tx), (0x52c, ty), (0x5cc, menu), (0x1c0, key_ptr)]:
-        word(0x766b0 + offset, address)
-    word(lcd + 0x44, 240); word(lcd + 0x48, 400)
-    word(tx, x); word(ty, y); word(key_ptr, callback)
-    keys = []
+    with h['load_elf_session'](h['guest'], h['UC_ARCH_ARM'], h['UC_MODE_ARM']) as m:
+        sp, stop = 0x40080000, 0x400f0000
+        lcd, tx, ty, menu, key_ptr, callback = [0x40010000 + i * 0x1000 for i in range(6)]
+        word = lambda at, value: m.mem_write(at, struct.pack('<I', value & 0xffffffff))
+        for offset, address in [(0x7c0, lcd), (0x7cc, tx), (0x52c, ty), (0x5cc, menu), (0x1c0, key_ptr)]:
+            word(0x766b0 + offset, address)
+        word(lcd + 0x44, 240); word(lcd + 0x48, 400)
+        word(tx, x); word(ty, y); word(key_ptr, callback)
+        keys = []
 
-    def observe(uc, address, size, _):
-        key = uc.reg_read(UC_ARM_REG_R0)
-        keys.append(key if key < 0x80000000 else key - 0x100000000)
-        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+        def observe(uc, address, size, _):
+            key = uc.reg_read(UC_ARM_REG_R0)
+            keys.append(key if key < 0x80000000 else key - 0x100000000)
+            uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
 
-    m.hook_add(UC_HOOK_CODE, observe, begin=callback, end=callback)
-    m.reg_write(UC_ARM_REG_SP, sp); m.reg_write(UC_ARM_REG_LR, stop)
-    m.reg_write(UC_ARM_REG_R0, 67 if base_y == 120 else 70)
-    m.reg_write(UC_ARM_REG_R1, base_y)
-    m.emu_start(0x5a814, stop, count=10000)
-    assert m.reg_read(UC_ARM_REG_PC) == stop
-    return dict(keys=keys, selection=m.mem_read(menu + 3, 1)[0])
+        m.hook_add(UC_HOOK_CODE, observe, begin=callback, end=callback)
+        m.reg_write(UC_ARM_REG_SP, sp); m.reg_write(UC_ARM_REG_LR, stop)
+        m.reg_write(UC_ARM_REG_R0, 67 if base_y == 120 else 70)
+        m.reg_write(UC_ARM_REG_R1, base_y)
+        m.emu_start(0x5a814, stop, count=10000)
+        assert m.reg_read(UC_ARM_REG_PC) == stop
+        return dict(keys=keys, selection=m.mem_read(menu + 3, 1)[0])
 
 
 def choice():

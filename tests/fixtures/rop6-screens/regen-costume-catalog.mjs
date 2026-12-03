@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { parseRoP6CostumeCatalog, roP6CostumeCensus, roP6CostumeRows } from '../../../src/render/rop6/costume.js';
+import { parseRoP6CostumeCatalog, roP6CostumeCensus, roP6CostumeRows } from '../../../src/packs/rop6/render/costume.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(here, '..', '..', '..');

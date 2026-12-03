@@ -26,7 +26,8 @@ if RUNTIME.is_dir():
 from elftools.elf.elffile import ELFFile
 import elftools
 import unicorn
-from unicorn import Uc, UcError, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_MEM_INVALID
+from unicorn import UcError, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE, UC_HOOK_MEM_INVALID
+from uc_session import UcSession
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_CPSR
 
 APK_SHA = 'f59c1a42021bb78f36ab18706e0c29796f748ec5b1a0f70cfc348fc4e63a846a'
@@ -104,7 +105,7 @@ class NativePack1:
             at += size
         if at != len(vfs) or len(self.records) != 522:
             raise ValueError('VFS census mismatch')
-        self.cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+        self.cpu = UcSession(UC_ARCH_ARM, UC_MODE_ARM)
         self.cpu.mem_map(BASE, 0x100000)
         self.cpu.mem_map(IMPORTS, 0x100000)
         self.cpu.mem_map(HEAP, self.heap_limit_bytes)

@@ -391,12 +391,14 @@ def main():
     a = ap.parse_args()
     data = build(a.frames, a.seeds, a.full is not None)
     if a.full:
-        json.dump(data, open(a.full, 'w'))
+        with open(a.full, 'w') as _f:
+            json.dump(data, _f)
         for sc in data['scenarios']:
             for f in sc['frames']:
                 f.pop('snap', None)
                 f.pop('log', None)
-    json.dump(data, open(a.out, 'w'), separators=(',', ':'))
+    with open(a.out, 'w') as _f:
+        json.dump(data, _f, separators=(',', ':'))
 
 
 if __name__ == '__main__':

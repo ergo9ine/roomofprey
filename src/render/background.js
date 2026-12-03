@@ -39,14 +39,6 @@ export function validateInvertCount(count) {
   return count;
 }
 
-/** True when the CURRENT quantized pixel is natively protected. */
-export function isProtected565(p) {
-  if (!Number.isInteger(p) || p < 0 || p > 0xffff) {
-    throw new RangeError(`background: pixel must be u16, got ${p}`);
-  }
-  return PROTECTED_SET.has(p & 0xffff);
-}
-
 /** One native inversion of a single RGB565 pixel. */
 export function invert565(p) {
   if (!Number.isInteger(p) || p < 0 || p > 0xffff) {
@@ -93,12 +85,6 @@ export function expand565(p) {
 /** Quantize 8-bit RGB to its current RGB565 pixel (source -> native buffer). */
 export function rgbaTo565(r, g, b) {
   return pack565(r, g, b);
-}
-
-/** Single native inversion of an 8-bit RGB triple via the RGB565 path. */
-export function invertRgbPixel(r, g, b) {
-  const q = applyInvertCount(pack565(r, g, b), 1);
-  return expand565(q);
 }
 
 /**

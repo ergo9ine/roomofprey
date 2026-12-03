@@ -1,0 +1,7792 @@
+{
+  "schema": "qa-static-complexity-baseline/1",
+  "thresholds": {
+    "ownLoc": 120,
+    "maxDepth": 4,
+    "cc": 25,
+    "cog": 35,
+    "switchCases": 15,
+    "ifLadder": 5,
+    "ternaryChain": 2
+  },
+  "summary": {
+    "filesScanned": 691,
+    "functionsScanned": 24645,
+    "filesWithLegacyExemptions": 259,
+    "functionsWithLegacyExemptions": 806
+  },
+  "files": {
+    "scripts/build.mjs": {
+      "parseAudioDecision": {
+        "ownLoc": 25,
+        "maxDepth": 2,
+        "cc": 28,
+        "cog": 33,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 5
+      },
+      "attemptBundleJs": {
+        "ownLoc": 92,
+        "maxDepth": 4,
+        "cc": 41,
+        "cog": 68,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "runBuild": {
+        "ownLoc": 129,
+        "maxDepth": 4,
+        "cc": 32,
+        "cog": 63,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/dev-server.mjs": {
+      "<cb>@createTrackedHttpServer": {
+        "ownLoc": 34,
+        "maxDepth": 2,
+        "cc": 23,
+        "cog": 30,
+        "switchCases": 0,
+        "ifLadder": 11,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/extract_catalogs.mjs": {
+      "buildCatalogs": {
+        "ownLoc": 127,
+        "maxDepth": 1,
+        "cc": 20,
+        "cog": 18,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "scripts/lib/rop6-gate/browser.mjs": {
+      "runLane": {
+        "ownLoc": 109,
+        "maxDepth": 3,
+        "cc": 31,
+        "cog": 44,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/lib/rop6-gate/hygiene.mjs": {
+      "scanModuleRefs": {
+        "ownLoc": 66,
+        "maxDepth": 5,
+        "cc": 33,
+        "cog": 51,
+        "switchCases": 7,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "runHygiene": {
+        "ownLoc": 232,
+        "maxDepth": 5,
+        "cc": 73,
+        "cog": 153,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      }
+    },
+    "scripts/lib/rop6-gate/known-red.mjs": {
+      "<cb>@forEach": {
+        "ownLoc": 48,
+        "maxDepth": 2,
+        "cc": 33,
+        "cog": 45,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/lib/rop6-gate/lanes.mjs": {
+      "validateLaneConfig": {
+        "ownLoc": 44,
+        "maxDepth": 3,
+        "cc": 39,
+        "cog": 52,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "evaluateLane": {
+        "ownLoc": 76,
+        "maxDepth": 4,
+        "cc": 56,
+        "cog": 67,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/lib/rop6-gate/report.mjs": {
+      "tableRows": {
+        "ownLoc": 65,
+        "maxDepth": 3,
+        "cc": 58,
+        "cog": 125,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "renderTable": {
+        "ownLoc": 54,
+        "maxDepth": 3,
+        "cc": 53,
+        "cog": 80,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "normalizeBaseline": {
+        "ownLoc": 18,
+        "maxDepth": 4,
+        "cc": 27,
+        "cog": 34,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "compareReports": {
+        "ownLoc": 52,
+        "maxDepth": 4,
+        "cc": 48,
+        "cog": 68,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "renderCompare": {
+        "ownLoc": 22,
+        "maxDepth": 3,
+        "cc": 24,
+        "cog": 41,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/lib/rop6-gate/tap.mjs": {
+      "parseTap": {
+        "ownLoc": 76,
+        "maxDepth": 4,
+        "cc": 21,
+        "cog": 39,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/lib/rop6-gate/unit.mjs": {
+      "evaluateUnitFile": {
+        "ownLoc": 72,
+        "maxDepth": 4,
+        "cc": 37,
+        "cog": 56,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/lib/rop6-solve/candidates.mjs": {
+      "genCandidates": {
+        "ownLoc": 134,
+        "maxDepth": 6,
+        "cc": 67,
+        "cog": 123,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/lib/rop6-solve/explain.mjs": {
+      "explainStuck": {
+        "ownLoc": 104,
+        "maxDepth": 5,
+        "cc": 46,
+        "cog": 92,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/lib/rop6-solve/hands.mjs": {
+      "playQteWin": {
+        "ownLoc": 62,
+        "maxDepth": 4,
+        "cc": 30,
+        "cog": 44,
+        "switchCases": 7,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/lib/rop6-solve/plan.mjs": {
+      "runSteps": {
+        "ownLoc": 195,
+        "maxDepth": 5,
+        "cc": 123,
+        "cog": 255,
+        "switchCases": 15,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/lib/rop6-solve/script-index.mjs": {
+      "ScriptIndex.info": {
+        "ownLoc": 40,
+        "maxDepth": 6,
+        "cc": 36,
+        "cog": 69,
+        "switchCases": 17,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "ScriptIndex.exitsViaVerdicts": {
+        "ownLoc": 19,
+        "maxDepth": 5,
+        "cc": 7,
+        "cog": 19,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "scripts/lib/rop6-solve/search.mjs": {
+      "Novelty.checkAndAdd": {
+        "ownLoc": 30,
+        "maxDepth": 6,
+        "cc": 10,
+        "cog": 28,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "runPass": {
+        "ownLoc": 82,
+        "maxDepth": 5,
+        "cc": 36,
+        "cog": 85,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/lib/rop6-solve/sim.mjs": {
+      "Sim._settle": {
+        "ownLoc": 59,
+        "maxDepth": 4,
+        "cc": 38,
+        "cog": 61,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "Sim.setup": {
+        "ownLoc": 36,
+        "maxDepth": 3,
+        "cc": 18,
+        "cog": 34,
+        "switchCases": 0,
+        "ifLadder": 7,
+        "ternaryChain": 0
+      },
+      "Sim.act": {
+        "ownLoc": 46,
+        "maxDepth": 2,
+        "cc": 26,
+        "cog": 18,
+        "switchCases": 15,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "scripts/lib/rop6-solve/story.mjs": {
+      "guardAtoms": {
+        "ownLoc": 17,
+        "maxDepth": 3,
+        "cc": 22,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "solveForward": {
+        "ownLoc": 64,
+        "maxDepth": 3,
+        "cc": 37,
+        "cog": 49,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "planSegment": {
+        "ownLoc": 75,
+        "maxDepth": 5,
+        "cc": 39,
+        "cog": 89,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/qa-fuzz.mjs": {
+      "checkInvariants": {
+        "ownLoc": 44,
+        "maxDepth": 4,
+        "cc": 32,
+        "cog": 47,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "parseArgs": {
+        "ownLoc": 18,
+        "maxDepth": 2,
+        "cc": 12,
+        "cog": 13,
+        "switchCases": 0,
+        "ifLadder": 7,
+        "ternaryChain": 0
+      },
+      "drain": {
+        "ownLoc": 57,
+        "maxDepth": 3,
+        "cc": 29,
+        "cog": 15,
+        "switchCases": 22,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "runOnce": {
+        "ownLoc": 120,
+        "maxDepth": 3,
+        "cc": 43,
+        "cog": 67,
+        "switchCases": 0,
+        "ifLadder": 9,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/qa-headless.mjs": {
+      "resolveContextOptions": {
+        "ownLoc": 67,
+        "maxDepth": 3,
+        "cc": 30,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "parseArgs": {
+        "ownLoc": 77,
+        "maxDepth": 3,
+        "cc": 31,
+        "cog": 41,
+        "switchCases": 0,
+        "ifLadder": 12,
+        "ternaryChain": 0
+      },
+      "<cb>@createServer": {
+        "ownLoc": 124,
+        "maxDepth": 4,
+        "cc": 31,
+        "cog": 63,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      },
+      "validateEndingEvidence": {
+        "ownLoc": 206,
+        "maxDepth": 3,
+        "cc": 106,
+        "cog": 155,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "<cb>@page.evaluate": {
+        "ownLoc": 129,
+        "maxDepth": 5,
+        "cc": 53,
+        "cog": 120,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "classifyMediaAborts": {
+        "ownLoc": 116,
+        "maxDepth": 3,
+        "cc": 29,
+        "cog": 40,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "runSingleCase": {
+        "ownLoc": 140,
+        "maxDepth": 2,
+        "cc": 12,
+        "cog": 12,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "renderMarkdown": {
+        "ownLoc": 105,
+        "maxDepth": 3,
+        "cc": 41,
+        "cog": 52,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "runEvidenceSelftest": {
+        "ownLoc": 375,
+        "maxDepth": 1,
+        "cc": 6,
+        "cog": 6,
+        "switchCases": 0,
+        "ifLadder": 0,
+        "ternaryChain": 1
+      },
+      "runMediaSelftest": {
+        "ownLoc": 260,
+        "maxDepth": 4,
+        "cc": 67,
+        "cog": 86,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "main": {
+        "ownLoc": 443,
+        "maxDepth": 4,
+        "cc": 100,
+        "cog": 171,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/qa-maintain.mjs": {
+      "main": {
+        "ownLoc": 100,
+        "maxDepth": 3,
+        "cc": 29,
+        "cog": 41,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      }
+    },
+    "scripts/qa-standards.mjs": {
+      "parseStandardsArgs": {
+        "ownLoc": 20,
+        "maxDepth": 3,
+        "cc": 13,
+        "cog": 19,
+        "switchCases": 0,
+        "ifLadder": 7,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/qa-static.mjs": {
+      "parseArgs": {
+        "ownLoc": 44,
+        "maxDepth": 3,
+        "cc": 19,
+        "cog": 29,
+        "switchCases": 0,
+        "ifLadder": 7,
+        "ternaryChain": 1
+      },
+      "exportNamesOf": {
+        "ownLoc": 25,
+        "maxDepth": 5,
+        "cc": 17,
+        "cog": 35,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 0
+      },
+      "phaseLinkage": {
+        "ownLoc": 123,
+        "maxDepth": 5,
+        "cc": 48,
+        "cog": 124,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "phaseAssets": {
+        "ownLoc": 65,
+        "maxDepth": 3,
+        "cc": 33,
+        "cog": 45,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/rop4-stage.mjs": {
+      "stageImages": {
+        "ownLoc": 648,
+        "maxDepth": 3,
+        "cc": 80,
+        "cog": 116,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "stageDefs": {
+        "ownLoc": 242,
+        "maxDepth": 2,
+        "cc": 25,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/rop5-route-verify.mjs": {
+      "walkRoute": {
+        "ownLoc": 74,
+        "maxDepth": 3,
+        "cc": 22,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "tapParkedScreen": {
+        "ownLoc": 34,
+        "maxDepth": 2,
+        "cc": 33,
+        "cog": 46,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/rop5-stage.mjs": {
+      "main": {
+        "ownLoc": 332,
+        "maxDepth": 3,
+        "cc": 51,
+        "cog": 84,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/rop6-gate.mjs": {
+      "parseArgs": {
+        "ownLoc": 45,
+        "maxDepth": 3,
+        "cc": 40,
+        "cog": 34,
+        "switchCases": 25,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "assembleReport": {
+        "ownLoc": 52,
+        "maxDepth": 5,
+        "cc": 32,
+        "cog": 66,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "main": {
+        "ownLoc": 188,
+        "maxDepth": 4,
+        "cc": 52,
+        "cog": 87,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/rop6-route-verify.mjs": {
+      "walkRoute": {
+        "ownLoc": 401,
+        "maxDepth": 5,
+        "cc": 96,
+        "cog": 205,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 3
+      },
+      "doQte": {
+        "ownLoc": 96,
+        "maxDepth": 5,
+        "cc": 43,
+        "cog": 84,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "doMinigame": {
+        "ownLoc": 64,
+        "maxDepth": 3,
+        "cc": 31,
+        "cog": 38,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "scripts/rop6-solve.mjs": {
+      "solveMap": {
+        "ownLoc": 58,
+        "maxDepth": 3,
+        "cc": 24,
+        "cog": 38,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "main": {
+        "ownLoc": 69,
+        "maxDepth": 2,
+        "cc": 28,
+        "cog": 46,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 2
+      }
+    },
+    "scripts/rop6-stage.mjs": {
+      "rop6AudioCensus": {
+        "ownLoc": 49,
+        "maxDepth": 6,
+        "cc": 21,
+        "cog": 40,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      },
+      "<cb>@withFileDescriptor#2": {
+        "ownLoc": 345,
+        "maxDepth": 6,
+        "cc": 56,
+        "cog": 130,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      }
+    },
+    "server/local-save-service.js": {
+      "handleRequest": {
+        "ownLoc": 63,
+        "maxDepth": 4,
+        "cc": 37,
+        "cog": 57,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/app.js": {
+      "createAudioOwner": {
+        "ownLoc": 167,
+        "maxDepth": 1,
+        "cc": 6,
+        "cog": 5,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "startBgm": {
+        "ownLoc": 172,
+        "maxDepth": 4,
+        "cc": 72,
+        "cog": 100,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "syncFrameErrorOwnership": {
+        "ownLoc": 42,
+        "maxDepth": 4,
+        "cc": 37,
+        "cog": 60,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "showFrameError": {
+        "ownLoc": 93,
+        "maxDepth": 4,
+        "cc": 39,
+        "cog": 66,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "choiceSelectRow": {
+        "ownLoc": 35,
+        "maxDepth": 2,
+        "cc": 27,
+        "cog": 22,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "consumeNativeChoicePoint": {
+        "ownLoc": 70,
+        "maxDepth": 3,
+        "cc": 42,
+        "cog": 29,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "hasTypedTerminalPending": {
+        "ownLoc": 27,
+        "maxDepth": 1,
+        "cc": 31,
+        "cog": 15,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "retryGameOverOwner": {
+        "ownLoc": 49,
+        "maxDepth": 1,
+        "cc": 26,
+        "cog": 25,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "stepGameOverOwner": {
+        "ownLoc": 88,
+        "maxDepth": 2,
+        "cc": 32,
+        "cog": 32,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "paintRankingOverlay": {
+        "ownLoc": 102,
+        "maxDepth": 4,
+        "cc": 51,
+        "cog": 54,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 0
+      },
+      "routeRankingKey": {
+        "ownLoc": 53,
+        "maxDepth": 3,
+        "cc": 29,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 0
+      },
+      "syncAcquireLayer": {
+        "ownLoc": 84,
+        "maxDepth": 4,
+        "cc": 24,
+        "cog": 43,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "openSecondary": {
+        "ownLoc": 137,
+        "maxDepth": 4,
+        "cc": 48,
+        "cog": 64,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 1
+      },
+      "syncSecondaryLayer": {
+        "ownLoc": 85,
+        "maxDepth": 5,
+        "cc": 41,
+        "cog": 112,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 2
+      },
+      "secondaryKey": {
+        "ownLoc": 80,
+        "maxDepth": 3,
+        "cc": 43,
+        "cog": 50,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 1
+      },
+      "secondaryTouchAt": {
+        "ownLoc": 85,
+        "maxDepth": 4,
+        "cc": 47,
+        "cog": 61,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 2
+      },
+      "secondaryOptionsCommit": {
+        "ownLoc": 44,
+        "maxDepth": 2,
+        "cc": 32,
+        "cog": 27,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "quitMenuSave": {
+        "ownLoc": 79,
+        "maxDepth": 2,
+        "cc": 23,
+        "cog": 28,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 4
+      },
+      "ackQuickSave": {
+        "ownLoc": 45,
+        "maxDepth": 2,
+        "cc": 21,
+        "cog": 25,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 3
+      },
+      "processQuickSaveOpen": {
+        "ownLoc": 32,
+        "maxDepth": 2,
+        "cc": 17,
+        "cog": 22,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 4
+      },
+      "requestQuickSave": {
+        "ownLoc": 130,
+        "maxDepth": 3,
+        "cc": 31,
+        "cog": 43,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "secondaryCloseReason": {
+        "ownLoc": 50,
+        "maxDepth": 4,
+        "cc": 20,
+        "cog": 39,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "paintTitleMenuOverlay": {
+        "ownLoc": 178,
+        "maxDepth": 6,
+        "cc": 103,
+        "cog": 169,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "syncTitleLayer": {
+        "ownLoc": 64,
+        "maxDepth": 4,
+        "cc": 24,
+        "cog": 40,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "titleContinueFlow": {
+        "ownLoc": 69,
+        "maxDepth": 3,
+        "cc": 21,
+        "cog": 45,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "secondaryRenderPoint": {
+        "ownLoc": 87,
+        "maxDepth": 3,
+        "cc": 62,
+        "cog": 71,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 4
+      },
+      "prepareSecondaryOverlay": {
+        "ownLoc": 58,
+        "maxDepth": 4,
+        "cc": 32,
+        "cog": 46,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 0
+      },
+      "assertSecondaryArtReady": {
+        "ownLoc": 23,
+        "maxDepth": 5,
+        "cc": 20,
+        "cog": 30,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 0
+      },
+      "paintNativeMinimap": {
+        "ownLoc": 55,
+        "maxDepth": 3,
+        "cc": 33,
+        "cog": 48,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "processNativeTitleReturn": {
+        "ownLoc": 21,
+        "maxDepth": 1,
+        "cc": 17,
+        "cog": 16,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "queueNativeBgmPrepare": {
+        "ownLoc": 50,
+        "maxDepth": 2,
+        "cc": 30,
+        "cog": 30,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "ensureTrack": {
+        "ownLoc": 115,
+        "maxDepth": 3,
+        "cc": 76,
+        "cog": 57,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "tickDialogueReveal": {
+        "ownLoc": 100,
+        "maxDepth": 4,
+        "cc": 38,
+        "cog": 66,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "buildSceneState": {
+        "ownLoc": 455,
+        "maxDepth": 3,
+        "cc": 136,
+        "cog": 165,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "processEffects": {
+        "ownLoc": 256,
+        "maxDepth": 5,
+        "cc": 112,
+        "cog": 183,
+        "switchCases": 25,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "migrateLegacyEndings": {
+        "ownLoc": 20,
+        "maxDepth": 5,
+        "cc": 10,
+        "cog": 21,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "pauseTimerForAppHide": {
+        "ownLoc": 130,
+        "maxDepth": 3,
+        "cc": 151,
+        "cog": 116,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "resumeTimerAfterAppShow": {
+        "ownLoc": 99,
+        "maxDepth": 3,
+        "cc": 70,
+        "cog": 68,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "finishNativeRoomTimerPaint": {
+        "ownLoc": 31,
+        "maxDepth": 2,
+        "cc": 31,
+        "cog": 15,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "syncChrome": {
+        "ownLoc": 120,
+        "maxDepth": 5,
+        "cc": 72,
+        "cog": 111,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 3
+      },
+      "syncPanels": {
+        "ownLoc": 197,
+        "maxDepth": 5,
+        "cc": 56,
+        "cog": 133,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "openNativeMenu": {
+        "ownLoc": 56,
+        "maxDepth": 2,
+        "cc": 33,
+        "cog": 31,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "closeNativeMenu": {
+        "ownLoc": 57,
+        "maxDepth": 2,
+        "cc": 24,
+        "cog": 25,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 3
+      },
+      "handleMenuEffect": {
+        "ownLoc": 201,
+        "maxDepth": 4,
+        "cc": 72,
+        "cog": 101,
+        "switchCases": 9,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "preflightMenuComposition": {
+        "ownLoc": 242,
+        "maxDepth": 5,
+        "cc": 74,
+        "cog": 176,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "commitMenuComposition": {
+        "ownLoc": 220,
+        "maxDepth": 4,
+        "cc": 85,
+        "cog": 141,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "syncNativeMenuLayer": {
+        "ownLoc": 120,
+        "maxDepth": 3,
+        "cc": 58,
+        "cog": 54,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "handleNativeMenuPointer": {
+        "ownLoc": 187,
+        "maxDepth": 4,
+        "cc": 57,
+        "cog": 92,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "loadFromSlot": {
+        "ownLoc": 101,
+        "maxDepth": 3,
+        "cc": 29,
+        "cog": 38,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "commitLoad": {
+        "ownLoc": 67,
+        "maxDepth": 3,
+        "cc": 36,
+        "cog": 48,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 3
+      },
+      "mountMinigame": {
+        "ownLoc": 117,
+        "maxDepth": 4,
+        "cc": 37,
+        "cog": 53,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "miniTimerPaintIsCurrent": {
+        "ownLoc": 21,
+        "maxDepth": 2,
+        "cc": 41,
+        "cog": 14,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "releasePack1KeysOnVisibleBlur": {
+        "ownLoc": 43,
+        "maxDepth": 2,
+        "cc": 30,
+        "cog": 25,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "deliver": {
+        "ownLoc": 103,
+        "maxDepth": 2,
+        "cc": 99,
+        "cog": 91,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 5
+      },
+      "onAppVisible": {
+        "ownLoc": 93,
+        "maxDepth": 4,
+        "cc": 55,
+        "cog": 80,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      },
+      "frameLoop": {
+        "ownLoc": 611,
+        "maxDepth": 6,
+        "cc": 332,
+        "cog": 636,
+        "switchCases": 0,
+        "ifLadder": 7,
+        "ternaryChain": 3
+      },
+      "admit": {
+        "ownLoc": 61,
+        "maxDepth": 2,
+        "cc": 44,
+        "cog": 29,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "finishFrame": {
+        "ownLoc": 275,
+        "maxDepth": 4,
+        "cc": 130,
+        "cog": 176,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 4
+      },
+      "completeAfterPaint": {
+        "ownLoc": 64,
+        "maxDepth": 3,
+        "cc": 41,
+        "cog": 39,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "gameStep": {
+        "ownLoc": 402,
+        "maxDepth": 4,
+        "cc": 281,
+        "cog": 257,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 3
+      },
+      "renderGame": {
+        "ownLoc": 571,
+        "maxDepth": 6,
+        "cc": 277,
+        "cog": 488,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "nativeCursorPaint#2": {
+        "ownLoc": 34,
+        "maxDepth": 2,
+        "cc": 28,
+        "cog": 19,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "enterGame": {
+        "ownLoc": 109,
+        "maxDepth": 2,
+        "cc": 29,
+        "cog": 29,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "backToTitle": {
+        "ownLoc": 84,
+        "maxDepth": 4,
+        "cc": 27,
+        "cog": 41,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "advanceInput": {
+        "ownLoc": 67,
+        "maxDepth": 2,
+        "cc": 32,
+        "cog": 40,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "processNativeCursorInput": {
+        "ownLoc": 70,
+        "maxDepth": 4,
+        "cc": 27,
+        "cog": 49,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "releaseNativeRoomKey": {
+        "ownLoc": 67,
+        "maxDepth": 2,
+        "cc": 32,
+        "cog": 30,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "roomReleaseCandidates": {
+        "ownLoc": 16,
+        "maxDepth": 1,
+        "cc": 15,
+        "cog": 12,
+        "switchCases": 0,
+        "ifLadder": 10,
+        "ternaryChain": 0
+      },
+      "nativeCursorPaintReceipt": {
+        "ownLoc": 32,
+        "maxDepth": 2,
+        "cc": 29,
+        "cog": 32,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "finishNativeCursorPaint": {
+        "ownLoc": 92,
+        "maxDepth": 3,
+        "cc": 40,
+        "cog": 49,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "eventLogicalPoint": {
+        "ownLoc": 57,
+        "maxDepth": 3,
+        "cc": 38,
+        "cog": 47,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "boot": {
+        "ownLoc": 97,
+        "maxDepth": 3,
+        "cc": 24,
+        "cog": 50,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "onAppHidden#2": {
+        "ownLoc": 134,
+        "maxDepth": 5,
+        "cc": 62,
+        "cog": 90,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "onAppVisible#2": {
+        "ownLoc": 205,
+        "maxDepth": 4,
+        "cc": 118,
+        "cog": 144,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 2
+      },
+      "finishShow": {
+        "ownLoc": 32,
+        "maxDepth": 3,
+        "cc": 30,
+        "cog": 24,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "document.addEventListener('pointerdown')": {
+        "ownLoc": 66,
+        "maxDepth": 3,
+        "cc": 41,
+        "cog": 52,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "routeCanvasPointer": {
+        "ownLoc": 222,
+        "maxDepth": 5,
+        "cc": 88,
+        "cog": 150,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      },
+      "keyActionFor": {
+        "ownLoc": 71,
+        "maxDepth": 2,
+        "cc": 84,
+        "cog": 57,
+        "switchCases": 11,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "combineInstructionHashKeyRoute": {
+        "ownLoc": 21,
+        "maxDepth": 1,
+        "cc": 26,
+        "cog": 20,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "runAction('cursor-reset')": {
+        "ownLoc": 59,
+        "maxDepth": 3,
+        "cc": 34,
+        "cog": 39,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "document.addEventListener('keydown')": {
+        "ownLoc": 896,
+        "maxDepth": 5,
+        "cc": 525,
+        "cog": 534,
+        "switchCases": 18,
+        "ifLadder": 3,
+        "ternaryChain": 2
+      }
+    },
+    "src/game/opening.js": {
+      "OpeningSession.tick": {
+        "ownLoc": 25,
+        "maxDepth": 2,
+        "cc": 10,
+        "cog": 10,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 0
+      },
+      "OpeningSession.snapshot": {
+        "ownLoc": 39,
+        "maxDepth": 0,
+        "cc": 16,
+        "cog": 21,
+        "switchCases": 0,
+        "ifLadder": 0,
+        "ternaryChain": 3
+      },
+      "OpeningSession.execute": {
+        "ownLoc": 224,
+        "maxDepth": 3,
+        "cc": 40,
+        "cog": 44,
+        "switchCases": 17,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      }
+    },
+    "src/game/player-actions.js": {
+      "NativeCursorInput.movementPainted": {
+        "ownLoc": 42,
+        "maxDepth": 2,
+        "cc": 31,
+        "cog": 24,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "hitTest": {
+        "ownLoc": 44,
+        "maxDepth": 2,
+        "cc": 31,
+        "cog": 35,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "checkNativeCursorContact": {
+        "ownLoc": 91,
+        "maxDepth": 3,
+        "cc": 34,
+        "cog": 47,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/game/state.js": {
+      "cloneState": {
+        "ownLoc": 72,
+        "maxDepth": 0,
+        "cc": 35,
+        "cog": 35,
+        "switchCases": 0,
+        "ifLadder": 0,
+        "ternaryChain": 2
+      }
+    },
+    "src/game/vm.js": {
+      "GameSession.tickNormal": {
+        "ownLoc": 68,
+        "maxDepth": 2,
+        "cc": 26,
+        "cog": 6,
+        "switchCases": 23,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "GameSession.movePlayer": {
+        "ownLoc": 43,
+        "maxDepth": 2,
+        "cc": 30,
+        "cog": 28,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "GameSession.validatePendingLoader": {
+        "ownLoc": 54,
+        "maxDepth": 2,
+        "cc": 86,
+        "cog": 55,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 3
+      },
+      "GameSession.evaluateCondition": {
+        "ownLoc": 84,
+        "maxDepth": 2,
+        "cc": 29,
+        "cog": 23,
+        "switchCases": 17,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "GameSession.execute": {
+        "ownLoc": 739,
+        "maxDepth": 4,
+        "cc": 240,
+        "cog": 281,
+        "switchCases": 61,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      }
+    },
+    "src/minigames/controller.js": {
+      "createMiniGameController": {
+        "ownLoc": 196,
+        "maxDepth": 1,
+        "cc": 36,
+        "cog": 34,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "_consumeNativeKey": {
+        "ownLoc": 75,
+        "maxDepth": 4,
+        "cc": 31,
+        "cog": 48,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 1
+      },
+      "_frame": {
+        "ownLoc": 57,
+        "maxDepth": 2,
+        "cc": 55,
+        "cog": 48,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "setActive": {
+        "ownLoc": 157,
+        "maxDepth": 5,
+        "cc": 93,
+        "cog": 98,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "routeKeyEvent": {
+        "ownLoc": 248,
+        "maxDepth": 4,
+        "cc": 98,
+        "cog": 151,
+        "switchCases": 8,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "routeKeyUp": {
+        "ownLoc": 129,
+        "maxDepth": 3,
+        "cc": 61,
+        "cog": 74,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      }
+    },
+    "src/minigames/input.js": {
+      "slateKeyAction": {
+        "ownLoc": 38,
+        "maxDepth": 1,
+        "cc": 30,
+        "cog": 26,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "lockKeyAction": {
+        "ownLoc": 27,
+        "maxDepth": 1,
+        "cc": 27,
+        "cog": 22,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/minigames/session.js": {
+      "MiniGameSession.updateHeat": {
+        "ownLoc": 48,
+        "maxDepth": 3,
+        "cc": 22,
+        "cog": 41,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      }
+    },
+    "src/minigames/view.js": {
+      "mountMiniGame": {
+        "ownLoc": 412,
+        "maxDepth": 3,
+        "cc": 47,
+        "cog": 47,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 1
+      },
+      "update": {
+        "ownLoc": 69,
+        "maxDepth": 3,
+        "cc": 37,
+        "cog": 47,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 1
+      },
+      "b.addEventListener('pointerdown')": {
+        "ownLoc": 33,
+        "maxDepth": 3,
+        "cc": 24,
+        "cog": 33,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 0
+      },
+      "paintSteam": {
+        "ownLoc": 70,
+        "maxDepth": 4,
+        "cc": 32,
+        "cog": 43,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "paintTimer": {
+        "ownLoc": 94,
+        "maxDepth": 3,
+        "cc": 53,
+        "cog": 65,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 4
+      },
+      "shadow.addEventListener('pointerdown')": {
+        "ownLoc": 83,
+        "maxDepth": 3,
+        "cc": 62,
+        "cog": 85,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      },
+      "handlePanelKey": {
+        "ownLoc": 91,
+        "maxDepth": 3,
+        "cc": 42,
+        "cog": 70,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 4
+      },
+      "<cb>@then#9": {
+        "ownLoc": 18,
+        "maxDepth": 1,
+        "cc": 19,
+        "cog": 19,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 4
+      }
+    },
+    "src/minigames/wall.js": {
+      "wallTopmostWallAt": {
+        "ownLoc": 39,
+        "maxDepth": 3,
+        "cc": 31,
+        "cog": 44,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      },
+      "wallHitFromPoint": {
+        "ownLoc": 56,
+        "maxDepth": 6,
+        "cc": 49,
+        "cog": 92,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop2/core/audio.js": {
+      "validateAudioState": {
+        "ownLoc": 45,
+        "maxDepth": 1,
+        "cc": 39,
+        "cog": 32,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "dispatch": {
+        "ownLoc": 209,
+        "maxDepth": 5,
+        "cc": 69,
+        "cog": 113,
+        "switchCases": 14,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop2/core/boot.js": {
+      "createRoP2Boot": {
+        "ownLoc": 858,
+        "maxDepth": 2,
+        "cc": 23,
+        "cog": 25,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "setRoomCursor": {
+        "ownLoc": 71,
+        "maxDepth": 2,
+        "cc": 56,
+        "cog": 45,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 2
+      },
+      "planRoomCursor": {
+        "ownLoc": 67,
+        "maxDepth": 4,
+        "cc": 47,
+        "cog": 68,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 2
+      },
+      "softkeyBand": {
+        "ownLoc": 84,
+        "maxDepth": 2,
+        "cc": 36,
+        "cog": 38,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "buildRenderDispatchSnapshot": {
+        "ownLoc": 53,
+        "maxDepth": 0,
+        "cc": 26,
+        "cog": 31,
+        "switchCases": 0,
+        "ifLadder": 0,
+        "ternaryChain": 3
+      },
+      "renderRoomInner": {
+        "ownLoc": 409,
+        "maxDepth": 4,
+        "cc": 149,
+        "cog": 211,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "advanceRoomTick": {
+        "ownLoc": 86,
+        "maxDepth": 2,
+        "cc": 32,
+        "cog": 25,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "tickDialogueReveal": {
+        "ownLoc": 72,
+        "maxDepth": 3,
+        "cc": 30,
+        "cog": 29,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 0
+      },
+      "paintDialogue": {
+        "ownLoc": 77,
+        "maxDepth": 2,
+        "cc": 37,
+        "cog": 43,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "pumpRoute": {
+        "ownLoc": 93,
+        "maxDepth": 4,
+        "cc": 31,
+        "cog": 76,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "routePlanRun": {
+        "ownLoc": 96,
+        "maxDepth": 4,
+        "cc": 34,
+        "cog": 61,
+        "switchCases": 0,
+        "ifLadder": 10,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop2/core/camera.js": {
+      "procCameraMove": {
+        "ownLoc": 87,
+        "maxDepth": 4,
+        "cc": 28,
+        "cog": 52,
+        "switchCases": 8,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop2/core/cond.js": {
+      "walk": {
+        "ownLoc": 91,
+        "maxDepth": 4,
+        "cc": 19,
+        "cog": 41,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop2/core/minigames/puzzle.js": {
+      "keyProc": {
+        "ownLoc": 12,
+        "maxDepth": 2,
+        "cc": 12,
+        "cog": 17,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop2/core/minigames/touch.js": {
+      "timingWalk": {
+        "ownLoc": 10,
+        "maxDepth": 2,
+        "cc": 6,
+        "cog": 15,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop2/core/vm.js": {
+      "RoP2GameSession.constructor": {
+        "ownLoc": 169,
+        "maxDepth": 1,
+        "cc": 10,
+        "cog": 9,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "RoP2GameSession.enterMap": {
+        "ownLoc": 143,
+        "maxDepth": 0,
+        "cc": 9,
+        "cog": 8,
+        "switchCases": 0,
+        "ifLadder": 0,
+        "ternaryChain": 1
+      },
+      "RoP2GameSession.evaluateCondition": {
+        "ownLoc": 199,
+        "maxDepth": 3,
+        "cc": 39,
+        "cog": 38,
+        "switchCases": 17,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "RoP2GameSession.execute": {
+        "ownLoc": 1164,
+        "maxDepth": 5,
+        "cc": 207,
+        "cog": 261,
+        "switchCases": 79,
+        "ifLadder": 4,
+        "ternaryChain": 2
+      },
+      "RoP2GameSession.advanceGameClock": {
+        "ownLoc": 54,
+        "maxDepth": 3,
+        "cc": 28,
+        "cog": 49,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "RoP2GameSession._tickInner": {
+        "ownLoc": 385,
+        "maxDepth": 4,
+        "cc": 109,
+        "cog": 179,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "RoP2GameSession._serviceDestinationEventRender": {
+        "ownLoc": 90,
+        "maxDepth": 4,
+        "cc": 25,
+        "cog": 44,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 0
+      },
+      "RoP2GameSession.stepCameraFx": {
+        "ownLoc": 78,
+        "maxDepth": 2,
+        "cc": 29,
+        "cog": 32,
+        "switchCases": 13,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "RoP2GameSession.faceFrame": {
+        "ownLoc": 32,
+        "maxDepth": 3,
+        "cc": 24,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "RoP2GameSession._drawRoP2SelectTimer": {
+        "ownLoc": 155,
+        "maxDepth": 2,
+        "cc": 63,
+        "cog": 99,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "RoP2GameSession.advanceSelectClock": {
+        "ownLoc": 59,
+        "maxDepth": 2,
+        "cc": 26,
+        "cog": 41,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "RoP2GameSession.combineSlots": {
+        "ownLoc": 113,
+        "maxDepth": 2,
+        "cc": 41,
+        "cog": 45,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "RoP2GameSession.importCheckpoint": {
+        "ownLoc": 113,
+        "maxDepth": 3,
+        "cc": 35,
+        "cog": 52,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop2/index.js": {
+      "startRoP2": {
+        "ownLoc": 1088,
+        "maxDepth": 3,
+        "cc": 29,
+        "cog": 50,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "titleOnPhase": {
+        "ownLoc": 58,
+        "maxDepth": 3,
+        "cc": 24,
+        "cog": 26,
+        "switchCases": 0,
+        "ifLadder": 7,
+        "ternaryChain": 0
+      },
+      "minigameResolve": {
+        "ownLoc": 22,
+        "maxDepth": 3,
+        "cc": 11,
+        "cog": 18,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "rop2WorldObjects": {
+        "ownLoc": 71,
+        "maxDepth": 4,
+        "cc": 33,
+        "cog": 55,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "handleRoP2WorldTap": {
+        "ownLoc": 138,
+        "maxDepth": 2,
+        "cc": 34,
+        "cog": 43,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop2PollRoomTimerAfterInput": {
+        "ownLoc": 91,
+        "maxDepth": 6,
+        "cc": 62,
+        "cog": 101,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 3
+      },
+      "rop2GameFrameKeyProcFrame": {
+        "ownLoc": 40,
+        "maxDepth": 2,
+        "cc": 18,
+        "cog": 18,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 0
+      },
+      "rop2GameFrameKeyArm": {
+        "ownLoc": 54,
+        "maxDepth": 4,
+        "cc": 33,
+        "cog": 63,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "rop2IdleSituEvent": {
+        "ownLoc": 45,
+        "maxDepth": 4,
+        "cc": 18,
+        "cog": 29,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "<anon>@rop2RunWorldOkDone": {
+        "ownLoc": 38,
+        "maxDepth": 3,
+        "cc": 16,
+        "cog": 27,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "drainRoP2Audio": {
+        "ownLoc": 45,
+        "maxDepth": 4,
+        "cc": 29,
+        "cog": 35,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 1
+      },
+      "beginRoP2Opening": {
+        "ownLoc": 72,
+        "maxDepth": 4,
+        "cc": 36,
+        "cog": 61,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "applyRoP2RunLanding": {
+        "ownLoc": 122,
+        "maxDepth": 4,
+        "cc": 58,
+        "cog": 99,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "drainMiniInputs": {
+        "ownLoc": 43,
+        "maxDepth": 4,
+        "cc": 28,
+        "cog": 55,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      },
+      "paintRoP2MiniFrame": {
+        "ownLoc": 79,
+        "maxDepth": 4,
+        "cc": 30,
+        "cog": 41,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "rop2GameSlice": {
+        "ownLoc": 806,
+        "maxDepth": 6,
+        "cc": 380,
+        "cog": 590,
+        "switchCases": 0,
+        "ifLadder": 10,
+        "ternaryChain": 3
+      },
+      "syncRoP2SurfaceTransitions": {
+        "ownLoc": 69,
+        "maxDepth": 2,
+        "cc": 37,
+        "cog": 40,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "rop2PaintFrame": {
+        "ownLoc": 81,
+        "maxDepth": 4,
+        "cc": 52,
+        "cog": 75,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "paintRoP2RoomTimerHud": {
+        "ownLoc": 56,
+        "maxDepth": 2,
+        "cc": 37,
+        "cog": 42,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "rop2FrameOwnerOnce": {
+        "ownLoc": 207,
+        "maxDepth": 5,
+        "cc": 99,
+        "cog": 150,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "rop2OnAppHide": {
+        "ownLoc": 142,
+        "maxDepth": 4,
+        "cc": 83,
+        "cog": 93,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 2
+      },
+      "rop2OnAppShow": {
+        "ownLoc": 40,
+        "maxDepth": 3,
+        "cc": 27,
+        "cog": 26,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "rop2SyncMenuOptLeaf": {
+        "ownLoc": 38,
+        "maxDepth": 5,
+        "cc": 20,
+        "cog": 44,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "renderRoP2MenuFrame": {
+        "ownLoc": 223,
+        "maxDepth": 3,
+        "cc": 74,
+        "cog": 93,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "syncOptLeafState": {
+        "ownLoc": 33,
+        "maxDepth": 5,
+        "cc": 21,
+        "cog": 45,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "executeRoP2MenuIntent": {
+        "ownLoc": 210,
+        "maxDepth": 4,
+        "cc": 72,
+        "cog": 139,
+        "switchCases": 14,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "paintRoP2TitleOptions": {
+        "ownLoc": 102,
+        "maxDepth": 3,
+        "cc": 58,
+        "cog": 98,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 8
+      },
+      "rop2TitleOptionsKey": {
+        "ownLoc": 44,
+        "maxDepth": 3,
+        "cc": 43,
+        "cog": 58,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 5
+      },
+      "openRoP2NativeMenu": {
+        "ownLoc": 133,
+        "maxDepth": 3,
+        "cc": 74,
+        "cog": 103,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "openRoP2SelectMenuOverSelect": {
+        "ownLoc": 85,
+        "maxDepth": 3,
+        "cc": 48,
+        "cog": 63,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop2RepaintNow": {
+        "ownLoc": 131,
+        "maxDepth": 3,
+        "cc": 78,
+        "cog": 85,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "rop2EventTouchFrame": {
+        "ownLoc": 92,
+        "maxDepth": 3,
+        "cc": 25,
+        "cog": 44,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 2
+      },
+      "rop2PreGameTouchFrameHead": {
+        "ownLoc": 66,
+        "maxDepth": 2,
+        "cc": 46,
+        "cog": 51,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "routeRoP2LogicalTap": {
+        "ownLoc": 241,
+        "maxDepth": 3,
+        "cc": 73,
+        "cog": 100,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "document.addEventListener('keydown')#2": {
+        "ownLoc": 409,
+        "maxDepth": 3,
+        "cc": 167,
+        "cog": 225,
+        "switchCases": 0,
+        "ifLadder": 9,
+        "ternaryChain": 3
+      },
+      "rop2WorldQuikSave": {
+        "ownLoc": 61,
+        "maxDepth": 3,
+        "cc": 28,
+        "cog": 42,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "rop2WorldSaveAdvance": {
+        "ownLoc": 81,
+        "maxDepth": 6,
+        "cc": 50,
+        "cog": 88,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "openRoP2Notebook": {
+        "ownLoc": 68,
+        "maxDepth": 1,
+        "cc": 18,
+        "cog": 24,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop2/render/acquisition.js": {
+      "describeRoP2AcquisitionDraw": {
+        "ownLoc": 29,
+        "maxDepth": 1,
+        "cc": 10,
+        "cog": 11,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop2/render/banner.js": {
+      "paintRoP2TitleBanner": {
+        "ownLoc": 78,
+        "maxDepth": 3,
+        "cc": 57,
+        "cog": 84,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop2/render/collection.js": {
+      "collectionGridCellDraws": {
+        "ownLoc": 20,
+        "maxDepth": 1,
+        "cc": 15,
+        "cog": 29,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "describeRoP2CollectionDraw": {
+        "ownLoc": 392,
+        "maxDepth": 4,
+        "cc": 166,
+        "cog": 252,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 3
+      },
+      "collectionFallbackBox": {
+        "ownLoc": 17,
+        "maxDepth": 1,
+        "cc": 33,
+        "cog": 31,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "paintRoP2CollectionPlan": {
+        "ownLoc": 268,
+        "maxDepth": 4,
+        "cc": 129,
+        "cog": 151,
+        "switchCases": 40,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop2/render/credits.js": {
+      "validateRoP2CreditsAssets": {
+        "ownLoc": 34,
+        "maxDepth": 3,
+        "cc": 29,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop2/render/effects.js": {
+      "planCameraFxOverlays": {
+        "ownLoc": 103,
+        "maxDepth": 3,
+        "cc": 62,
+        "cog": 84,
+        "switchCases": 0,
+        "ifLadder": 9,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop2/render/gameover.js": {
+      "roP2GameOverRenderFrame": {
+        "ownLoc": 56,
+        "maxDepth": 2,
+        "cc": 24,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 3
+      },
+      "validateRoP2GameOverAssets": {
+        "ownLoc": 48,
+        "maxDepth": 6,
+        "cc": 38,
+        "cog": 78,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 0
+      },
+      "paintRoP2GameOverPlan": {
+        "ownLoc": 92,
+        "maxDepth": 5,
+        "cc": 22,
+        "cog": 43,
+        "switchCases": 8,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop2/render/menu.js": {
+      "itemLeafDraws": {
+        "ownLoc": 74,
+        "maxDepth": 3,
+        "cc": 36,
+        "cog": 56,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 4
+      },
+      "keywordCellArt": {
+        "ownLoc": 20,
+        "maxDepth": 1,
+        "cc": 15,
+        "cog": 29,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "keywordLeafDraws": {
+        "ownLoc": 83,
+        "maxDepth": 2,
+        "cc": 34,
+        "cog": 48,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 3
+      },
+      "profileLeafDraws": {
+        "ownLoc": 51,
+        "maxDepth": 2,
+        "cc": 25,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "netManageDraws": {
+        "ownLoc": 49,
+        "maxDepth": 1,
+        "cc": 51,
+        "cog": 72,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 6
+      },
+      "describeRoP2MenuDraw": {
+        "ownLoc": 138,
+        "maxDepth": 3,
+        "cc": 68,
+        "cog": 84,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "validateRoP2MenuAssets": {
+        "ownLoc": 74,
+        "maxDepth": 4,
+        "cc": 39,
+        "cog": 78,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "paintRoP2Menu": {
+        "ownLoc": 423,
+        "maxDepth": 6,
+        "cc": 145,
+        "cog": 202,
+        "switchCases": 69,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop2/render/minigame.js": {
+      "effectBlit": {
+        "ownLoc": 32,
+        "maxDepth": 3,
+        "cc": 27,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "paintDraws": {
+        "ownLoc": 309,
+        "maxDepth": 6,
+        "cc": 164,
+        "cog": 298,
+        "switchCases": 23,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop2/render/quick-menu.js": {
+      "paintRoP2QuickMenu": {
+        "ownLoc": 74,
+        "maxDepth": 5,
+        "cc": 35,
+        "cog": 50,
+        "switchCases": 15,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop2/render/room.js": {
+      "planRoomSprites": {
+        "ownLoc": 141,
+        "maxDepth": 5,
+        "cc": 45,
+        "cog": 101,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "planRoP2FgiFrame": {
+        "ownLoc": 46,
+        "maxDepth": 3,
+        "cc": 29,
+        "cog": 44,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop2/render/secondary.js": {
+      "describeRoP2NetManageDraw": {
+        "ownLoc": 54,
+        "maxDepth": 2,
+        "cc": 35,
+        "cog": 47,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 6
+      },
+      "validateRoP2SecondaryAssets": {
+        "ownLoc": 51,
+        "maxDepth": 3,
+        "cc": 37,
+        "cog": 43,
+        "switchCases": 13,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "paintRoP2SecondaryPlan": {
+        "ownLoc": 97,
+        "maxDepth": 5,
+        "cc": 30,
+        "cog": 51,
+        "switchCases": 13,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop2/render/sprite.js": {
+      "parseSpriteRecord": {
+        "ownLoc": 77,
+        "maxDepth": 6,
+        "cc": 19,
+        "cog": 49,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "simulateRuntimeCollision": {
+        "ownLoc": 26,
+        "maxDepth": 5,
+        "cc": 9,
+        "cog": 22,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "computeCellExtents": {
+        "ownLoc": 47,
+        "maxDepth": 2,
+        "cc": 27,
+        "cog": 30,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "drawSpriteCell": {
+        "ownLoc": 157,
+        "maxDepth": 2,
+        "cc": 50,
+        "cog": 77,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop2/render/textbox.js": {
+      "rop2TextBoxDrawPlan": {
+        "ownLoc": 68,
+        "maxDepth": 3,
+        "cc": 31,
+        "cog": 27,
+        "switchCases": 9,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop2/render/title.js": {
+      "validateRoP2TitleAssets": {
+        "ownLoc": 24,
+        "maxDepth": 3,
+        "cc": 22,
+        "cog": 40,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      },
+      "paintRoP2TitlePlan": {
+        "ownLoc": 135,
+        "maxDepth": 5,
+        "cc": 31,
+        "cog": 51,
+        "switchCases": 13,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "describeRoP2CashShopDraw": {
+        "ownLoc": 40,
+        "maxDepth": 2,
+        "cc": 30,
+        "cog": 47,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop2/ui/host/collection-hub.js": {
+      "createRoP2CollectionHubAdapter": {
+        "ownLoc": 143,
+        "maxDepth": 1,
+        "cc": 6,
+        "cog": 4,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "handlePointer": {
+        "ownLoc": 150,
+        "maxDepth": 4,
+        "cc": 71,
+        "cog": 105,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "handleKey": {
+        "ownLoc": 148,
+        "maxDepth": 4,
+        "cc": 73,
+        "cog": 121,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "paint": {
+        "ownLoc": 141,
+        "maxDepth": 3,
+        "cc": 39,
+        "cog": 61,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop2/ui/host/index.js": {
+      "resolveRoP2InstalledElementOwner": {
+        "ownLoc": 46,
+        "maxDepth": 3,
+        "cc": 38,
+        "cog": 47,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop2/ui/host/saves.js": {
+      "createRoP2SavesAdapter": {
+        "ownLoc": 180,
+        "maxDepth": 0,
+        "cc": 2,
+        "cog": 1,
+        "switchCases": 0,
+        "ifLadder": 0,
+        "ternaryChain": 0
+      },
+      "saveEndSwitch": {
+        "ownLoc": 56,
+        "maxDepth": 3,
+        "cc": 26,
+        "cog": 28,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "reloadTitleRun": {
+        "ownLoc": 78,
+        "maxDepth": 3,
+        "cc": 30,
+        "cog": 40,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop2/ui/host/select.js": {
+      "paint": {
+        "ownLoc": 62,
+        "maxDepth": 4,
+        "cc": 27,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop2/ui/host/title.js": {
+      "createRoP2TitleAdapter": {
+        "ownLoc": 270,
+        "maxDepth": 1,
+        "cc": 5,
+        "cog": 4,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "selMirror": {
+        "ownLoc": 21,
+        "maxDepth": 1,
+        "cc": 18,
+        "cog": 31,
+        "switchCases": 9,
+        "ifLadder": 0,
+        "ternaryChain": 6
+      },
+      "handlePointerInner": {
+        "ownLoc": 204,
+        "maxDepth": 3,
+        "cc": 69,
+        "cog": 125,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "handleKeyInner": {
+        "ownLoc": 146,
+        "maxDepth": 4,
+        "cc": 86,
+        "cog": 145,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 4
+      },
+      "currentPlan": {
+        "ownLoc": 170,
+        "maxDepth": 2,
+        "cc": 94,
+        "cog": 115,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "paint": {
+        "ownLoc": 82,
+        "maxDepth": 4,
+        "cc": 50,
+        "cog": 80,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "tick": {
+        "ownLoc": 50,
+        "maxDepth": 2,
+        "cc": 30,
+        "cog": 31,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 3
+      },
+      "<cb>@frames.advance": {
+        "ownLoc": 172,
+        "maxDepth": 3,
+        "cc": 42,
+        "cog": 53,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop2/ui/menu.js": {
+      "createRoP2NativeMenu": {
+        "ownLoc": 200,
+        "maxDepth": 1,
+        "cc": 5,
+        "cog": 4,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "move": {
+        "ownLoc": 197,
+        "maxDepth": 4,
+        "cc": 59,
+        "cog": 136,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      },
+      "confirm": {
+        "ownLoc": 164,
+        "maxDepth": 4,
+        "cc": 43,
+        "cog": 75,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      },
+      "touch": {
+        "ownLoc": 247,
+        "maxDepth": 3,
+        "cc": 92,
+        "cog": 139,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "key": {
+        "ownLoc": 152,
+        "maxDepth": 3,
+        "cc": 93,
+        "cog": 122,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 3
+      },
+      "resolveRoP2MenuAction": {
+        "ownLoc": 83,
+        "maxDepth": 2,
+        "cc": 35,
+        "cog": 14,
+        "switchCases": 26,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop2/ui/net-manage.js": {
+      "netManageKey": {
+        "ownLoc": 95,
+        "maxDepth": 2,
+        "cc": 38,
+        "cog": 72,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop2/ui/quick-menu.js": {
+      "touch": {
+        "ownLoc": 39,
+        "maxDepth": 3,
+        "cc": 31,
+        "cog": 55,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop2/ui/secondary.js": {
+      "secondaryCursorShift": {
+        "ownLoc": 7,
+        "maxDepth": 1,
+        "cc": 8,
+        "cog": 13,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 4
+      }
+    },
+    "src/packs/rop3/core/audio-policy.js": {
+      "advanceRoP3Audio": {
+        "ownLoc": 199,
+        "maxDepth": 4,
+        "cc": 57,
+        "cog": 79,
+        "switchCases": 16,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "resume": {
+        "ownLoc": 12,
+        "maxDepth": 1,
+        "cc": 8,
+        "cog": 10,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop3/core/boot.js": {
+      "classifyRoP3Effect": {
+        "ownLoc": 37,
+        "maxDepth": 1,
+        "cc": 20,
+        "cog": 3,
+        "switchCases": 18,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "createRoP3Boot": {
+        "ownLoc": 708,
+        "maxDepth": 2,
+        "cc": 23,
+        "cog": 22,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "paintEventParEff": {
+        "ownLoc": 47,
+        "maxDepth": 2,
+        "cc": 30,
+        "cog": 32,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "renderRoom": {
+        "ownLoc": 323,
+        "maxDepth": 5,
+        "cc": 165,
+        "cog": 270,
+        "switchCases": 14,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      },
+      "liveDialogueBox": {
+        "ownLoc": 47,
+        "maxDepth": 3,
+        "cc": 27,
+        "cog": 42,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 3
+      },
+      "paintBattleDraws": {
+        "ownLoc": 41,
+        "maxDepth": 3,
+        "cc": 24,
+        "cog": 41,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 1
+      },
+      "paintDialogue": {
+        "ownLoc": 148,
+        "maxDepth": 5,
+        "cc": 70,
+        "cog": 106,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 2
+      },
+      "paintAcquisition": {
+        "ownLoc": 54,
+        "maxDepth": 5,
+        "cc": 39,
+        "cog": 70,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 3
+      },
+      "drainOpening": {
+        "ownLoc": 59,
+        "maxDepth": 3,
+        "cc": 29,
+        "cog": 32,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop3/core/checkpoint.js": {
+      "exportRoP3Checkpoint": {
+        "ownLoc": 97,
+        "maxDepth": 1,
+        "cc": 30,
+        "cog": 29,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "bankLane": {
+        "ownLoc": 11,
+        "maxDepth": 1,
+        "cc": 7,
+        "cog": 16,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 5
+      },
+      "importRoP3Checkpoint": {
+        "ownLoc": 173,
+        "maxDepth": 3,
+        "cc": 39,
+        "cog": 47,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop3/core/cond-probe.js": {
+      "assertSources": {
+        "ownLoc": 68,
+        "maxDepth": 2,
+        "cc": 25,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop3/core/cond.js": {
+      "walk": {
+        "ownLoc": 108,
+        "maxDepth": 4,
+        "cc": 20,
+        "cog": 43,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop3/core/cursor.js": {
+      "cursorMoveToRoP3": {
+        "ownLoc": 26,
+        "maxDepth": 2,
+        "cc": 26,
+        "cog": 27,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 0
+      },
+      "resolveRoP3WorldInput": {
+        "ownLoc": 48,
+        "maxDepth": 2,
+        "cc": 28,
+        "cog": 26,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop3/core/minigames/native.js": {
+      "createNative": {
+        "ownLoc": 28,
+        "maxDepth": 1,
+        "cc": 28,
+        "cog": 13,
+        "switchCases": 15,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "checkSucFail": {
+        "ownLoc": 35,
+        "maxDepth": 4,
+        "cc": 29,
+        "cog": 38,
+        "switchCases": 15,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "createRanNum": {
+        "ownLoc": 16,
+        "maxDepth": 5,
+        "cc": 7,
+        "cog": 16,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "nativeCheckTouch": {
+        "ownLoc": 42,
+        "maxDepth": 4,
+        "cc": 34,
+        "cog": 39,
+        "switchCases": 15,
+        "ifLadder": 4,
+        "ternaryChain": 0
+      },
+      "renderDigi": {
+        "ownLoc": 42,
+        "maxDepth": 3,
+        "cc": 26,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      },
+      "hfLineCount": {
+        "ownLoc": 22,
+        "maxDepth": 4,
+        "cc": 16,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "nativeFrame": {
+        "ownLoc": 40,
+        "maxDepth": 2,
+        "cc": 28,
+        "cog": 15,
+        "switchCases": 17,
+        "ifLadder": 2,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop3/core/particles.js": {
+      "particleOnIdle": {
+        "ownLoc": 103,
+        "maxDepth": 5,
+        "cc": 36,
+        "cog": 63,
+        "switchCases": 5,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop3/core/state.js": {
+      "extendRoP3State": {
+        "ownLoc": 45,
+        "maxDepth": 2,
+        "cc": 39,
+        "cog": 39,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop3/core/vm.js": {
+      "rop3ScreenEffectFrames": {
+        "ownLoc": 30,
+        "maxDepth": 1,
+        "cc": 20,
+        "cog": 9,
+        "switchCases": 16,
+        "ifLadder": 0,
+        "ternaryChain": 1
+      },
+      "RoP3GameSession._world3ConsumePendingTouch": {
+        "ownLoc": 34,
+        "maxDepth": 2,
+        "cc": 21,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "RoP3GameSession.evaluateCondition": {
+        "ownLoc": 226,
+        "maxDepth": 3,
+        "cc": 48,
+        "cog": 68,
+        "switchCases": 20,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "RoP3GameSession.execute": {
+        "ownLoc": 549,
+        "maxDepth": 3,
+        "cc": 169,
+        "cog": 151,
+        "switchCases": 94,
+        "ifLadder": 4,
+        "ternaryChain": 2
+      },
+      "RoP3GameSession._executeMapEffect3": {
+        "ownLoc": 28,
+        "maxDepth": 2,
+        "cc": 27,
+        "cog": 22,
+        "switchCases": 15,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "RoP3GameSession._executeSwitch": {
+        "ownLoc": 183,
+        "maxDepth": 6,
+        "cc": 57,
+        "cog": 88,
+        "switchCases": 15,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "RoP3GameSession._tickRoP3Core": {
+        "ownLoc": 314,
+        "maxDepth": 4,
+        "cc": 96,
+        "cog": 122,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "RoP3GameSession.advanceGameTime": {
+        "ownLoc": 87,
+        "maxDepth": 4,
+        "cc": 26,
+        "cog": 46,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop3/core/world.js": {
+      "mapProcCamera": {
+        "ownLoc": 284,
+        "maxDepth": 4,
+        "cc": 95,
+        "cog": 171,
+        "switchCases": 23,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      },
+      "mapDrawMap": {
+        "ownLoc": 97,
+        "maxDepth": 2,
+        "cc": 38,
+        "cog": 52,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "drawMapState": {
+        "ownLoc": 89,
+        "maxDepth": 2,
+        "cc": 38,
+        "cog": 45,
+        "switchCases": 15,
+        "ifLadder": 4,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop3/index.js": {
+      "startRoP3": {
+        "ownLoc": 1004,
+        "maxDepth": 3,
+        "cc": 29,
+        "cog": 50,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "importRoP3RunRecord": {
+        "ownLoc": 78,
+        "maxDepth": 2,
+        "cc": 39,
+        "cog": 58,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop3LeafBankAct": {
+        "ownLoc": 11,
+        "maxDepth": 2,
+        "cc": 10,
+        "cog": 20,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 5
+      },
+      "rop3OpenLeaf": {
+        "ownLoc": 143,
+        "maxDepth": 4,
+        "cc": 66,
+        "cog": 94,
+        "switchCases": 0,
+        "ifLadder": 8,
+        "ternaryChain": 2
+      },
+      "rop3OptExec": {
+        "ownLoc": 40,
+        "maxDepth": 4,
+        "cc": 29,
+        "cog": 48,
+        "switchCases": 0,
+        "ifLadder": 16,
+        "ternaryChain": 1
+      },
+      "rop3QmExec": {
+        "ownLoc": 89,
+        "maxDepth": 4,
+        "cc": 47,
+        "cog": 104,
+        "switchCases": 0,
+        "ifLadder": 10,
+        "ternaryChain": 1
+      },
+      "rop3NbSetView": {
+        "ownLoc": 53,
+        "maxDepth": 2,
+        "cc": 20,
+        "cog": 28,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 1
+      },
+      "rop3NbHoldStep": {
+        "ownLoc": 63,
+        "maxDepth": 4,
+        "cc": 49,
+        "cog": 64,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      },
+      "rop3NbKey": {
+        "ownLoc": 96,
+        "maxDepth": 4,
+        "cc": 54,
+        "cog": 108,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 4
+      },
+      "rop3NbTap": {
+        "ownLoc": 90,
+        "maxDepth": 4,
+        "cc": 55,
+        "cog": 89,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 5
+      },
+      "rop3LeafTap": {
+        "ownLoc": 218,
+        "maxDepth": 4,
+        "cc": 98,
+        "cog": 153,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop3TitleOptExec": {
+        "ownLoc": 35,
+        "maxDepth": 4,
+        "cc": 28,
+        "cog": 41,
+        "switchCases": 0,
+        "ifLadder": 15,
+        "ternaryChain": 1
+      },
+      "rop3PreGameSysKey": {
+        "ownLoc": 81,
+        "maxDepth": 3,
+        "cc": 45,
+        "cog": 77,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 5
+      },
+      "rop3CollSetView": {
+        "ownLoc": 49,
+        "maxDepth": 3,
+        "cc": 21,
+        "cog": 30,
+        "switchCases": 0,
+        "ifLadder": 9,
+        "ternaryChain": 1
+      },
+      "rop3CollKey": {
+        "ownLoc": 82,
+        "maxDepth": 3,
+        "cc": 47,
+        "cog": 75,
+        "switchCases": 0,
+        "ifLadder": 9,
+        "ternaryChain": 1
+      },
+      "handleRoP3CollectionTapNow": {
+        "ownLoc": 51,
+        "maxDepth": 3,
+        "cc": 28,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 8,
+        "ternaryChain": 0
+      },
+      "rop3CollectionSlice": {
+        "ownLoc": 46,
+        "maxDepth": 4,
+        "cc": 33,
+        "cog": 54,
+        "switchCases": 0,
+        "ifLadder": 8,
+        "ternaryChain": 1
+      },
+      "pauseRoP3Timers": {
+        "ownLoc": 55,
+        "maxDepth": 4,
+        "cc": 25,
+        "cog": 50,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "hudKeyArm": {
+        "ownLoc": 117,
+        "maxDepth": 3,
+        "cc": 45,
+        "cog": 71,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "menuKey": {
+        "ownLoc": 303,
+        "maxDepth": 6,
+        "cc": 138,
+        "cog": 284,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 3
+      },
+      "publishRoP3VmState": {
+        "ownLoc": 32,
+        "maxDepth": 1,
+        "cc": 26,
+        "cog": 27,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "paintRoP3HudBandFromLoop": {
+        "ownLoc": 95,
+        "maxDepth": 2,
+        "cc": 34,
+        "cog": 56,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "rop3PaintRoomAndDialogue": {
+        "ownLoc": 50,
+        "maxDepth": 2,
+        "cc": 35,
+        "cog": 49,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "rop3MiniStep": {
+        "ownLoc": 114,
+        "maxDepth": 3,
+        "cc": 39,
+        "cog": 77,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 2
+      },
+      "drainRoP3Audio": {
+        "ownLoc": 47,
+        "maxDepth": 5,
+        "cc": 18,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 0
+      },
+      "startRoP3Run": {
+        "ownLoc": 105,
+        "maxDepth": 5,
+        "cc": 48,
+        "cog": 71,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop3MissionPopPaint": {
+        "ownLoc": 76,
+        "maxDepth": 4,
+        "cc": 44,
+        "cog": 54,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "rop3DeferShellTap": {
+        "ownLoc": 42,
+        "maxDepth": 5,
+        "cc": 30,
+        "cog": 81,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 5
+      },
+      "rop3GameMenuSlice": {
+        "ownLoc": 72,
+        "maxDepth": 2,
+        "cc": 40,
+        "cog": 44,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 1
+      },
+      "<cb>@then#13": {
+        "ownLoc": 53,
+        "maxDepth": 4,
+        "cc": 34,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "rop3DrawTerminalFrame": {
+        "ownLoc": 25,
+        "maxDepth": 3,
+        "cc": 19,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop3GameSlice": {
+        "ownLoc": 213,
+        "maxDepth": 5,
+        "cc": 111,
+        "cog": 182,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 1
+      },
+      "dispatchRoP3Terminal": {
+        "ownLoc": 59,
+        "maxDepth": 4,
+        "cc": 35,
+        "cog": 81,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop3Pump": {
+        "ownLoc": 250,
+        "maxDepth": 5,
+        "cc": 128,
+        "cog": 201,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "<anon>@rop3Pump": {
+        "ownLoc": 35,
+        "maxDepth": 3,
+        "cc": 22,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "routeRoP3LogicalTap": {
+        "ownLoc": 274,
+        "maxDepth": 4,
+        "cc": 125,
+        "cog": 239,
+        "switchCases": 0,
+        "ifLadder": 12,
+        "ternaryChain": 3
+      },
+      "rop3HandleKeyDown": {
+        "ownLoc": 452,
+        "maxDepth": 5,
+        "cc": 241,
+        "cog": 357,
+        "switchCases": 0,
+        "ifLadder": 9,
+        "ternaryChain": 6
+      },
+      "document.addEventListener('keyup')": {
+        "ownLoc": 42,
+        "maxDepth": 2,
+        "cc": 41,
+        "cog": 28,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "rop3OnAppHide": {
+        "ownLoc": 87,
+        "maxDepth": 4,
+        "cc": 52,
+        "cog": 91,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop3OnAppShow": {
+        "ownLoc": 122,
+        "maxDepth": 4,
+        "cc": 88,
+        "cog": 146,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop3/render/battle.js": {
+      "rop3BattleFace": {
+        "ownLoc": 89,
+        "maxDepth": 5,
+        "cc": 47,
+        "cog": 91,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop3/render/collection.js": {
+      "describeEndingGalleryDraw": {
+        "ownLoc": 147,
+        "maxDepth": 2,
+        "cc": 15,
+        "cog": 23,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop3/render/details.js": {
+      "paintCharInfoPlan": {
+        "ownLoc": 18,
+        "maxDepth": 3,
+        "cc": 16,
+        "cog": 20,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 0
+      },
+      "paintEndDscPlan": {
+        "ownLoc": 16,
+        "maxDepth": 2,
+        "cc": 13,
+        "cog": 13,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 0
+      },
+      "paintKeywordDscPlan": {
+        "ownLoc": 19,
+        "maxDepth": 3,
+        "cc": 15,
+        "cog": 18,
+        "switchCases": 0,
+        "ifLadder": 7,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop3/render/faces.js": {
+      "rop3FaceDraw": {
+        "ownLoc": 46,
+        "maxDepth": 3,
+        "cc": 28,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop3/render/hud.js": {
+      "paintRoP3HudTitleBanner": {
+        "ownLoc": 110,
+        "maxDepth": 5,
+        "cc": 51,
+        "cog": 82,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop3/render/mainmenu.js": {
+      "paintRoP3MainMenuNative": {
+        "ownLoc": 78,
+        "maxDepth": 3,
+        "cc": 40,
+        "cog": 48,
+        "switchCases": 0,
+        "ifLadder": 12,
+        "ternaryChain": 1
+      },
+      "paintRoP3HfText": {
+        "ownLoc": 31,
+        "maxDepth": 5,
+        "cc": 13,
+        "cog": 22,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop3/render/minigame.js": {
+      "drawEffect": {
+        "ownLoc": 53,
+        "maxDepth": 4,
+        "cc": 39,
+        "cog": 46,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "paintRoP3Minigame": {
+        "ownLoc": 105,
+        "maxDepth": 5,
+        "cc": 65,
+        "cog": 121,
+        "switchCases": 19,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop3/render/netmenu-draw.js": {
+      "describeRoP3NetMenuCalls": {
+        "ownLoc": 83,
+        "maxDepth": 3,
+        "cc": 73,
+        "cog": 77,
+        "switchCases": 35,
+        "ifLadder": 3,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop3/render/netmenu.js": {
+      "rop3NetChangeState": {
+        "ownLoc": 37,
+        "maxDepth": 1,
+        "cc": 11,
+        "cog": 10,
+        "switchCases": 0,
+        "ifLadder": 7,
+        "ternaryChain": 1
+      },
+      "rop3NetKey": {
+        "ownLoc": 195,
+        "maxDepth": 3,
+        "cc": 94,
+        "cog": 127,
+        "switchCases": 32,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop3/render/notebook.js": {
+      "describeRoP3CharMenuNative": {
+        "ownLoc": 66,
+        "maxDepth": 4,
+        "cc": 24,
+        "cog": 59,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "nbKeywordKey": {
+        "ownLoc": 21,
+        "maxDepth": 2,
+        "cc": 27,
+        "cog": 41,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "describeRoP3KeywordNative": {
+        "ownLoc": 82,
+        "maxDepth": 5,
+        "cc": 28,
+        "cog": 62,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "nbTimeLineKey": {
+        "ownLoc": 17,
+        "maxDepth": 2,
+        "cc": 28,
+        "cog": 32,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "describeRoP3TimeLineNative": {
+        "ownLoc": 87,
+        "maxDepth": 4,
+        "cc": 33,
+        "cog": 57,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "nbCollProc": {
+        "ownLoc": 18,
+        "maxDepth": 1,
+        "cc": 10,
+        "cog": 9,
+        "switchCases": 0,
+        "ifLadder": 7,
+        "ternaryChain": 0
+      },
+      "rop3NotebookOps": {
+        "ownLoc": 99,
+        "maxDepth": 3,
+        "cc": 65,
+        "cog": 43,
+        "switchCases": 39,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "<cb>@lines.forEach": {
+        "ownLoc": 26,
+        "maxDepth": 5,
+        "cc": 8,
+        "cog": 18,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop3/render/optmenu.js": {
+      "editCell": {
+        "ownLoc": 9,
+        "maxDepth": 1,
+        "cc": 10,
+        "cog": 15,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "rop3OptKey": {
+        "ownLoc": 66,
+        "maxDepth": 3,
+        "cc": 42,
+        "cog": 49,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 1
+      },
+      "rop3OptTap": {
+        "ownLoc": 47,
+        "maxDepth": 3,
+        "cc": 30,
+        "cog": 46,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop3/render/prim565.js": {
+      "rop3DrawBlendText565": {
+        "ownLoc": 107,
+        "maxDepth": 4,
+        "cc": 42,
+        "cog": 73,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop3/render/quickmenu.js": {
+      "rop3QmKey": {
+        "ownLoc": 83,
+        "maxDepth": 4,
+        "cc": 64,
+        "cog": 88,
+        "switchCases": 6,
+        "ifLadder": 4,
+        "ternaryChain": 1
+      },
+      "rop3QmTap": {
+        "ownLoc": 42,
+        "maxDepth": 4,
+        "cc": 29,
+        "cog": 50,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 1
+      },
+      "describeRoP3QuickMenu": {
+        "ownLoc": 34,
+        "maxDepth": 2,
+        "cc": 18,
+        "cog": 28,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop3/render/secondary.js": {
+      "timelineSetCurPage": {
+        "ownLoc": 48,
+        "maxDepth": 2,
+        "cc": 39,
+        "cog": 47,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 1
+      },
+      "describeTimeLineDraw": {
+        "ownLoc": 56,
+        "maxDepth": 4,
+        "cc": 23,
+        "cog": 39,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop3/render/select.js": {
+      "describeRoP3SelectDraw": {
+        "ownLoc": 117,
+        "maxDepth": 2,
+        "cc": 27,
+        "cog": 43,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 2
+      },
+      "validateRoP3SelectAssets": {
+        "ownLoc": 37,
+        "maxDepth": 4,
+        "cc": 42,
+        "cog": 79,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 0
+      },
+      "paintRoP3SelectPlan": {
+        "ownLoc": 97,
+        "maxDepth": 4,
+        "cc": 36,
+        "cog": 59,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop3/render/selectbar.js": {
+      "paintRoP3SelectBar": {
+        "ownLoc": 34,
+        "maxDepth": 4,
+        "cc": 26,
+        "cog": 42,
+        "switchCases": 0,
+        "ifLadder": 8,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop3/render/sprite.js": {
+      "drawSpriteCell3": {
+        "ownLoc": 145,
+        "maxDepth": 2,
+        "cc": 48,
+        "cog": 75,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop3/render/textbox.js": {
+      "rop3DrawWalk": {
+        "ownLoc": 60,
+        "maxDepth": 3,
+        "cc": 25,
+        "cog": 43,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop3TextBoxDrawPlan": {
+        "ownLoc": 63,
+        "maxDepth": 3,
+        "cc": 31,
+        "cog": 29,
+        "switchCases": 9,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop3/render/title.js": {
+      "validateRoP3TitleAssets": {
+        "ownLoc": 24,
+        "maxDepth": 3,
+        "cc": 15,
+        "cog": 27,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 3
+      },
+      "paintRoP3TitlePlan": {
+        "ownLoc": 130,
+        "maxDepth": 6,
+        "cc": 39,
+        "cog": 90,
+        "switchCases": 5,
+        "ifLadder": 2,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop3/resources/texts.js": {
+      "decodeTextBank": {
+        "ownLoc": 47,
+        "maxDepth": 3,
+        "cc": 35,
+        "cog": 41,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop3/resources/touch-layout.js": {
+      "decodeTouchLayout": {
+        "ownLoc": 58,
+        "maxDepth": 3,
+        "cc": 28,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop3/ui/index.js": {
+      "paintRoP3Plan": {
+        "ownLoc": 90,
+        "maxDepth": 4,
+        "cc": 54,
+        "cog": 91,
+        "switchCases": 0,
+        "ifLadder": 10,
+        "ternaryChain": 2
+      },
+      "handleKey": {
+        "ownLoc": 60,
+        "maxDepth": 4,
+        "cc": 58,
+        "cog": 85,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "paint": {
+        "ownLoc": 44,
+        "maxDepth": 2,
+        "cc": 35,
+        "cog": 33,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "tick": {
+        "ownLoc": 50,
+        "maxDepth": 2,
+        "cc": 28,
+        "cog": 29,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "open": {
+        "ownLoc": 32,
+        "maxDepth": 2,
+        "cc": 9,
+        "cog": 10,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 0
+      },
+      "applyNetCalls": {
+        "ownLoc": 25,
+        "maxDepth": 2,
+        "cc": 20,
+        "cog": 20,
+        "switchCases": 0,
+        "ifLadder": 15,
+        "ternaryChain": 0
+      },
+      "consumeTouch": {
+        "ownLoc": 53,
+        "maxDepth": 2,
+        "cc": 31,
+        "cog": 43,
+        "switchCases": 8,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop3/ui/keyword.js": {
+      "handleKey": {
+        "ownLoc": 34,
+        "maxDepth": 2,
+        "cc": 29,
+        "cog": 17,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop3/ui/quicksave.js": {
+      "toNativeKeyCode": {
+        "ownLoc": 12,
+        "maxDepth": 1,
+        "cc": 17,
+        "cog": 2,
+        "switchCases": 16,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop3/ui/saves.js": {
+      "createRoP3SavesAdapter": {
+        "ownLoc": 122,
+        "maxDepth": 0,
+        "cc": 6,
+        "cog": 5,
+        "switchCases": 0,
+        "ifLadder": 0,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/core/battle.js": {
+      "Battle4.drawBattleFace": {
+        "ownLoc": 125,
+        "maxDepth": 3,
+        "cc": 41,
+        "cog": 67,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      },
+      "Battle4.battleArm": {
+        "ownLoc": 26,
+        "maxDepth": 5,
+        "cc": 11,
+        "cog": 25,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/core/boot.js": {
+      "createRoP4Boot": {
+        "ownLoc": 571,
+        "maxDepth": 2,
+        "cc": 28,
+        "cog": 33,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "paintSceneFrame": {
+        "ownLoc": 273,
+        "maxDepth": 5,
+        "cc": 49,
+        "cog": 97,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "runToIdle": {
+        "ownLoc": 129,
+        "maxDepth": 3,
+        "cc": 26,
+        "cog": 48,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/core/camera.js": {
+      "procCamera4": {
+        "ownLoc": 185,
+        "maxDepth": 4,
+        "cc": 79,
+        "cog": 139,
+        "switchCases": 18,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/core/cond.js": {
+      "walk": {
+        "ownLoc": 111,
+        "maxDepth": 4,
+        "cc": 20,
+        "cog": 43,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop4/core/cursor-move.js": {
+      "moveAxis": {
+        "ownLoc": 66,
+        "maxDepth": 6,
+        "cc": 22,
+        "cog": 69,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      },
+      "moveAndCheck4": {
+        "ownLoc": 33,
+        "maxDepth": 2,
+        "cc": 16,
+        "cog": 20,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop4/core/minigames/door-block.js": {
+      "createRanNum": {
+        "ownLoc": 24,
+        "maxDepth": 5,
+        "cc": 12,
+        "cog": 29,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "render": {
+        "ownLoc": 67,
+        "maxDepth": 3,
+        "cc": 27,
+        "cog": 42,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/core/minigames/synchro.js": {
+      "process": {
+        "ownLoc": 83,
+        "maxDepth": 4,
+        "cc": 26,
+        "cog": 45,
+        "switchCases": 6,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "render": {
+        "ownLoc": 96,
+        "maxDepth": 4,
+        "cc": 33,
+        "cog": 67,
+        "switchCases": 6,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/core/particles.js": {
+      "targeting": {
+        "ownLoc": 160,
+        "maxDepth": 6,
+        "cc": 52,
+        "cog": 161,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 1
+      },
+      "runSlot": {
+        "ownLoc": 147,
+        "maxDepth": 3,
+        "cc": 34,
+        "cog": 36,
+        "switchCases": 7,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/core/qte.js": {
+      "Qte4.initMotion": {
+        "ownLoc": 62,
+        "maxDepth": 3,
+        "cc": 27,
+        "cog": 43,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 1
+      },
+      "Qte4.incFrm": {
+        "ownLoc": 89,
+        "maxDepth": 6,
+        "cc": 35,
+        "cog": 96,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/core/save.js": {
+      "diffRoP4Checkpoint": {
+        "ownLoc": 43,
+        "maxDepth": 1,
+        "cc": 46,
+        "cog": 43,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop4/core/state.js": {
+      "extendRoP4State": {
+        "ownLoc": 138,
+        "maxDepth": 2,
+        "cc": 68,
+        "cog": 68,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop4/core/titleflow.js": {
+      "back": {
+        "ownLoc": 16,
+        "maxDepth": 2,
+        "cc": 12,
+        "cog": 16,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop4/core/vm.js": {
+      "RoP4GameSession.evaluateCondition": {
+        "ownLoc": 197,
+        "maxDepth": 3,
+        "cc": 40,
+        "cog": 41,
+        "switchCases": 18,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "RoP4GameSession.minigameLaunchData": {
+        "ownLoc": 42,
+        "maxDepth": 3,
+        "cc": 21,
+        "cog": 23,
+        "switchCases": 12,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "RoP4GameSession.tickFrame": {
+        "ownLoc": 146,
+        "maxDepth": 3,
+        "cc": 47,
+        "cog": 56,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "RoP4GameSession.importRoP4Checkpoint": {
+        "ownLoc": 83,
+        "maxDepth": 2,
+        "cc": 38,
+        "cog": 39,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/index.js": {
+      "startRoP4": {
+        "ownLoc": 826,
+        "maxDepth": 3,
+        "cc": 36,
+        "cog": 70,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop4PaintFrame": {
+        "ownLoc": 46,
+        "maxDepth": 4,
+        "cc": 24,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "document.addEventListener('keydown')": {
+        "ownLoc": 30,
+        "maxDepth": 2,
+        "cc": 27,
+        "cog": 28,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "document.addEventListener('keyup')": {
+        "ownLoc": 61,
+        "maxDepth": 1,
+        "cc": 40,
+        "cog": 31,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop4EventWanted": {
+        "ownLoc": 34,
+        "maxDepth": 2,
+        "cc": 29,
+        "cog": 33,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop4EventSync": {
+        "ownLoc": 131,
+        "maxDepth": 4,
+        "cc": 64,
+        "cog": 82,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 1
+      },
+      "rop4EventStep": {
+        "ownLoc": 50,
+        "maxDepth": 4,
+        "cc": 36,
+        "cog": 42,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "rop4SurfaceTick": {
+        "ownLoc": 103,
+        "maxDepth": 4,
+        "cc": 52,
+        "cog": 84,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 2
+      },
+      "rop4TapChainCommit": {
+        "ownLoc": 284,
+        "maxDepth": 5,
+        "cc": 53,
+        "cog": 119,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "onRoP4CanvasPress": {
+        "ownLoc": 53,
+        "maxDepth": 3,
+        "cc": 23,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "onRoP4CanvasRelease": {
+        "ownLoc": 90,
+        "maxDepth": 3,
+        "cc": 37,
+        "cog": 48,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "showFunnel": {
+        "ownLoc": 232,
+        "maxDepth": 4,
+        "cc": 57,
+        "cog": 104,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/legacy-v1/render/achievement.js": {
+      "renderAchievementBar": {
+        "ownLoc": 88,
+        "maxDepth": 5,
+        "cc": 37,
+        "cog": 51,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/legacy-v1/render/battle.js": {
+      "readRoP4BattleModel": {
+        "ownLoc": 37,
+        "maxDepth": 2,
+        "cc": 29,
+        "cog": 31,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "paintRoP4Battle": {
+        "ownLoc": 78,
+        "maxDepth": 3,
+        "cc": 18,
+        "cog": 21,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop4/legacy-v1/render/charactermenu.js": {
+      "<cb>@map#2": {
+        "ownLoc": 39,
+        "maxDepth": 2,
+        "cc": 21,
+        "cog": 19,
+        "switchCases": 0,
+        "ifLadder": 8,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop4/legacy-v1/render/collection.js": {
+      "roP4EndCellDisplay": {
+        "ownLoc": 11,
+        "maxDepth": 0,
+        "cc": 4,
+        "cog": 6,
+        "switchCases": 0,
+        "ifLadder": 0,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop4/legacy-v1/render/costume.js": {
+      "buildRoP4CostumePage": {
+        "ownLoc": 121,
+        "maxDepth": 1,
+        "cc": 22,
+        "cog": 32,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/legacy-v1/render/detailframe.js": {
+      "paintDetailZoom": {
+        "ownLoc": 52,
+        "maxDepth": 4,
+        "cc": 29,
+        "cog": 33,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "hitRoP4DetailFrame": {
+        "ownLoc": 36,
+        "maxDepth": 2,
+        "cc": 26,
+        "cog": 24,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop4/legacy-v1/render/keyword.js": {
+      "buildRoP4KeywordPage": {
+        "ownLoc": 166,
+        "maxDepth": 1,
+        "cc": 43,
+        "cog": 69,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 5
+      }
+    },
+    "src/packs/rop4/legacy-v1/render/minigame-ui.js": {
+      "mirrorLaunchOf": {
+        "ownLoc": 56,
+        "maxDepth": 2,
+        "cc": 29,
+        "cog": 23,
+        "switchCases": 7,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop4/legacy-v1/render/minimap.js": {
+      "buildRoP4MinimapPage": {
+        "ownLoc": 140,
+        "maxDepth": 1,
+        "cc": 25,
+        "cog": 25,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop4/legacy-v1/render/mission.js": {
+      "buildRoP4MissionPage": {
+        "ownLoc": 154,
+        "maxDepth": 1,
+        "cc": 39,
+        "cog": 47,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop4/legacy-v1/render/notebook.js": {
+      "buildKeywordFrame": {
+        "ownLoc": 103,
+        "maxDepth": 2,
+        "cc": 28,
+        "cog": 39,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop4/legacy-v1/render/profile.js": {
+      "buildRoP4ProfilePage": {
+        "ownLoc": 133,
+        "maxDepth": 1,
+        "cc": 24,
+        "cog": 31,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop4/legacy-v1/render/qte.js": {
+      "buildRoP4QtePlan": {
+        "ownLoc": 139,
+        "maxDepth": 2,
+        "cc": 39,
+        "cog": 52,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop4/legacy-v1/render/timeline.js": {
+      "buildRoP4TimelinePage": {
+        "ownLoc": 152,
+        "maxDepth": 2,
+        "cc": 47,
+        "cog": 83,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop4/legacy-v1/ui/charhub.js": {
+      "press": {
+        "ownLoc": 73,
+        "maxDepth": 2,
+        "cc": 30,
+        "cog": 32,
+        "switchCases": 10,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/render/credits.js": {
+      "paintRoP4CreditsPlan": {
+        "ownLoc": 43,
+        "maxDepth": 5,
+        "cc": 16,
+        "cog": 33,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/render/efont.js": {
+      "getByteLenPrintable": {
+        "ownLoc": 35,
+        "maxDepth": 4,
+        "cc": 17,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "getWidth": {
+        "ownLoc": 34,
+        "maxDepth": 2,
+        "cc": 21,
+        "cog": 30,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 1
+      },
+      "drawSDKString": {
+        "ownLoc": 86,
+        "maxDepth": 5,
+        "cc": 62,
+        "cog": 123,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop4/render/image-codec.js": {
+      "decodeChildToRgba": {
+        "ownLoc": 137,
+        "maxDepth": 5,
+        "cc": 39,
+        "cog": 112,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/render/images.js": {
+      "expandStagedChild": {
+        "ownLoc": 72,
+        "maxDepth": 4,
+        "cc": 19,
+        "cog": 47,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "eyePlayCgAssets": {
+        "ownLoc": 8,
+        "maxDepth": 1,
+        "cc": 5,
+        "cog": 7,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop4/render/mapdraw.js": {
+      "drawMap4": {
+        "ownLoc": 123,
+        "maxDepth": 3,
+        "cc": 55,
+        "cog": 77,
+        "switchCases": 14,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop4/render/markup.js": {
+      "parseRoP4Markup": {
+        "ownLoc": 46,
+        "maxDepth": 4,
+        "cc": 29,
+        "cog": 40,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop4/render/nativefont.js": {
+      "paintNativeMetricsRun": {
+        "ownLoc": 49,
+        "maxDepth": 4,
+        "cc": 23,
+        "cog": 42,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop4/render/objectrt.js": {
+      "drawObjects4": {
+        "ownLoc": 49,
+        "maxDepth": 5,
+        "cc": 21,
+        "cog": 57,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 4
+      }
+    },
+    "src/packs/rop4/render/spritedef.js": {
+      "parseRoP4SpriteDef": {
+        "ownLoc": 104,
+        "maxDepth": 6,
+        "cc": 15,
+        "cog": 45,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/render/ui565.js": {
+      "Fb565.drawRegion": {
+        "ownLoc": 84,
+        "maxDepth": 5,
+        "cc": 28,
+        "cog": 55,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "Fb565.drawRegionRotate": {
+        "ownLoc": 73,
+        "maxDepth": 4,
+        "cc": 26,
+        "cog": 44,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "Fb565.drawRegionScaled": {
+        "ownLoc": 69,
+        "maxDepth": 3,
+        "cc": 30,
+        "cog": 39,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "Fb565.drawRegionRotateScaled": {
+        "ownLoc": 72,
+        "maxDepth": 3,
+        "cc": 29,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/render/uisprite.js": {
+      "spDrawEff": {
+        "ownLoc": 47,
+        "maxDepth": 4,
+        "cc": 25,
+        "cog": 61,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/ui/audio-host.js": {
+      "bgmDescriptor": {
+        "ownLoc": 87,
+        "maxDepth": 2,
+        "cc": 29,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/ui/bigpopup.js": {
+      "BigPopup.touchProc": {
+        "ownLoc": 36,
+        "maxDepth": 4,
+        "cc": 29,
+        "cog": 56,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop4/ui/eventmgr.js": {
+      "EventMgrUi.setTextScript": {
+        "ownLoc": 86,
+        "maxDepth": 2,
+        "cc": 34,
+        "cog": 30,
+        "switchCases": 19,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "EventMgrUi.drawAlphaLine": {
+        "ownLoc": 50,
+        "maxDepth": 5,
+        "cc": 19,
+        "cog": 45,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      },
+      "EventMgrUi.movieSkip": {
+        "ownLoc": 28,
+        "maxDepth": 1,
+        "cc": 33,
+        "cog": 1,
+        "switchCases": 33,
+        "ifLadder": 0,
+        "ternaryChain": 0
+      },
+      "EventMgrUi.tickMovie": {
+        "ownLoc": 77,
+        "maxDepth": 3,
+        "cc": 61,
+        "cog": 56,
+        "switchCases": 33,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/ui/facemachine.js": {
+      "drawNormalFace": {
+        "ownLoc": 63,
+        "maxDepth": 3,
+        "cc": 33,
+        "cog": 48,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/ui/frames/collection-detail.js": {
+      "CollectDetail.pdSetInfo": {
+        "ownLoc": 122,
+        "maxDepth": 5,
+        "cc": 34,
+        "cog": 67,
+        "switchCases": 5,
+        "ifLadder": 2,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop4/ui/frames/costume-buy.js": {
+      "CostumePageBuy.drawEachCostume": {
+        "ownLoc": 20,
+        "maxDepth": 0,
+        "cc": 6,
+        "cog": 9,
+        "switchCases": 0,
+        "ifLadder": 0,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop4/ui/frames/costume.js": {
+      "CostumePageList.onReleasedComponent": {
+        "ownLoc": 38,
+        "maxDepth": 2,
+        "cc": 13,
+        "cog": 15,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 1
+      },
+      "CostumePageIndividually.postRender": {
+        "ownLoc": 26,
+        "maxDepth": 2,
+        "cc": 11,
+        "cog": 15,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop4/ui/frames/game-start.js": {
+      "GameStart.onReleasedComponent": {
+        "ownLoc": 45,
+        "maxDepth": 4,
+        "cc": 19,
+        "cog": 38,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/ui/frames/inventory.js": {
+      "Inventory.setInvenState": {
+        "ownLoc": 96,
+        "maxDepth": 4,
+        "cc": 37,
+        "cog": 47,
+        "switchCases": 9,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "Inventory.onReleasedComponent": {
+        "ownLoc": 59,
+        "maxDepth": 3,
+        "cc": 28,
+        "cog": 31,
+        "switchCases": 6,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "Inventory.postRender": {
+        "ownLoc": 65,
+        "maxDepth": 2,
+        "cc": 29,
+        "cog": 36,
+        "switchCases": 7,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/ui/frames/option.js": {
+      "Option.onPressedComponent": {
+        "ownLoc": 47,
+        "maxDepth": 2,
+        "cc": 34,
+        "cog": 34,
+        "switchCases": 12,
+        "ifLadder": 3,
+        "ternaryChain": 0
+      },
+      "Option.onReleasedComponent": {
+        "ownLoc": 137,
+        "maxDepth": 3,
+        "cc": 44,
+        "cog": 65,
+        "switchCases": 12,
+        "ifLadder": 4,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/ui/frames/redeem.js": {
+      "Redeem.touchProc": {
+        "ownLoc": 21,
+        "maxDepth": 2,
+        "cc": 19,
+        "cog": 42,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "Redeem.setPopupState": {
+        "ownLoc": 10,
+        "maxDepth": 1,
+        "cc": 10,
+        "cog": 16,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 4
+      }
+    },
+    "src/packs/rop4/ui/frames/timeline.js": {
+      "Timeline.onReleasedComponent": {
+        "ownLoc": 57,
+        "maxDepth": 4,
+        "cc": 22,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop4/ui/frontmount.js": {
+      "mirrorEntries": {
+        "ownLoc": 35,
+        "maxDepth": 3,
+        "cc": 26,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop4/ui/network.js": {
+      "error": {
+        "ownLoc": 20,
+        "maxDepth": 2,
+        "cc": 15,
+        "cog": 18,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop5/core/audio.js": {
+      "audioHandle": {
+        "ownLoc": 471,
+        "maxDepth": 6,
+        "cc": 134,
+        "cog": 249,
+        "switchCases": 21,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop5/core/boot.js": {
+      "createRoP5Boot": {
+        "ownLoc": 128,
+        "maxDepth": 2,
+        "cc": 12,
+        "cog": 14,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop5IntroCloseVisibility": {
+        "ownLoc": 42,
+        "maxDepth": 4,
+        "cc": 24,
+        "cog": 56,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 1
+      },
+      "rop5RbbResult": {
+        "ownLoc": 26,
+        "maxDepth": 1,
+        "cc": 11,
+        "cog": 15,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "createRoP5TitleHosts": {
+        "ownLoc": 216,
+        "maxDepth": 3,
+        "cc": 30,
+        "cog": 33,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "handleInput": {
+        "ownLoc": 24,
+        "maxDepth": 1,
+        "cc": 16,
+        "cog": 19,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "execActions": {
+        "ownLoc": 28,
+        "maxDepth": 4,
+        "cc": 17,
+        "cog": 30,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 1
+      },
+      "createRoP5PlayLoop": {
+        "ownLoc": 833,
+        "maxDepth": 1,
+        "cc": 22,
+        "cog": 16,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "sceneView": {
+        "ownLoc": 215,
+        "maxDepth": 1,
+        "cc": 53,
+        "cog": 49,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "applyEvent": {
+        "ownLoc": 781,
+        "maxDepth": 4,
+        "cc": 189,
+        "cog": 285,
+        "switchCases": 58,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "resolveParks": {
+        "ownLoc": 340,
+        "maxDepth": 4,
+        "cc": 104,
+        "cog": 214,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "backlogTouch": {
+        "ownLoc": 9,
+        "maxDepth": 1,
+        "cc": 8,
+        "cog": 10,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "staffTouch": {
+        "ownLoc": 29,
+        "maxDepth": 4,
+        "cc": 20,
+        "cog": 38,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "handleTouch": {
+        "ownLoc": 368,
+        "maxDepth": 5,
+        "cc": 150,
+        "cog": 208,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      },
+      "doSave": {
+        "ownLoc": 80,
+        "maxDepth": 3,
+        "cc": 40,
+        "cog": 60,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 1
+      },
+      "loadDataType#2": {
+        "ownLoc": 44,
+        "maxDepth": 4,
+        "cc": 28,
+        "cog": 52,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 1
+      },
+      "runMapFirstExec": {
+        "ownLoc": 63,
+        "maxDepth": 3,
+        "cc": 32,
+        "cog": 43,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "resumePosition": {
+        "ownLoc": 45,
+        "maxDepth": 3,
+        "cc": 30,
+        "cog": 33,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "continueChapter": {
+        "ownLoc": 23,
+        "maxDepth": 2,
+        "cc": 28,
+        "cog": 24,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop5/core/minigames/dial.js": {
+      "<cb>@map#5": {
+        "ownLoc": 18,
+        "maxDepth": 2,
+        "cc": 17,
+        "cog": 32,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 4
+      },
+      "roP5DialPlan": {
+        "ownLoc": 36,
+        "maxDepth": 3,
+        "cc": 20,
+        "cog": 38,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop5/core/minigames/keypad.js": {
+      "roP5KeypadSurface": {
+        "ownLoc": 39,
+        "maxDepth": 1,
+        "cc": 8,
+        "cog": 10,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop5/core/minigames/lockpick.js": {
+      "createRoP5LockPick": {
+        "ownLoc": 63,
+        "maxDepth": 3,
+        "cc": 26,
+        "cog": 30,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "stepRoP5LockPick": {
+        "ownLoc": 67,
+        "maxDepth": 3,
+        "cc": 27,
+        "cog": 35,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "updatePlay": {
+        "ownLoc": 58,
+        "maxDepth": 3,
+        "cc": 26,
+        "cog": 31,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "roP5LockPickPlan": {
+        "ownLoc": 26,
+        "maxDepth": 1,
+        "cc": 12,
+        "cog": 14,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop5/core/minigames/minigame.js": {
+      "currentStep": {
+        "ownLoc": 75,
+        "maxDepth": 4,
+        "cc": 28,
+        "cog": 32,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "createRoP5Minigame": {
+        "ownLoc": 79,
+        "maxDepth": 1,
+        "cc": 30,
+        "cog": 11,
+        "switchCases": 22,
+        "ifLadder": 0,
+        "ternaryChain": 1
+      },
+      "handleRoP5MinigameInput": {
+        "ownLoc": 45,
+        "maxDepth": 3,
+        "cc": 37,
+        "cog": 54,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "drawRoP5DeadScreen": {
+        "ownLoc": 45,
+        "maxDepth": 2,
+        "cc": 24,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop5/core/minigames/montage.js": {
+      "roP5MontageAction": {
+        "ownLoc": 82,
+        "maxDepth": 3,
+        "cc": 39,
+        "cog": 52,
+        "switchCases": 8,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "roP5MontageTick": {
+        "ownLoc": 50,
+        "maxDepth": 4,
+        "cc": 21,
+        "cog": 38,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop5/core/minigames/qte-engine.js": {
+      "current": {
+        "ownLoc": 46,
+        "maxDepth": 3,
+        "cc": 23,
+        "cog": 40,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "roP5QteUpdate": {
+        "ownLoc": 45,
+        "maxDepth": 4,
+        "cc": 17,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop5/core/minigames/roll.js": {
+      "roP5RollSurface": {
+        "ownLoc": 20,
+        "maxDepth": 1,
+        "cc": 7,
+        "cog": 12,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 4
+      }
+    },
+    "src/packs/rop5/core/minigames/scratch.js": {
+      "stepRoP5Scratch": {
+        "ownLoc": 60,
+        "maxDepth": 5,
+        "cc": 23,
+        "cog": 48,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop5/core/net.js": {
+      "createRoP5HostProfile": {
+        "ownLoc": 59,
+        "maxDepth": 6,
+        "cc": 27,
+        "cog": 72,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop5/core/save-archive.js": {
+      "rop5TransferParseManifest": {
+        "ownLoc": 70,
+        "maxDepth": 3,
+        "cc": 32,
+        "cog": 44,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop5TransferApply": {
+        "ownLoc": 62,
+        "maxDepth": 4,
+        "cc": 21,
+        "cog": 44,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "rop5TransferPlanFlush": {
+        "ownLoc": 51,
+        "maxDepth": 3,
+        "cc": 24,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "rop5TransferFlushLive": {
+        "ownLoc": 34,
+        "maxDepth": 5,
+        "cc": 15,
+        "cog": 32,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop5/core/save.js": {
+      "serializeRoP5Save": {
+        "ownLoc": 40,
+        "maxDepth": 2,
+        "cc": 21,
+        "cog": 32,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 4
+      },
+      "installRoP5Save": {
+        "ownLoc": 49,
+        "maxDepth": 3,
+        "cc": 31,
+        "cog": 54,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 4
+      },
+      "checkPosition": {
+        "ownLoc": 78,
+        "maxDepth": 3,
+        "cc": 83,
+        "cog": 59,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop5/core/script.js": {
+      "splitArgv": {
+        "ownLoc": 68,
+        "maxDepth": 4,
+        "cc": 22,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop5/core/tables.js": {
+      "parseRoP5Tables": {
+        "ownLoc": 122,
+        "maxDepth": 5,
+        "cc": 31,
+        "cog": 48,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop5/core/vm.js": {
+      "threadLeaf": {
+        "ownLoc": 39,
+        "maxDepth": 2,
+        "cc": 26,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "numericOperate": {
+        "ownLoc": 23,
+        "maxDepth": 1,
+        "cc": 33,
+        "cog": 15,
+        "switchCases": 25,
+        "ifLadder": 0,
+        "ternaryChain": 1
+      },
+      "createRoP5Session": {
+        "ownLoc": 647,
+        "maxDepth": 1,
+        "cc": 4,
+        "cog": 3,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "runReserved": {
+        "ownLoc": 55,
+        "maxDepth": 2,
+        "cc": 37,
+        "cog": 15,
+        "switchCases": 29,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "runGameCase": {
+        "ownLoc": 218,
+        "maxDepth": 2,
+        "cc": 67,
+        "cog": 40,
+        "switchCases": 48,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "runGameCase3": {
+        "ownLoc": 271,
+        "maxDepth": 4,
+        "cc": 115,
+        "cog": 181,
+        "switchCases": 38,
+        "ifLadder": 6,
+        "ternaryChain": 2
+      },
+      "pollThreadOp": {
+        "ownLoc": 168,
+        "maxDepth": 3,
+        "cc": 126,
+        "cog": 138,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "waitKindOf": {
+        "ownLoc": 46,
+        "maxDepth": 1,
+        "cc": 81,
+        "cog": 60,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop5/index.js": {
+      "startRoP5": {
+        "ownLoc": 400,
+        "maxDepth": 4,
+        "cc": 43,
+        "cog": 77,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop5PlayPublish": {
+        "ownLoc": 46,
+        "maxDepth": 2,
+        "cc": 35,
+        "cog": 41,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop5/render/field.js": {
+      "parseRoP5Field": {
+        "ownLoc": 119,
+        "maxDepth": 3,
+        "cc": 33,
+        "cog": 61,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 5
+      },
+      "planRoP5Field": {
+        "ownLoc": 135,
+        "maxDepth": 2,
+        "cc": 46,
+        "cog": 50,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 1
+      },
+      "paintRoP5Field": {
+        "ownLoc": 115,
+        "maxDepth": 4,
+        "cc": 38,
+        "cog": 46,
+        "switchCases": 7,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "<cb>@forEach": {
+        "ownLoc": 35,
+        "maxDepth": 1,
+        "cc": 19,
+        "cog": 22,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 4
+      }
+    },
+    "src/packs/rop5/render/scene.js": {
+      "planRoP5Scene": {
+        "ownLoc": 175,
+        "maxDepth": 4,
+        "cc": 70,
+        "cog": 107,
+        "switchCases": 26,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "paintRoP5Scene": {
+        "ownLoc": 267,
+        "maxDepth": 5,
+        "cc": 46,
+        "cog": 58,
+        "switchCases": 20,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop5/ui/backlog.js": {
+      "inputProcTextArea": {
+        "ownLoc": 46,
+        "maxDepth": 3,
+        "cc": 27,
+        "cog": 27,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "roP5BacklogTouch": {
+        "ownLoc": 47,
+        "maxDepth": 3,
+        "cc": 28,
+        "cog": 47,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop5/ui/coords.js": {
+      "anchorAxis": {
+        "ownLoc": 20,
+        "maxDepth": 2,
+        "cc": 15,
+        "cog": 17,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop5/ui/dialogue.js": {
+      "refreshRoP5Flags": {
+        "ownLoc": 41,
+        "maxDepth": 4,
+        "cc": 19,
+        "cog": 30,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 1
+      },
+      "layoutRoP5Dialogue": {
+        "ownLoc": 106,
+        "maxDepth": 5,
+        "cc": 34,
+        "cog": 77,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop5/ui/inquiry.js": {
+      "roP5InquiryTick": {
+        "ownLoc": 60,
+        "maxDepth": 5,
+        "cc": 27,
+        "cog": 49,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 1
+      },
+      "roP5SubsTick": {
+        "ownLoc": 89,
+        "maxDepth": 4,
+        "cc": 31,
+        "cog": 50,
+        "switchCases": 0,
+        "ifLadder": 7,
+        "ternaryChain": 1
+      },
+      "roP5InsightActivate": {
+        "ownLoc": 125,
+        "maxDepth": 3,
+        "cc": 37,
+        "cog": 47,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "roP5InsightTick": {
+        "ownLoc": 67,
+        "maxDepth": 2,
+        "cc": 44,
+        "cog": 53,
+        "switchCases": 0,
+        "ifLadder": 9,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop5/ui/item-info-popup.js": {
+      "rop5InfoPopupContent": {
+        "ownLoc": 86,
+        "maxDepth": 4,
+        "cc": 25,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop5/ui/qte.js": {
+      "roP5QteSurface": {
+        "ownLoc": 70,
+        "maxDepth": 1,
+        "cc": 39,
+        "cog": 43,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "roP5QteLiveSurface": {
+        "ownLoc": 35,
+        "maxDepth": 2,
+        "cc": 26,
+        "cog": 30,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop5/ui/router.js": {
+      "createRoP5FormRouter": {
+        "ownLoc": 121,
+        "maxDepth": 0,
+        "cc": 6,
+        "cog": 5,
+        "switchCases": 0,
+        "ifLadder": 0,
+        "ternaryChain": 0
+      },
+      "open": {
+        "ownLoc": 172,
+        "maxDepth": 2,
+        "cc": 45,
+        "cog": 50,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "runSave": {
+        "ownLoc": 56,
+        "maxDepth": 1,
+        "cc": 26,
+        "cog": 24,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "dispatchGameMenu": {
+        "ownLoc": 37,
+        "maxDepth": 5,
+        "cc": 14,
+        "cog": 31,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 0
+      },
+      "runConfirmCallback": {
+        "ownLoc": 24,
+        "maxDepth": 3,
+        "cc": 14,
+        "cog": 16,
+        "switchCases": 0,
+        "ifLadder": 7,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop5/ui/screens.js": {
+      "buildRouteNodes": {
+        "ownLoc": 125,
+        "maxDepth": 3,
+        "cc": 35,
+        "cog": 52,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 1
+      },
+      "optionPress": {
+        "ownLoc": 74,
+        "maxDepth": 2,
+        "cc": 27,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "popupYesNo": {
+        "ownLoc": 12,
+        "maxDepth": 1,
+        "cc": 14,
+        "cog": 18,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop6/core/audio.js": {
+      "createRoP6AudioController": {
+        "ownLoc": 174,
+        "maxDepth": 1,
+        "cc": 6,
+        "cog": 4,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "vib": {
+        "ownLoc": 1,
+        "maxDepth": 0,
+        "cc": 4,
+        "cog": 6,
+        "switchCases": 0,
+        "ifLadder": 0,
+        "ternaryChain": 3
+      },
+      "tick": {
+        "ownLoc": 29,
+        "maxDepth": 5,
+        "cc": 17,
+        "cog": 41,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/core/boot.js": {
+      "createRoP6Boot": {
+        "ownLoc": 143,
+        "maxDepth": 3,
+        "cc": 45,
+        "cog": 63,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "createRoP6TitleHosts": {
+        "ownLoc": 233,
+        "maxDepth": 5,
+        "cc": 40,
+        "cog": 62,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "handleInput": {
+        "ownLoc": 22,
+        "maxDepth": 2,
+        "cc": 14,
+        "cog": 17,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "createRoP6PlayLoop": {
+        "ownLoc": 1365,
+        "maxDepth": 2,
+        "cc": 33,
+        "cog": 29,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "advanceVerdictModels": {
+        "ownLoc": 46,
+        "maxDepth": 4,
+        "cc": 37,
+        "cog": 110,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 7
+      },
+      "minigameInput": {
+        "ownLoc": 40,
+        "maxDepth": 3,
+        "cc": 29,
+        "cog": 26,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "routeTalentEvent": {
+        "ownLoc": 74,
+        "maxDepth": 3,
+        "cc": 23,
+        "cog": 43,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "routeObjEvent": {
+        "ownLoc": 48,
+        "maxDepth": 4,
+        "cc": 27,
+        "cog": 40,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 3
+      },
+      "fanTick": {
+        "ownLoc": 56,
+        "maxDepth": 5,
+        "cc": 32,
+        "cog": 66,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "tick#2": {
+        "ownLoc": 372,
+        "maxDepth": 4,
+        "cc": 133,
+        "cog": 233,
+        "switchCases": 0,
+        "ifLadder": 24,
+        "ternaryChain": 2
+      },
+      "persistStore": {
+        "ownLoc": 53,
+        "maxDepth": 0,
+        "cc": 23,
+        "cog": 38,
+        "switchCases": 0,
+        "ifLadder": 0,
+        "ternaryChain": 6
+      },
+      "loadCheckpoint": {
+        "ownLoc": 47,
+        "maxDepth": 2,
+        "cc": 27,
+        "cog": 33,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "mainmenuFeeds": {
+        "ownLoc": 57,
+        "maxDepth": 3,
+        "cc": 27,
+        "cog": 40,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "startEpisode": {
+        "ownLoc": 120,
+        "maxDepth": 3,
+        "cc": 29,
+        "cog": 44,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop6/core/net.js": {
+      "roP6NetParams": {
+        "ownLoc": 43,
+        "maxDepth": 1,
+        "cc": 53,
+        "cog": 16,
+        "switchCases": 39,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "successLegs": {
+        "ownLoc": 961,
+        "maxDepth": 5,
+        "cc": 228,
+        "cog": 433,
+        "switchCases": 50,
+        "ifLadder": 3,
+        "ternaryChain": 2
+      },
+      "errorLegs": {
+        "ownLoc": 169,
+        "maxDepth": 3,
+        "cc": 49,
+        "cog": 64,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "applyClear": {
+        "ownLoc": 54,
+        "maxDepth": 3,
+        "cc": 38,
+        "cog": 53,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/core/offline-server.js": {
+      "syncGate": {
+        "ownLoc": 94,
+        "maxDepth": 3,
+        "cc": 38,
+        "cog": 57,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "loadStateFile": {
+        "ownLoc": 237,
+        "maxDepth": 4,
+        "cc": 81,
+        "cog": 170,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 1
+      },
+      "applyClear": {
+        "ownLoc": 105,
+        "maxDepth": 3,
+        "cc": 47,
+        "cog": 59,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/core/save-archive.js": {
+      "rop6ArchiveParseManifest": {
+        "ownLoc": 69,
+        "maxDepth": 3,
+        "cc": 32,
+        "cog": 48,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop6/core/save.js": {
+      "createRoP6GameSwitch": {
+        "ownLoc": 499,
+        "maxDepth": 1,
+        "cc": 8,
+        "cog": 7,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "rop6SaveGameRestore": {
+        "ownLoc": 36,
+        "maxDepth": 3,
+        "cc": 36,
+        "cog": 56,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "serializeRoP6Save": {
+        "ownLoc": 136,
+        "maxDepth": 2,
+        "cc": 33,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "installRoP6Save": {
+        "ownLoc": 136,
+        "maxDepth": 4,
+        "cc": 71,
+        "cog": 93,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/core/tables.js": {
+      "parseRoP6Tables": {
+        "ownLoc": 113,
+        "maxDepth": 5,
+        "cc": 38,
+        "cog": 71,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/core/text-print.js": {
+      "draw": {
+        "ownLoc": 45,
+        "maxDepth": 3,
+        "cc": 20,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/core/theater-bundle.js": {
+      "parseRoP6TheaterBundle": {
+        "ownLoc": 90,
+        "maxDepth": 4,
+        "cc": 58,
+        "cog": 72,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/core/theater-state.js": {
+      "roP6TheaterUtf8Decode": {
+        "ownLoc": 35,
+        "maxDepth": 3,
+        "cc": 21,
+        "cog": 39,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 0
+      },
+      "roP6TheaterJsonEscape": {
+        "ownLoc": 18,
+        "maxDepth": 2,
+        "cc": 10,
+        "cog": 11,
+        "switchCases": 0,
+        "ifLadder": 8,
+        "ternaryChain": 0
+      },
+      "parseRoP6TheaterDat": {
+        "ownLoc": 94,
+        "maxDepth": 5,
+        "cc": 45,
+        "cog": 86,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/core/vm.js": {
+      "numericOperate": {
+        "ownLoc": 23,
+        "maxDepth": 1,
+        "cc": 30,
+        "cog": 14,
+        "switchCases": 23,
+        "ifLadder": 0,
+        "ternaryChain": 1
+      },
+      "rop6HandleTalkChar": {
+        "ownLoc": 37,
+        "maxDepth": 0,
+        "cc": 9,
+        "cog": 15,
+        "switchCases": 0,
+        "ifLadder": 0,
+        "ternaryChain": 4
+      },
+      "rop6HandleTalentBand": {
+        "ownLoc": 43,
+        "maxDepth": 2,
+        "cc": 12,
+        "cog": 21,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "createRoP6Session": {
+        "ownLoc": 720,
+        "maxDepth": 1,
+        "cc": 19,
+        "cog": 19,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "runReserved": {
+        "ownLoc": 59,
+        "maxDepth": 2,
+        "cc": 35,
+        "cog": 15,
+        "switchCases": 27,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "scriptGoto": {
+        "ownLoc": 38,
+        "maxDepth": 3,
+        "cc": 21,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "runGameCaseQueries": {
+        "ownLoc": 105,
+        "maxDepth": 4,
+        "cc": 26,
+        "cog": 49,
+        "switchCases": 8,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/index.js": {
+      "startRoP6": {
+        "ownLoc": 1299,
+        "maxDepth": 6,
+        "cc": 69,
+        "cog": 149,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "paintPlayScene": {
+        "ownLoc": 137,
+        "maxDepth": 5,
+        "cc": 51,
+        "cog": 102,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop6FaPaintField": {
+        "ownLoc": 69,
+        "maxDepth": 3,
+        "cc": 54,
+        "cog": 65,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "rop6SurfacesFrame": {
+        "ownLoc": 59,
+        "maxDepth": 2,
+        "cc": 47,
+        "cog": 61,
+        "switchCases": 0,
+        "ifLadder": 7,
+        "ternaryChain": 2
+      },
+      "rop6ApplyOptionIntent": {
+        "ownLoc": 83,
+        "maxDepth": 2,
+        "cc": 45,
+        "cog": 37,
+        "switchCases": 18,
+        "ifLadder": 4,
+        "ternaryChain": 1
+      },
+      "rop6EnsurePlay": {
+        "ownLoc": 133,
+        "maxDepth": 2,
+        "cc": 11,
+        "cog": 15,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop6CheckpointLoad": {
+        "ownLoc": 17,
+        "maxDepth": 2,
+        "cc": 9,
+        "cog": 15,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "rop6EnterPlay": {
+        "ownLoc": 77,
+        "maxDepth": 3,
+        "cc": 43,
+        "cog": 54,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop6RecommendRoute": {
+        "ownLoc": 38,
+        "maxDepth": 4,
+        "cc": 15,
+        "cog": 20,
+        "switchCases": 0,
+        "ifLadder": 7,
+        "ternaryChain": 0
+      },
+      "rop6DcPoll": {
+        "ownLoc": 52,
+        "maxDepth": 4,
+        "cc": 32,
+        "cog": 60,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 1
+      },
+      "rop6CiEnsure": {
+        "ownLoc": 29,
+        "maxDepth": 2,
+        "cc": 14,
+        "cog": 17,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 3
+      },
+      "rop6CiIntent": {
+        "ownLoc": 72,
+        "maxDepth": 2,
+        "cc": 33,
+        "cog": 34,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop6HubTap": {
+        "ownLoc": 53,
+        "maxDepth": 3,
+        "cc": 34,
+        "cog": 32,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "rop6CollectionTap": {
+        "ownLoc": 28,
+        "maxDepth": 1,
+        "cc": 29,
+        "cog": 25,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop6InvenRoute": {
+        "ownLoc": 131,
+        "maxDepth": 4,
+        "cc": 43,
+        "cog": 65,
+        "switchCases": 10,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      },
+      "rop6PpAnswerChoiceAt": {
+        "ownLoc": 25,
+        "maxDepth": 2,
+        "cc": 32,
+        "cog": 28,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop6EpPublishScroll": {
+        "ownLoc": 5,
+        "maxDepth": 0,
+        "cc": 5,
+        "cog": 10,
+        "switchCases": 0,
+        "ifLadder": 0,
+        "ternaryChain": 4
+      },
+      "rop6EpPointerUp": {
+        "ownLoc": 50,
+        "maxDepth": 2,
+        "cc": 26,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "rop6PpHudTapAt": {
+        "ownLoc": 49,
+        "maxDepth": 4,
+        "cc": 41,
+        "cog": 64,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "rop6PpMenuOpen": {
+        "ownLoc": 37,
+        "maxDepth": 5,
+        "cc": 15,
+        "cog": 29,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop6PpMenuModeTapAt": {
+        "ownLoc": 56,
+        "maxDepth": 5,
+        "cc": 51,
+        "cog": 83,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 1
+      },
+      "rop6PpInvenHitsPublish": {
+        "ownLoc": 18,
+        "maxDepth": 5,
+        "cc": 20,
+        "cog": 40,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop6PpChoicePaint": {
+        "ownLoc": 72,
+        "maxDepth": 5,
+        "cc": 40,
+        "cog": 67,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop6VpfModePaint": {
+        "ownLoc": 16,
+        "maxDepth": 1,
+        "cc": 8,
+        "cog": 8,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 0
+      },
+      "rop6TxtOverlays": {
+        "ownLoc": 29,
+        "maxDepth": 2,
+        "cc": 26,
+        "cog": 27,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 0
+      },
+      "rop6MgPublish": {
+        "ownLoc": 52,
+        "maxDepth": 5,
+        "cc": 28,
+        "cog": 78,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 1
+      },
+      "rop6Vpf2PaintMg": {
+        "ownLoc": 110,
+        "maxDepth": 5,
+        "cc": 57,
+        "cog": 115,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 1
+      },
+      "rop6Vpf2PaintShopOp": {
+        "ownLoc": 30,
+        "maxDepth": 4,
+        "cc": 35,
+        "cog": 50,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "rop6MgPaint": {
+        "ownLoc": 75,
+        "maxDepth": 4,
+        "cc": 55,
+        "cog": 108,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 1
+      },
+      "rop6DpFrontierSlop": {
+        "ownLoc": 27,
+        "maxDepth": 4,
+        "cc": 27,
+        "cog": 45,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "rop6TlTapAt": {
+        "ownLoc": 35,
+        "maxDepth": 3,
+        "cc": 41,
+        "cog": 48,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "rop6TlPublish": {
+        "ownLoc": 25,
+        "maxDepth": 2,
+        "cc": 21,
+        "cog": 32,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 4
+      },
+      "rop6TlPaint": {
+        "ownLoc": 97,
+        "maxDepth": 4,
+        "cc": 71,
+        "cog": 132,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "onPointerUp": {
+        "ownLoc": 365,
+        "maxDepth": 6,
+        "cc": 153,
+        "cog": 283,
+        "switchCases": 0,
+        "ifLadder": 8,
+        "ternaryChain": 2
+      },
+      "paintTabQtePlan": {
+        "ownLoc": 28,
+        "maxDepth": 2,
+        "cc": 11,
+        "cog": 16,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "paintActionQtePlan": {
+        "ownLoc": 41,
+        "maxDepth": 3,
+        "cc": 24,
+        "cog": 50,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 3
+      },
+      "paintVerdictDimAndQte": {
+        "ownLoc": 23,
+        "maxDepth": 2,
+        "cc": 21,
+        "cog": 29,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "tickChallengeToast": {
+        "ownLoc": 43,
+        "maxDepth": 4,
+        "cc": 21,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "publishQteLiveAndNodes": {
+        "ownLoc": 29,
+        "maxDepth": 2,
+        "cc": 23,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "publishPlayTalkAndChoiceDatasets": {
+        "ownLoc": 26,
+        "maxDepth": 3,
+        "cc": 20,
+        "cog": 42,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 2
+      },
+      "publishPlayDatasets": {
+        "ownLoc": 36,
+        "maxDepth": 2,
+        "cc": 15,
+        "cog": 27,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 4
+      },
+      "frame": {
+        "ownLoc": 21,
+        "maxDepth": 4,
+        "cc": 18,
+        "cog": 46,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop6/render/collection-paint.js": {
+      "planRoP6CollectionPaint": {
+        "ownLoc": 100,
+        "maxDepth": 4,
+        "cc": 43,
+        "cog": 88,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "paintRoP6CollectionPlan": {
+        "ownLoc": 41,
+        "maxDepth": 4,
+        "cc": 22,
+        "cog": 39,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/render/cover.js": {
+      "update": {
+        "ownLoc": 35,
+        "maxDepth": 3,
+        "cc": 17,
+        "cog": 50,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "restore": {
+        "ownLoc": 20,
+        "maxDepth": 2,
+        "cc": 28,
+        "cog": 22,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/render/field.js": {
+      "createRoP6FieldView": {
+        "ownLoc": 68,
+        "maxDepth": 1,
+        "cc": 17,
+        "cog": 23,
+        "switchCases": 0,
+        "ifLadder": 0,
+        "ternaryChain": 3
+      },
+      "roP6FieldSpriteAreas": {
+        "ownLoc": 40,
+        "maxDepth": 2,
+        "cc": 28,
+        "cog": 26,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "roP6FieldHitTest": {
+        "ownLoc": 48,
+        "maxDepth": 4,
+        "cc": 26,
+        "cog": 35,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/render/inplay-art.js": {
+      "stepRoP6DialDigits": {
+        "ownLoc": 60,
+        "maxDepth": 5,
+        "cc": 38,
+        "cog": 61,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      },
+      "<anon>@roP6TalentVisible": {
+        "ownLoc": 31,
+        "maxDepth": 2,
+        "cc": 45,
+        "cog": 39,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "planRoP6PassDecodeWidgets": {
+        "ownLoc": 51,
+        "maxDepth": 4,
+        "cc": 32,
+        "cog": 40,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "paintRoP6InplayList": {
+        "ownLoc": 143,
+        "maxDepth": 5,
+        "cc": 44,
+        "cog": 92,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/render/inventory-painter.js": {
+      "invenPaintOps": {
+        "ownLoc": 93,
+        "maxDepth": 3,
+        "cc": 40,
+        "cog": 52,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/render/mission-paint.js": {
+      "paintRoP6MissionPlan": {
+        "ownLoc": 47,
+        "maxDepth": 4,
+        "cc": 22,
+        "cog": 43,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/render/options-paint.js": {
+      "optionOps": {
+        "ownLoc": 110,
+        "maxDepth": 3,
+        "cc": 32,
+        "cog": 45,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop6/render/paint.js": {
+      "roP6PortraitSlotTick": {
+        "ownLoc": 41,
+        "maxDepth": 3,
+        "cc": 29,
+        "cog": 42,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "paintRoP6CutOp": {
+        "ownLoc": 44,
+        "maxDepth": 1,
+        "cc": 29,
+        "cog": 26,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/render/popup-paint.js": {
+      "popupPaintOps": {
+        "ownLoc": 72,
+        "maxDepth": 3,
+        "cc": 27,
+        "cog": 34,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/render/scene.js": {
+      "planRoP6Scene": {
+        "ownLoc": 75,
+        "maxDepth": 3,
+        "cc": 53,
+        "cog": 80,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "paintRoP6Scene": {
+        "ownLoc": 93,
+        "maxDepth": 3,
+        "cc": 53,
+        "cog": 85,
+        "switchCases": 11,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop6/render/shop-paint.js": {
+      "planRoP6ShopMenu": {
+        "ownLoc": 124,
+        "maxDepth": 4,
+        "cc": 34,
+        "cog": 60,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/render/spritestate.js": {
+      "roP6SpriteSteadyAt": {
+        "ownLoc": 9,
+        "maxDepth": 1,
+        "cc": 12,
+        "cog": 21,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 5
+      }
+    },
+    "src/packs/rop6/render/summary-paint.js": {
+      "paintRoP6SummaryPlan": {
+        "ownLoc": 41,
+        "maxDepth": 4,
+        "cc": 22,
+        "cog": 39,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/render/text.js": {
+      "parseRoP6TagRuns": {
+        "ownLoc": 66,
+        "maxDepth": 3,
+        "cc": 21,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 1
+      },
+      "parseRoP6FaceMetrics": {
+        "ownLoc": 52,
+        "maxDepth": 5,
+        "cc": 22,
+        "cog": 43,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "roP6CalcLine": {
+        "ownLoc": 33,
+        "maxDepth": 4,
+        "cc": 17,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "<cb>@ranges.map": {
+        "ownLoc": 40,
+        "maxDepth": 3,
+        "cc": 15,
+        "cog": 25,
+        "switchCases": 0,
+        "ifLadder": 7,
+        "ternaryChain": 1
+      },
+      "planRoP6TypingFrame": {
+        "ownLoc": 30,
+        "maxDepth": 5,
+        "cc": 18,
+        "cog": 35,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/render/theater-paint.js": {
+      "planRoP6TheaterListRows": {
+        "ownLoc": 94,
+        "maxDepth": 3,
+        "cc": 52,
+        "cog": 76,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "planRoP6TheaterScreen": {
+        "ownLoc": 39,
+        "maxDepth": 3,
+        "cc": 40,
+        "cog": 60,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 3
+      },
+      "planRoP6TheaterPlayEvent": {
+        "ownLoc": 84,
+        "maxDepth": 1,
+        "cc": 63,
+        "cog": 1,
+        "switchCases": 63,
+        "ifLadder": 0,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop6/ui/audio-host.js": {
+      "dispose": {
+        "ownLoc": 49,
+        "maxDepth": 3,
+        "cc": 21,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop6/ui/collection.js": {
+      "routeRoP6CollectionIntent": {
+        "ownLoc": 89,
+        "maxDepth": 3,
+        "cc": 39,
+        "cog": 61,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/ui/costume.js": {
+      "mountRoP6CostumeScreen": {
+        "ownLoc": 171,
+        "maxDepth": 2,
+        "cc": 8,
+        "cog": 9,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "tapCostume": {
+        "ownLoc": 78,
+        "maxDepth": 4,
+        "cc": 32,
+        "cog": 62,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/ui/dialogue.js": {
+      "roP6ChoiceModel": {
+        "ownLoc": 20,
+        "maxDepth": 1,
+        "cc": 13,
+        "cog": 16,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "roP6DialogueSurface": {
+        "ownLoc": 14,
+        "maxDepth": 0,
+        "cc": 23,
+        "cog": 25,
+        "switchCases": 0,
+        "ifLadder": 0,
+        "ternaryChain": 3
+      }
+    },
+    "src/packs/rop6/ui/inventory-screen.js": {
+      "keyRoP6Inven": {
+        "ownLoc": 100,
+        "maxDepth": 3,
+        "cc": 38,
+        "cog": 62,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/ui/mission.js": {
+      "createRoP6MissionModel": {
+        "ownLoc": 138,
+        "maxDepth": 3,
+        "cc": 48,
+        "cog": 73,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      }
+    },
+    "src/packs/rop6/ui/screens.js": {
+      "roP6EpisodeRowsModel": {
+        "ownLoc": 189,
+        "maxDepth": 3,
+        "cc": 47,
+        "cog": 79,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 4
+      },
+      "mountRoP6EpisodeScreen": {
+        "ownLoc": 131,
+        "maxDepth": 3,
+        "cc": 17,
+        "cog": 20,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/ui/summary.js": {
+      "rop6AnchorAdjustPanel": {
+        "ownLoc": 70,
+        "maxDepth": 2,
+        "cc": 31,
+        "cog": 40,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/ui/talent-screen.js": {
+      "view": {
+        "ownLoc": 29,
+        "maxDepth": 0,
+        "cc": 10,
+        "cog": 16,
+        "switchCases": 0,
+        "ifLadder": 0,
+        "ternaryChain": 4
+      },
+      "<cb>@map#2": {
+        "ownLoc": 1,
+        "maxDepth": 0,
+        "cc": 4,
+        "cog": 6,
+        "switchCases": 0,
+        "ifLadder": 0,
+        "ternaryChain": 3
+      },
+      "stepCard": {
+        "ownLoc": 31,
+        "maxDepth": 4,
+        "cc": 36,
+        "cog": 51,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 0
+      },
+      "stepTalk": {
+        "ownLoc": 42,
+        "maxDepth": 5,
+        "cc": 35,
+        "cog": 58,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 0
+      }
+    },
+    "src/packs/rop6/ui/theater-editor-schema.js": {
+      "encodeRoP6TheaterDraft": {
+        "ownLoc": 40,
+        "maxDepth": 2,
+        "cc": 33,
+        "cog": 12,
+        "switchCases": 27,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "decodeRoP6TheaterScript": {
+        "ownLoc": 34,
+        "maxDepth": 2,
+        "cc": 33,
+        "cog": 12,
+        "switchCases": 27,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/ui/theater.js": {
+      "mountRoP6Theater": {
+        "ownLoc": 277,
+        "maxDepth": 3,
+        "cc": 25,
+        "cog": 42,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "composeRows": {
+        "ownLoc": 43,
+        "maxDepth": 2,
+        "cc": 30,
+        "cog": 43,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 1
+      },
+      "dispatchRow": {
+        "ownLoc": 58,
+        "maxDepth": 3,
+        "cc": 30,
+        "cog": 65,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 1
+      },
+      "tick": {
+        "ownLoc": 34,
+        "maxDepth": 3,
+        "cc": 28,
+        "cog": 27,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "tapPopup": {
+        "ownLoc": 57,
+        "maxDepth": 4,
+        "cc": 30,
+        "cog": 54,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 1
+      },
+      "pickerUp": {
+        "ownLoc": 45,
+        "maxDepth": 2,
+        "cc": 28,
+        "cog": 29,
+        "switchCases": 8,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "pickTouchRect": {
+        "ownLoc": 25,
+        "maxDepth": 4,
+        "cc": 27,
+        "cog": 41,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/packs/rop6/ui/transfer.js": {
+      "runExport": {
+        "ownLoc": 35,
+        "maxDepth": 3,
+        "cc": 23,
+        "cog": 39,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/platform/primitives/ftt-container.js": {
+      "decodeImageRgba": {
+        "ownLoc": 55,
+        "maxDepth": 4,
+        "cc": 20,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      }
+    },
+    "src/platform/primitives/lzma.js": {
+      "decodeCore": {
+        "ownLoc": 77,
+        "maxDepth": 3,
+        "cc": 23,
+        "cog": 53,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      }
+    },
+    "src/platform/primitives/raster565.js": {
+      "paintWidePart565": {
+        "ownLoc": 93,
+        "maxDepth": 4,
+        "cc": 29,
+        "cog": 49,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 3
+      }
+    },
+    "src/render/native-credits.js": {
+      "paintCreditsPlan": {
+        "ownLoc": 70,
+        "maxDepth": 4,
+        "cc": 38,
+        "cog": 53,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 1
+      }
+    },
+    "src/render/native-cursor.js": {
+      "resolveCursorMode": {
+        "ownLoc": 54,
+        "maxDepth": 3,
+        "cc": 33,
+        "cog": 58,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      }
+    },
+    "src/render/native-gameover.js": {
+      "gameOverPlan": {
+        "ownLoc": 97,
+        "maxDepth": 3,
+        "cc": 27,
+        "cog": 34,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 1
+      },
+      "paintGameOverPlan": {
+        "ownLoc": 82,
+        "maxDepth": 4,
+        "cc": 42,
+        "cog": 55,
+        "switchCases": 0,
+        "ifLadder": 8,
+        "ternaryChain": 1
+      }
+    },
+    "src/render/native-hud.js": {
+      "hitTestHudBottom": {
+        "ownLoc": 31,
+        "maxDepth": 3,
+        "cc": 39,
+        "cog": 53,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "planHudForSnapshot": {
+        "ownLoc": 37,
+        "maxDepth": 3,
+        "cc": 28,
+        "cog": 28,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/render/native-mask.js": {
+      "paintNativeMask": {
+        "ownLoc": 30,
+        "maxDepth": 3,
+        "cc": 19,
+        "cog": 42,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 5
+      }
+    },
+    "src/render/native-menu.js": {
+      "describeNativeMenuDraw": {
+        "ownLoc": 123,
+        "maxDepth": 3,
+        "cc": 43,
+        "cog": 63,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "paintNativeMenu": {
+        "ownLoc": 142,
+        "maxDepth": 6,
+        "cc": 71,
+        "cog": 164,
+        "switchCases": 0,
+        "ifLadder": 17,
+        "ternaryChain": 3
+      }
+    },
+    "src/render/native-network-menu.js": {
+      "networkMenuPlan": {
+        "ownLoc": 107,
+        "maxDepth": 2,
+        "cc": 36,
+        "cog": 45,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 1
+      },
+      "paintNetworkPlan": {
+        "ownLoc": 91,
+        "maxDepth": 4,
+        "cc": 52,
+        "cog": 77,
+        "switchCases": 0,
+        "ifLadder": 6,
+        "ternaryChain": 1
+      }
+    },
+    "src/render/native-secondary-menu.js": {
+      "keywordMenuPlan": {
+        "ownLoc": 103,
+        "maxDepth": 2,
+        "cc": 33,
+        "cog": 50,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 2
+      },
+      "paintPlan": {
+        "ownLoc": 102,
+        "maxDepth": 6,
+        "cc": 47,
+        "cog": 74,
+        "switchCases": 14,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/render/native-title-menu.js": {
+      "paintMenuPlan": {
+        "ownLoc": 47,
+        "maxDepth": 3,
+        "cc": 24,
+        "cog": 34,
+        "switchCases": 0,
+        "ifLadder": 7,
+        "ternaryChain": 0
+      },
+      "paintWrappedText": {
+        "ownLoc": 55,
+        "maxDepth": 3,
+        "cc": 28,
+        "cog": 41,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/render/renderer.js": {
+      "Renderer.paintMap": {
+        "ownLoc": 67,
+        "maxDepth": 4,
+        "cc": 20,
+        "cog": 52,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "Renderer.paintMapEffect": {
+        "ownLoc": 97,
+        "maxDepth": 4,
+        "cc": 62,
+        "cog": 108,
+        "switchCases": 0,
+        "ifLadder": 3,
+        "ternaryChain": 3
+      },
+      "Renderer.resolveSceneAssets": {
+        "ownLoc": 61,
+        "maxDepth": 1,
+        "cc": 32,
+        "cog": 33,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      },
+      "Renderer.paintComposedScene": {
+        "ownLoc": 164,
+        "maxDepth": 5,
+        "cc": 68,
+        "cog": 112,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/render/text.js": {
+      "resolveWidthProvider": {
+        "ownLoc": 30,
+        "maxDepth": 3,
+        "cc": 22,
+        "cog": 39,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/resources/assets.js": {
+      "inflateZlib": {
+        "ownLoc": 93,
+        "maxDepth": 6,
+        "cc": 33,
+        "cog": 89,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      },
+      "restorePackedOpaqueBlack": {
+        "ownLoc": 72,
+        "maxDepth": 3,
+        "cc": 39,
+        "cog": 52,
+        "switchCases": 0,
+        "ifLadder": 5,
+        "ternaryChain": 1
+      }
+    },
+    "src/resources/catalogs.js": {
+      "getByteColumn": {
+        "ownLoc": 53,
+        "maxDepth": 4,
+        "cc": 28,
+        "cog": 47,
+        "switchCases": 7,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/storage/cloud-saves.js": {
+      "cache": {
+        "ownLoc": 53,
+        "maxDepth": 4,
+        "cc": 19,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "refreshJournals": {
+        "ownLoc": 54,
+        "maxDepth": 5,
+        "cc": 34,
+        "cog": 62,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 0
+      },
+      "request": {
+        "ownLoc": 29,
+        "maxDepth": 3,
+        "cc": 12,
+        "cog": 28,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "<anon>@flush": {
+        "ownLoc": 60,
+        "maxDepth": 5,
+        "cc": 28,
+        "cog": 65,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/ui/account-session.js": {
+      "<cb>@then": {
+        "ownLoc": 40,
+        "maxDepth": 3,
+        "cc": 26,
+        "cog": 49,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 2
+      }
+    },
+    "src/ui/account.js": {
+      "render": {
+        "ownLoc": 50,
+        "maxDepth": 1,
+        "cc": 38,
+        "cog": 41,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 4
+      }
+    },
+    "src/ui/busy-frame.js": {
+      "capture": {
+        "ownLoc": 121,
+        "maxDepth": 3,
+        "cc": 70,
+        "cog": 78,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    },
+    "src/ui/gesture-gate.js": {
+      "up#2": {
+        "ownLoc": 46,
+        "maxDepth": 3,
+        "cc": 28,
+        "cog": 32,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/ui/native-acquisition.js": {
+      "isOrdinaryPopupAckEvent": {
+        "ownLoc": 39,
+        "maxDepth": 2,
+        "cc": 28,
+        "cog": 27,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      }
+    },
+    "src/ui/native-choice.js": {
+      "normalizeKey": {
+        "ownLoc": 55,
+        "maxDepth": 2,
+        "cc": 40,
+        "cog": 19,
+        "switchCases": 28,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "mountNativeChoiceLayer": {
+        "ownLoc": 95,
+        "maxDepth": 4,
+        "cc": 40,
+        "cog": 61,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/ui/native-gameover.js": {
+      "step": {
+        "ownLoc": 124,
+        "maxDepth": 3,
+        "cc": 36,
+        "cog": 48,
+        "switchCases": 0,
+        "ifLadder": 7,
+        "ternaryChain": 0
+      }
+    },
+    "src/ui/native-menu.js": {
+      "move": {
+        "ownLoc": 38,
+        "maxDepth": 3,
+        "cc": 26,
+        "cog": 36,
+        "switchCases": 0,
+        "ifLadder": 4,
+        "ternaryChain": 1
+      },
+      "confirm": {
+        "ownLoc": 92,
+        "maxDepth": 3,
+        "cc": 31,
+        "cog": 51,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "mountNativeMenuLayer": {
+        "ownLoc": 211,
+        "maxDepth": 4,
+        "cc": 92,
+        "cog": 167,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 4
+      },
+      "b.addEventListener('click')": {
+        "ownLoc": 18,
+        "maxDepth": 2,
+        "cc": 14,
+        "cog": 20,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      }
+    },
+    "src/ui/native-network-menu.js": {
+      "onKeyDown": {
+        "ownLoc": 23,
+        "maxDepth": 1,
+        "cc": 26,
+        "cog": 18,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/ui/native-phone-keys.js": {
+      "isPhoneKeyEvent": {
+        "ownLoc": 17,
+        "maxDepth": 1,
+        "cc": 26,
+        "cog": 20,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/ui/native-secondary-menu.js": {
+      "keywordKey": {
+        "ownLoc": 80,
+        "maxDepth": 3,
+        "cc": 48,
+        "cog": 60,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "keywordTouch": {
+        "ownLoc": 95,
+        "maxDepth": 4,
+        "cc": 40,
+        "cog": 58,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      }
+    },
+    "src/ui/native-terminal-host.js": {
+      "createTerminalReceipt": {
+        "ownLoc": 64,
+        "maxDepth": 2,
+        "cc": 39,
+        "cog": 37,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "isCurrentTerminalReceipt": {
+        "ownLoc": 56,
+        "maxDepth": 2,
+        "cc": 81,
+        "cog": 90,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 0
+      }
+    },
+    "src/ui/native-title-menu.js": {
+      "createNativeTitleMenu": {
+        "ownLoc": 173,
+        "maxDepth": 1,
+        "cc": 15,
+        "cog": 14,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "moveEnding": {
+        "ownLoc": 22,
+        "maxDepth": 1,
+        "cc": 9,
+        "cog": 17,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 3
+      },
+      "pressKey": {
+        "ownLoc": 89,
+        "maxDepth": 3,
+        "cc": 45,
+        "cog": 68,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 1
+      },
+      "touch": {
+        "ownLoc": 90,
+        "maxDepth": 4,
+        "cc": 36,
+        "cog": 51,
+        "switchCases": 0,
+        "ifLadder": 1,
+        "ternaryChain": 0
+      },
+      "onKeyDown": {
+        "ownLoc": 87,
+        "maxDepth": 3,
+        "cc": 52,
+        "cog": 57,
+        "switchCases": 0,
+        "ifLadder": 2,
+        "ternaryChain": 1
+      }
+    }
+  }
+}

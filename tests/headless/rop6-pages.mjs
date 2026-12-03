@@ -146,6 +146,7 @@ export const cases = [
               rop6Entry: d.rop6Entry ?? null,
               rop6Title: d.rop6Title ?? null,
               rop6Paint: d.rop6Paint ?? null,
+              rop6PaintLive: d.rop6PaintLive ?? null,
               rop6Fire: d.rop6Fire ?? null,
               rop6Play: d.rop6Play ?? null,
               rop6Text: d.rop6Text ?? null,
@@ -169,7 +170,13 @@ export const cases = [
         assert.ok(sw > 0 && sh > 0 && st.canvas.w === sw && st.canvas.h === sh, 'canvas mounts 1:1 to the live surface');
         assert.match(String(st.rop6Title), /^ready:16\/9\/9\/\d+$/, 'form 33 title art mounted');
         const [parts, pixels] = String(st.rop6Paint).split('/').map(Number);
-        assert.ok(parts >= 14 && pixels > 300000 && st.canvas.lit > 2000, `real container art painted on the built site: parts=${parts} srcPx=${pixels} lit=${st.canvas.lit}`);
+        const [liveParts] = String(st.rop6PaintLive || '0/0').split('/').map(Number);
+        // [p6-VPF] VPF3 splits title paint into 8 static memo calls (12 parts) +
+        // live touch/logo overpaint (3-4 parts, total >= 15; matches rop6-cases.mjs:470-473).
+        assert.ok(
+          parts === 12 && liveParts >= 3 && (parts + liveParts) >= 15 && pixels > 300000 && st.canvas.lit > 2000,
+          `real container art painted on the built site: staticParts=${parts} liveParts=${liveParts} srcPx=${pixels} lit=${st.canvas.lit}`,
+        );
         const a6 = [...a6Requests];
         ctx.record({ a6Count: a6.length, a6Sample: a6.slice(0, 8) });
         assert.ok(a6.every((n) => n.includes('/roomofprey/assets6/')), `every pack-6 fetch rides the /roomofprey/ subpath out of dist/ (saw: ${JSON.stringify(a6.slice(0, 6))})`);

@@ -1,8 +1,8 @@
 /** RoP4 ending-site census — VM-INDEPENDENT static map (never a VM, never a session).
  *
  * Reads ONLY the framed scenario bytes (`tests/fixtures/rop4-scenario/scenario.json`)
- * through the committed pure parsers (`src/game/rop4/scenario.js` decoder +
- * `src/game/rop4/cond.js` condition-chunk parser + `src/game/rop4/opcode.js`
+ * through the committed pure parsers (`src/packs/rop4/core/scenario.js` decoder +
+ * `src/packs/rop4/core/cond.js` condition-chunk parser + `src/packs/rop4/core/opcode.js`
  * constant tables) plus the served Ending catalog (`public/assets4/content.json`,
  * read as DATA, never executed), and derives per ending 0..39:
  *
@@ -76,13 +76,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadRoP4Scenario, decodeRoP4Function } from '../../../src/game/rop4/scenario.js';
-import { parseRoP4ConditionChunk } from '../../../src/game/rop4/cond.js';
+import { loadRoP4Scenario, decodeRoP4Function } from '../../../src/packs/rop4/core/scenario.js';
+import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
 import {
   ROP4_GEOMETRY,
   CONDITION_NAMES_ROP4,
   FUNCTION_WIDTHS_ROP4,
-} from '../../../src/game/rop4/opcode.js';
+} from '../../../src/packs/rop4/core/opcode.js';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 export const SCENARIO_FILE = path.join(HERE, '..', 'rop4-scenario', 'scenario.json');

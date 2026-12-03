@@ -8,7 +8,8 @@ import json, pathlib, collections, sys
 HERE = pathlib.Path(__file__).resolve().parents[4] / ".analysis" / "rop4" / "spec-endings"
 ROOT = HERE.parent
 RD = ROOT / "analysis" / "records"
-MAN = json.load(open(ROOT / "assets" / "manifest.json", encoding="utf-8"))
+with open(ROOT / "assets" / "manifest.json", encoding="utf-8") as _f:
+    MAN = json.load(_f)
 BYNAME = {r["name"]: r for r in MAN["records"]}
 
 WIDTHS = {
@@ -175,7 +176,8 @@ def main():
         s = out["idSites"].get(str(e), [])
         ex = [x for x in s if x["exact"] and x["status"] == "exact"]
         print(f"end{e:02d}: {len(s)} sites ({len(ex)} in exact-EOF chunks)")
-    json.dump(out, open(HERE / "_sites_raw.json", "w"), ensure_ascii=False, indent=1)
+    with open(HERE / "_sites_raw.json", "w", encoding="utf-8") as _f:
+        json.dump(out, _f, ensure_ascii=False, indent=1)
 
 
 if __name__ == "__main__":

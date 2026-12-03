@@ -20,6 +20,7 @@ ABI facts proven from the binary:
     @0xab4c0, GameImpl::dynamic_ctor @0x98b50);
   * the second global B is .got+0x270 (GameImpl::init_pointers @0x98db0).
 """
+from pathlib import Path as _Path
 import io
 import os
 import struct
@@ -27,6 +28,7 @@ import subprocess
 
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
+from uc_session import UcSession
 from unicorn import arm_const as A
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -61,7 +63,7 @@ class Guest4:
     HEAP_SIZE = 0x4000000
 
     def __init__(self):
-        raw = open(BIN, 'rb').read()
+        raw = _Path(BIN).read_bytes()
         self.raw = raw
         elf = ELFFile(io.BytesIO(raw))
         names = []
@@ -83,7 +85,7 @@ class Guest4:
             self.addr_name.setdefault(a, d)
         loads = [s for s in elf.iter_segments() if s['p_type'] == 'PT_LOAD']
         top = max(s['p_vaddr'] + s['p_memsz'] for s in loads)
-        self.uc = uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+        self.uc = uc = UcSession(UC_ARCH_ARM, UC_MODE_ARM)
         uc.mem_map(0, (top + 0xFFFF) & ~0xFFF)
         for seg in loads:
             uc.mem_write(seg['p_vaddr'], raw[seg['p_offset']:seg['p_offset'] + seg['p_filesz']])
@@ -261,5 +263,5 @@ class Guest4:
     def record_by_index(idx):
         for f in os.listdir(RECORDS):
             if f.startswith('%04d-' % idx):
-                return open(os.path.join(RECORDS, f), 'rb').read()
+                return _Path(os.path.join(RECORDS, f)).read_bytes()
         raise FileNotFoundError(idx)

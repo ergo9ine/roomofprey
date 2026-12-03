@@ -73,14 +73,14 @@ async function realTap(page, dx, dy, store = '__r6') {
  *  the costume screen. */
 async function buildAmBuyStage(page) {
   return page.evaluate(async ({ design }) => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const fmod = await import('/src/ui/rop6/forms.js');
-    const cos = await import('/src/ui/rop6/costume.js');
-    const pop = await import('/src/ui/rop6/popup.js');
-    const netm = await import('/src/game/rop6/net.js');
-    const cmod = await import('/src/render/rop6/costume.js');
-    const amod = await import('/src/render/rop6/assets.js');
-    const smod = await import('/src/render/rop6/sprite.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const fmod = await import('/src/packs/rop6/ui/forms.js');
+    const cos = await import('/src/packs/rop6/ui/costume.js');
+    const pop = await import('/src/packs/rop6/ui/popup.js');
+    const netm = await import('/src/packs/rop6/core/net.js');
+    const cmod = await import('/src/packs/rop6/render/costume.js');
+    const amod = await import('/src/packs/rop6/resources/assets.js');
+    const smod = await import('/src/packs/rop6/render/sprite.js');
     const res = await fetch('/assets6/containers/gameui.png');
     if (!res.ok) throw new Error(`rop6-am: cannot fetch gameui.png (${res.status})`);
     const bytes = new Uint8Array(await res.arrayBuffer());

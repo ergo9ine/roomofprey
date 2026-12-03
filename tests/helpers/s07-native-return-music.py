@@ -10,6 +10,11 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / '.analysis/native-audit/deps'), str(ROOT / '.analysis/rop1/unicorn-runtime')]
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
+import pathlib as _uc_pathlib, sys as _uc_sys
+_uc_audit = str(_uc_pathlib.Path(__file__).resolve().parents[2] / 'tools' / 'rop-audit')
+if _uc_audit not in _uc_sys.path:
+    _uc_sys.path.insert(0, _uc_audit)
+from uc_session import UcSession
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC
 
 # Use the checked-in APK, independent of the caller's cwd and PYTHONPATH.
@@ -31,7 +36,7 @@ CONTROL = {'timerCB', 'MainFrame_Render', 'MainFrame_ElementAt',
            'NetMenu_HideNotify', 'NetMenu_ShowNotify'}
 
 def trace(owner, route, page=1, resume=False):
-    cpu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+    cpu = UcSession(UC_ARCH_ARM, UC_MODE_ARM)
     cpu.mem_map(0, 0x400000)
     cpu.mem_map(0x60000000, 0x1000)
     cpu.mem_map(0x70000000, 0x100000)

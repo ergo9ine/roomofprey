@@ -1,15 +1,15 @@
 /** Test harness: a frame host over the node assets with the ported frame factories, driven by an oracle script. */
-import { createFrameHost } from '../../src/ui/rop4/framehost.js';
-import { createTitleFrame } from '../../src/ui/rop4/frames/title.js';
-import { createMenuFrame } from '../../src/ui/rop4/frames/menu.js';
-import { createGameStart } from '../../src/ui/rop4/frames/gamestart.js';
-import { createNewLoad } from '../../src/ui/rop4/frames/newload.js';
-import { createHelp } from '../../src/ui/rop4/frames/help.js';
-import { createOption } from '../../src/ui/rop4/frames/option.js';
-import { createSelSaveSlot } from '../../src/ui/rop4/frames/selsaveslot.js';
+import { createFrameHost } from '../../src/packs/rop4/ui/framehost.js';
+import { createTitleFrame } from '../../src/packs/rop4/ui/frames/title.js';
+import { createMenuFrame } from '../../src/packs/rop4/ui/frames/menu.js';
+import { createGameStart } from '../../src/packs/rop4/ui/frames/game-start.js';
+import { createNewLoad } from '../../src/packs/rop4/ui/frames/new-load.js';
+import { createHelp } from '../../src/packs/rop4/ui/frames/help.js';
+import { createOption } from '../../src/packs/rop4/ui/frames/option.js';
+import { createSelSaveSlot } from '../../src/packs/rop4/ui/frames/save-slot-select.js';
 import { makeDevice } from './rop4-ui-fs.js';
 import { nodeAssets, uiStringsDoc } from './rop4-ui-assets.js';
-import { createUiStrings } from '../../src/ui/rop4/uitext.js';
+import { createUiStrings } from '../../src/packs/rop4/ui/uitext.js';
 
 export const FACTORIES = { 0: createMenuFrame, 1: createTitleFrame, 10: createGameStart, 11: createNewLoad, 12: createNewLoad, 25: createHelp, 27: createOption, 28: createSelSaveSlot };
 
@@ -20,6 +20,7 @@ export function makeHost(extra = {}) {
   const host = createFrameHost({
     data: assets.uiData, sprites: assets.sprites, images: assets, strings: createUiStrings(uiStringsDoc()), factories: { ...FACTORIES, ...(extra.factories ?? {}) },
     services: { fs: device.fs, game: device.game, csv: device.csv, ...(extra.services ?? {}) },
+    patchPolicy: extra.patchPolicy ?? null,
   });
   device.attach(host);
   host.device = device;

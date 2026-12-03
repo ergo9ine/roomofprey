@@ -21,6 +21,11 @@ for _BASE in _BASES:
             sys.path.insert(0, str(_DEP))
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
+import pathlib as _uc_pathlib, sys as _uc_sys
+_uc_audit = str(_uc_pathlib.Path(__file__).resolve().parents[2] / 'tools' / 'rop-audit')
+if _uc_audit not in _uc_sys.path:
+    _uc_sys.path.insert(0, _uc_audit)
+from uc_session import UcSession
 from unicorn.arm_const import (
     UC_ARM_REG_LR,
     UC_ARM_REG_PC,
@@ -63,7 +68,7 @@ def run_case(
     corrupt_read=False,
     fail_write=False,
 ):
-    uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+    uc = UcSession(UC_ARCH_ARM, UC_MODE_ARM)
     uc.mem_map(0, 0x400000)
     uc.mem_map(0x60000000, 0x1000)
     uc.mem_map(0x70000000, 0x100000)

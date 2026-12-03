@@ -61,9 +61,11 @@ def mapfile_ids(b):
 
 
 def main():
-    sp = json.load(open(SP / 'sprites-parsed.json', encoding='utf-8'))['sprites']
+    with open(SP / 'sprites-parsed.json', encoding='utf-8') as _f:
+        sp = json.load(_f)['sprites']
     accepted = set(int(a) for a in sp)
-    m = json.load(open('.analysis/rop4/spec-scene/id-map.json', encoding='utf-8'))
+    with open('.analysis/rop4/spec-scene/id-map.json', encoding='utf-8') as _f:
+        m = json.load(_f)
     ids = {int(k): v for k, v in m['ids'].items()}
     fam = {}
     ok_maps = bad_maps = 0

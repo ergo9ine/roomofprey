@@ -25,7 +25,7 @@
  * pointer dispatch lives in `src/app.js`. Nothing here touches the
  * VM, storage, menus, or controllers.
  */
-import { applyAnchor } from './anchors.js';
+import { applyAnchor } from '../platform/primitives/anchors.js';
 
 export const HUD_LOGICAL_W = 240;
 export const HUD_LOGICAL_H = 400;
@@ -677,6 +677,32 @@ export const ROP2_HUD_IDLE_ZONES = Object.freeze([
   { x0: 200, x1: 240, y0: 384, y1: 400, key: 'CLR', action: 'notebook' },
 ]);
 
+/** Live RoP2 idle bottom hit zones (GameFrame_selectQuickMenu @0x42cbc &
+ *  GameFrame_checkTouchPoint @0x42e5c), returning ROP2_HUD_IDLE_ZONES at 240x400. */
+export function rop2HudIdleZones(lcdW = 240, lcdH = 400) {
+  const w = lcdW | 0;
+  const h = lcdH | 0;
+  if (w === 240 && h === 400) return ROP2_HUD_IDLE_ZONES;
+  const cx = w >> 1;
+  const qx0 = cx - 0x4b; // (CX - 0x44) - 7
+  const qy0 = h - 35; // (H - 0x1c) - 7
+  const qy1 = h - 5;
+  const quickKeys = [
+    { key: '1', action: 'cursor-reset' },
+    { key: '3', action: 'item-menu' },
+    { key: '7', action: 'short-menu' },
+    { key: '9', action: 'short-menu' },
+    { key: '0', action: 'quicksave' },
+  ];
+  return Object.freeze([
+    ...quickKeys.map((entry, i) => ({
+      x0: qx0 + i * 30, x1: qx0 + (i + 1) * 30, y0: qy0, y1: qy1, ...entry,
+    })),
+    { x0: 0, x1: 27, y0: h - 16, y1: h, key: '*', action: 'situ-event', situGated: true },
+    { x0: w - 40, x1: w, y0: h - 16, y1: h, key: 'CLR', action: 'notebook' },
+  ]);
+}
+
 /** Event-owner softkey zones (EventMgr_checkTouchPoint 0x39b04 →
  *  MainFrame_checkPointSoftKey 0x5bb2c, @0x5baa0-0x5babc): the rects are
  *  _lcdG-DERIVED — SoftKey2 x0=W-42, y0=H-17, w=40, h=15 (numerically
@@ -709,6 +735,7 @@ export const ROP2_HUD_DESCRIPTOR = Object.freeze({
   quickRow: ROP2_HUD_QUICK_ROW,
   letterboxBands: ROP2_HUD_LETTERBOX_BANDS,
   idleZones: ROP2_HUD_IDLE_ZONES,
+  idleZonesOf: rop2HudIdleZones,
   eventZones: ROP2_HUD_EVENT_ZONES, // reference instance — live reads use eventZonesOf
   eventZonesOf: rop2HudEventZones,
 });
@@ -753,10 +780,13 @@ export const ROP1_HUD_DESCRIPTOR = Object.freeze({
  * _isSituOn byte (0 = the '*' zone is inert and taps fall through).
  * Outside all zones null — RoP2 never consumes band gaps. Pure.
  */
-export function hitTestRoP2IdleBottom(x, y, hud = ROP2_HUD_DESCRIPTOR, { situOn = false } = {}) {
+export function hitTestRoP2IdleBottom(x, y, hud = ROP2_HUD_DESCRIPTOR, { situOn = false, lcdW, lcdH } = {}) {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-  if (y < hud.idleZones[0].y0 || y > hud.idleZones[hud.idleZones.length - 1].y1) return null;
-  for (const zone of hud.idleZones) {
+  const zones = lcdW !== undefined || lcdH !== undefined
+    ? (typeof hud?.idleZonesOf === 'function' ? hud.idleZonesOf(lcdW ?? 240, lcdH ?? 400) : rop2HudIdleZones(lcdW ?? 240, lcdH ?? 400))
+    : hud.idleZones;
+  if (y < zones[0].y0 || y > zones[zones.length - 1].y1) return null;
+  for (const zone of zones) {
     if (zone.situGated && situOn !== true) continue;
     if (x >= zone.x0 && x <= zone.x1 && y >= zone.y0 && y <= zone.y1) {
       return { key: zone.key, action: zone.action };

@@ -36,8 +36,8 @@ import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { decodeContainer, decodeChild } from '../src/render/rop4/image-codec.js';
-import { parseRoP4SpriteDef } from '../src/render/rop4/spritedef.js';
+import { decodeContainer, decodeChild } from '../src/packs/rop4/render/image-codec.js';
+import { parseRoP4SpriteDef } from '../src/packs/rop4/render/spritedef.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ANALYSIS_MANIFEST = join(ROOT, '.analysis', 'rop4', 'assets', 'manifest.json');

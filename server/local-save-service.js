@@ -1,14 +1,16 @@
+// @ts-check
 /** Local development only. Hosted identity and D1 remain owned by Sites. */
-import { randomBytes, createHash } from 'node:crypto';
-import { mkdir, readdir, readFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { randomBytes } from 'node:crypto';
+import { join, resolve } from 'node:path';
+import { Worker } from 'node:worker_threads';
 import { handleSaveApi, SAVE_API_LIMITS } from './save-api.js';
+import { AUTH_PATHS, safeReturnTo } from './lib/http-redirect.js';
 
-const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const ROOT = resolve(import.meta.dirname, '..');
+const SQLITE_WORKER_URL = new URL('./lib/sqlite-worker.js', import.meta.url);
+const MIGRATION_DIR = join(import.meta.dirname, 'migrations');
 const COOKIE = 'rop_local_save_session';
 const SESSION_MS = 24 * 60 * 60 * 1000;
-const AUTH_PATHS = new Set(['/signin-with-chatgpt', '/signout-with-chatgpt', '/callback']);
 export const LOCAL_SAVE_USER = Object.freeze({ id: 'local_rop_player', email: 'player@sites.test', name: 'Local player' });
 
 function jsonError(code, status, headers = {}) {
@@ -32,17 +34,6 @@ function loopbackUrl(req) {
   } catch { return null; }
 }
 
-function returnPath(url) {
-  const candidate = url.searchParams.get('return_to') ?? '/';
-  if (!candidate.startsWith('/') || candidate.startsWith('//') || candidate.length > 2048
-    || /[\\\u0000-\u001f\u007f]/.test(candidate)) return '/';
-  try {
-    const target = new URL(candidate, url.origin);
-    if (target.origin !== url.origin || AUTH_PATHS.has(target.pathname)) return '/';
-    return `${target.pathname}${target.search}${target.hash}`;
-  } catch { return '/'; }
-}
-
 function cookieToken(req) {
   const values = String(req.headers.cookie ?? '').split(';').map((part) => part.trim());
   const found = values.filter((part) => part.startsWith(`${COOKIE}=`));
@@ -57,72 +48,182 @@ async function send(res, response) {
   res.end(body);
 }
 
-async function limitedBody(req) {
-  const length = req.headers['content-length'];
-  if (length && Number(length) > SAVE_API_LIMITS.bodyBytes) throw new RangeError('body_too_large');
-  const chunks = [];
-  let bytes = 0;
-  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
-    bytes += chunk.byteLength;
-    if (bytes > SAVE_API_LIMITS.bodyBytes) throw new RangeError('body_too_large');
-    chunks.push(chunk);
+/** Stream Node HTTP request body directly into a bounded Web ReadableStream
+ *  (zero intermediate Buffer.concat copy) so save-api.js decodes it in one pass. */
+function boundedRequestStream(req, limitBytes) {
+  const lengthHeader = req.headers['content-length'];
+  if (lengthHeader && Number(lengthHeader) > limitBytes) {
+    throw new RangeError('body_too_large');
   }
-  return Buffer.concat(chunks, bytes);
+  let bytes = 0;
+  let iterator = null;
+  return new ReadableStream({
+    start() {
+      iterator = req[Symbol.asyncIterator]();
+    },
+    async pull(controller) {
+      try {
+        const { done, value } = await iterator.next();
+        if (done) {
+          controller.close();
+          return;
+        }
+        const chunk = value instanceof Uint8Array ? value : Buffer.from(value);
+        bytes += chunk.byteLength;
+        if (bytes > limitBytes) {
+          // Drain remaining upload without buffering so the client receives 413 cleanly.
+          req.resume();
+          controller.error(new RangeError('body_too_large'));
+          return;
+        }
+        controller.enqueue(chunk);
+      } catch (error) {
+        controller.error(error);
+      }
+    },
+    cancel() {
+      req.resume();
+    },
+  });
 }
 
-async function openDatabase(path) {
-  const { DatabaseSync } = await import('node:sqlite');
-  if (path !== ':memory:') await mkdir(dirname(path), { recursive: true });
-  const sqlite = new DatabaseSync(path);
-  try {
-    sqlite.exec('PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA journal_mode = WAL;');
-    sqlite.exec('CREATE TABLE IF NOT EXISTS local_save_migrations (name TEXT PRIMARY KEY, sha256 TEXT NOT NULL, applied_at TEXT NOT NULL)');
-    const migrationDir = fileURLToPath(new URL('./migrations/', import.meta.url));
-    for (const name of (await readdir(migrationDir)).filter((file) => /^\d[^/\\]*\.sql$/.test(file)).sort()) {
-      const sql = await readFile(join(migrationDir, name), 'utf8');
-      const checksum = createHash('sha256').update(sql).digest('hex');
-      const applied = sqlite.prepare('SELECT sha256 FROM local_save_migrations WHERE name = ?').get(name);
-      if (applied) {
-        if (applied.sha256 !== checksum) throw new Error(`Previously applied local migration changed: ${name}`);
-        continue;
+async function openDatabase(databasePath) {
+  const worker = new Worker(SQLITE_WORKER_URL, {
+    workerData: { databasePath, migrationDir: MIGRATION_DIR },
+  });
+  let nextId = 1;
+  const pending = new Map();
+  let closed = false;
+
+  const rejectAllPending = (err) => {
+    for (const entry of pending.values()) entry.reject(err);
+    pending.clear();
+  };
+
+  await new Promise((resolveReady, rejectReady) => {
+    const onMessage = (msg) => {
+      if (msg.type === 'ready') {
+        worker.off('message', onMessage);
+        worker.off('error', onError);
+        worker.off('exit', onExit);
+        resolveReady();
+      } else if (msg.type === 'init-error') {
+        worker.off('message', onMessage);
+        worker.off('error', onError);
+        worker.off('exit', onExit);
+        rejectReady(new Error(msg.message));
       }
-      sqlite.exec('BEGIN IMMEDIATE');
-      try {
-        sqlite.exec(sql);
-        sqlite.prepare('INSERT INTO local_save_migrations (name, sha256, applied_at) VALUES (?, ?, ?)').run(name, checksum, new Date().toISOString());
-        sqlite.exec('COMMIT');
-      } catch (error) { sqlite.exec('ROLLBACK'); throw error; }
+    };
+    const onError = (err) => {
+      worker.off('message', onMessage);
+      worker.off('exit', onExit);
+      rejectReady(err);
+    };
+    const onExit = (code) => {
+      worker.off('message', onMessage);
+      worker.off('error', onError);
+      rejectReady(new Error(`SQLite worker exited early (${code})`));
+    };
+    worker.on('message', onMessage);
+    worker.once('error', onError);
+    worker.once('exit', onExit);
+  });
+
+  worker.on('message', (msg) => {
+    const entry = pending.get(msg.id);
+    if (!entry) return;
+    pending.delete(msg.id);
+    if (msg.ok) entry.resolve(msg.results);
+    else entry.reject(new Error(msg.message || 'SQLite worker error'));
+  });
+  worker.on('error', (err) => {
+    rejectAllPending(err);
+  });
+  worker.on('exit', (code) => {
+    if (!closed) rejectAllPending(new Error(`SQLite worker exited unexpectedly (${code})`));
+  });
+
+  const invoke = (payload) => new Promise((resolveOp, rejectOp) => {
+    if (closed) {
+      rejectOp(new Error('Database closed'));
+      return;
     }
-  } catch (error) { sqlite.close(); throw error; }
+    const id = nextId;
+    nextId += 1;
+    pending.set(id, { resolve: resolveOp, reject: rejectOp });
+    worker.postMessage({ id, ...payload });
+  });
+
   return {
     prepare(sql) {
       return {
-        sql, values: [],
+        sql,
+        values: [],
         bind(...values) { this.values = values; return this; },
-        async all() { return { success: true, results: sqlite.prepare(sql).all(...this.values) }; },
+        async all() {
+          const results = await invoke({ type: 'all', sql, values: this.values });
+          return { success: true, results };
+        },
       };
     },
     async batch(statements) {
-      sqlite.exec('BEGIN IMMEDIATE');
-      try {
-        const results = statements.map(({ sql, values }) => ({
-          success: true, meta: { changes: Number(sqlite.prepare(sql).run(...values).changes) },
-        }));
-        sqlite.exec('COMMIT');
-        return results;
-      } catch (error) { sqlite.exec('ROLLBACK'); throw error; }
+      return invoke({
+        type: 'batch',
+        statements: statements.map(({ sql, values }) => ({ sql, values })),
+      });
     },
-    close() { sqlite.close(); },
+    close() {
+      if (closed) return;
+      closed = true;
+      rejectAllPending(new Error('Database closed'));
+      try {
+        const ack = new SharedArrayBuffer(4);
+        const view = new Int32Array(ack);
+        worker.postMessage({ type: 'close', ack });
+        Atomics.wait(view, 0, 0, 2000);
+      } catch {
+        /* expected: fallback directly to worker termination if worker already exited */
+      }
+      worker.terminate().catch(() => {
+        // Ignore already-exited worker.
+      });
+    },
   };
 }
 
-/** Persistent local DB, with opt-in mock identity independent of request headers. */
+/**
+ * Persistent local DB, with opt-in mock identity independent of request headers.
+ * @param {{
+ *   databasePath?: string,
+ *   enableMockAuth?: boolean,
+ *   handleSignals?: boolean,
+ * }} [options]
+ */
 export async function createLocalSaveService(options = {}) {
   const databasePath = options.databasePath ?? process.env.ROP_LOCAL_SAVE_DB ?? join(ROOT, '.analysis', 'local-saves', 'saves.sqlite');
   const enableMockAuth = options.enableMockAuth ?? process.env.ROP_LOCAL_AUTH === '1';
   const db = await openDatabase(databasePath === ':memory:' ? databasePath : resolve(databasePath));
   const sessions = new Map();
   let closed = false;
+
+  const closeService = () => {
+    if (closed) return;
+    closed = true;
+    for (const [sig, handler] of signalHandlers) process.off(sig, handler);
+    signalHandlers.clear();
+    sessions.clear();
+    db.close();
+  };
+
+  const signalHandlers = new Map();
+  if (options.handleSignals) {
+    for (const sig of ['SIGINT', 'SIGTERM']) {
+      const handler = () => closeService();
+      signalHandlers.set(sig, handler);
+      process.once(sig, handler);
+    }
+  }
+
   return {
     databasePath,
     async handleRequest(req, res) {
@@ -147,7 +248,7 @@ export async function createLocalSaveService(options = {}) {
           sessions.set(token, Date.now() + SESSION_MS);
           cookie = `${COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_MS / 1000}`;
         } else cookie = `${COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`;
-        await send(res, new Response(null, { status: 302, headers: { Location: returnPath(url), 'Set-Cookie': cookie, 'Cache-Control': 'no-store' } }));
+        await send(res, new Response(null, { status: 302, headers: { Location: safeReturnTo(url), 'Set-Cookie': cookie, 'Cache-Control': 'no-store' } }));
         return true;
       }
       try {
@@ -163,9 +264,14 @@ export async function createLocalSaveService(options = {}) {
           headers.set('oai-authenticated-user-email', LOCAL_SAVE_USER.email);
           headers.set('oai-authenticated-user-full-name', LOCAL_SAVE_USER.name);
         }
-        const body = req.method === 'PUT' ? await limitedBody(req) : undefined;
-        const request = new Request(url, { method: req.method, headers, ...(body === undefined ? {} : { body }) });
+        const bodyStream = req.method === 'PUT' ? boundedRequestStream(req, SAVE_API_LIMITS.bodyBytes) : undefined;
+        const request = new Request(url, {
+          method: req.method,
+          headers,
+          ...(bodyStream === undefined ? {} : { body: bodyStream, duplex: 'half' }),
+        });
         let response = await handleSaveApi(request, { DB: db });
+        if (req.method === 'PUT' && !req.complete) req.resume();
         if (!enableMockAuth && pathname === '/api/session' && response.status === 200) {
           const session = await response.json();
           response = new Response(JSON.stringify({ ...session, loginUrl: null, logoutUrl: null }), {
@@ -183,11 +289,6 @@ export async function createLocalSaveService(options = {}) {
       }
       return true;
     },
-    close() {
-      if (closed) return;
-      closed = true;
-      sessions.clear();
-      db.close();
-    },
+    close: closeService,
   };
 }

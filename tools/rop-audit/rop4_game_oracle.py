@@ -53,7 +53,8 @@ class Game:
             o.step(2)
             o.change_frame(1, 2)
             o.step(1)
-            self.restore(pickle.load(open(snap_path, 'rb')))
+            with open(snap_path, 'rb') as _f:
+                self.restore(pickle.load(_f))
             return self
         o.step(2)
         o.change_frame(1, 2)
@@ -69,7 +70,8 @@ class Game:
         for _ in range(30):
             o.step(1)
         if snap_path:
-            pickle.dump(self.snapshot(), open(snap_path, 'wb'))
+            with open(snap_path, 'wb') as _f:
+                pickle.dump(self.snapshot(), _f)
         return self
 
     def snapshot(self):

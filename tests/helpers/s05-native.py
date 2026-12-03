@@ -7,74 +7,29 @@ import sys
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
-# Explicit local dependency discovery also works with Python -I and no PYTHONPATH.
-sys.path[:0] = [str(ROOT / '.analysis/native-audit/deps'), str(ROOT / '.analysis/rop1/unicorn-runtime')]
-from elftools.elf.elffile import ELFFile
-from elftools.elf.relocation import RelocationSection
-from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
-from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_PC, UC_ARM_REG_SP, UC_ARM_REG_LR
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'lib'))
+from unicorn_arm_guest import ArmElfGuest, read_apk_member
+from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2
 
 
-class CPU:
+class CPU(ArmElfGuest):
     def __init__(self):
-        with zipfile.ZipFile(ROOT / 'roomofprey1_64bit_v6.apk') as apk:
-            self.elf = ELFFile(io.BytesIO(apk.read('assets/guest/libroomofprey1.arm32')))
-        self.symbols = {s.name: s for sec in self.elf.iter_sections()
-                        if sec['sh_type'] in ('SHT_DYNSYM', 'SHT_SYMTAB')
-                        for s in sec.iter_symbols() if s.name}
-        self.uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
-        self.uc.mem_map(0, 0x200000)
-        for seg in self.elf.iter_segments():
-            if seg['p_type'] == 'PT_LOAD':
-                self.uc.mem_write(seg['p_vaddr'], seg.data())
-        # Base is zero: R_ARM_RELATIVE addends are already correct.
-        for sec in self.elf.iter_sections():
-            if not isinstance(sec, RelocationSection):
-                continue
-            symbols = self.elf.get_section(sec['sh_link'])
-            for rel in sec.iter_relocations():
-                at, kind = rel['r_offset'], rel['r_info_type']
-                symbol = symbols.get_symbol(rel['r_info_sym'])
-                if kind in (21, 22) and symbol['st_shndx'] != 'SHN_UNDEF':
-                    self.w(at, symbol['st_value'])
-                elif kind == 2 and symbol['st_shndx'] != 'SHN_UNDEF':
-                    self.w(at, self.r(at) + symbol['st_value'])
-        self.uc.mem_map(0x10000000, 0x100000)
-        self.uc.mem_map(0x20000000, 0x100000)
-        self.uc.mem_map(0x30000000, 0x1000)
-        self.hooks = {}
-        self.uc.hook_add(UC_HOOK_CODE, self.hook)
+        super().__init__(
+            read_apk_member(ROOT / 'roomofprey1_64bit_v6.apk', 'assets/guest/libroomofprey1.arm32'),
+            install_dispatch_hook=True,
+        )
 
     def addr(self, name):
-        return self.symbols[name]['st_value']
+        return self.sym(name)
 
     def r(self, at):
-        return struct.unpack('<I', self.uc.mem_read(at, 4))[0]
+        return self.read_u32(at)
 
     def w(self, at, value):
-        self.uc.mem_write(at, struct.pack('<I', value & 0xffffffff))
-
-    def hook(self, uc, at, size, unused):
-        if at in self.hooks:
-            self.hooks[at](self)
-
-    def ret(self, value=0):
-        self.uc.reg_write(UC_ARM_REG_R0, value & 0xffffffff)
-        self.uc.reg_write(UC_ARM_REG_PC, self.uc.reg_read(UC_ARM_REG_LR))
+        self.write_u32(at, value)
 
     def call(self, name, args=()):
-        sp = 0x200ff000
-        for i, value in enumerate(args):
-            if i < 4:
-                self.uc.reg_write([UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3][i], value & 0xffffffff)
-            else:
-                self.w(sp + (i - 4) * 4, value)
-        self.uc.reg_write(UC_ARM_REG_SP, sp)
-        self.uc.reg_write(UC_ARM_REG_LR, 0x30000000)
-        self.uc.emu_start(self.addr(name), 0x30000000, timeout=1000000, count=100000)
-        if self.uc.reg_read(UC_ARM_REG_PC) != 0x30000000:
-            raise RuntimeError(f'{name} did not return')
-        return self.uc.reg_read(UC_ARM_REG_R0)
+        return super().call(name, *args)
 
 
 def foot_direction(zero_step=False):

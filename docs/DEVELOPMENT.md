@@ -1,25 +1,52 @@
 # 개발·검사 안내
 
-## 실행
+## 실행 및 빌드
 
-Node.js 요구사항은 `^22.13.0 || >=24`다. 명령 정의는 [package.json](../package.json)이 기준이다.
+Node.js 요구사항은 `^22.13.0 || >=24`다. 명령 정의는 [package.json](../package.json)과 통합 QA 게이트 [scripts/qa-gate.mjs](../scripts/qa-gate.mjs)가 기준이다.
 
 ```powershell
 npm ci
 npm run dev
 ```
 
-개발 서버 기본 주소는 `http://127.0.0.1:4180`이며 ROP1은 `/?game=1`로 연다. `PORT` 환경변수로 포트를 변경할 수 있다. 의존성이 준비된 작업트리에서는 설치를 반복할 필요가 없다.
+개발 서버 기본 주소는 `http://127.0.0.1:4180`이며 `src/`의 원본 ESM을 직접 서빙한다. 작품별 진입은 `/?game=1` ~ `/?game=6`, 시리즈 선택 화면은 `/` 또는 `/?select=1`, 진단 모드는 `/?inspect=1`이다. `PORT` 환경변수로 포트를 변경할 수 있다. 의존성이 준비된 작업트리에서는 설치를 반복할 필요가 없다.
+
+### 정적 빌드 (`esbuild@0.28.2`) 및 서브패스 미리보기
+
+```powershell
+npm run build
+npm run preview:pages -- --strict-subpath
+```
+
+- `npm run build`([scripts/build.mjs](../scripts/build.mjs))는 `devDependencies`의 공식 `esbuild@0.28.2`를 직접 호출해 병렬 I/O(`~11.9 s`)로 정적 번들을 생성한다. 레거시 `$ROP_ESBUILD`·`--no-bundle` 폴백과 중복 `dist/src/` 통복사는 영구 폐지되었다.
+- 생성 산출물: `dist/b/*.js`(엔트리 + 팩 6 디코드 워커 + 6개 팩별 독립 지연 청크), 스탬프된 `dist/sw.js`, 재작성된 `dist/index.html`, `dist/assets6/manifest.boot.json`, 통합 `dist/pack-manifest.v2.json`(`rop.pack-manifest/2`, 전 6팩 파일별 SHA-256·부트 프로젝션·배포 메타데이터; 추적 봉인 `public/assets*/manifest.json` 무수정).
+- `< 1 GiB` 웹 배포 프로파일 (추적 `public/assets6/audio/` 잘린 컨텐츠 587곡 삭제 `0`건):
+  - `node scripts/build.mjs --packs=1,2,3,4,5,6 --audio=core` (`1,041.28 MB` / `1 GiB` `SITE_LIMIT`의 `96.98%`)
+  - 지원 플래그: `--packs=1..6`, `--audio=all|reachable|core|none`.
+- `npm run preview:pages`([scripts/preview-pages.mjs](../scripts/preview-pages.mjs))는 기본 포트 `4181`(`PAGES_PORT` 또는 `PORT`로 변경 가능)에서 `dist/`를 서빙한다. `--strict-subpath` 옵션을 주면 `/roomofprey/` 하위만 서빙하고 루트 `/`는 `404`를 반환한다.
+
+### 주요 검증 명령어
 
 | 명령 | 용도 |
 |---|---|
-| `npm test` | `tests/*.test.js` 실행 |
-| `node --test tests/room-touch-input.test.js` | 영향받은 파일을 지정한 검사 예시 |
-| `npm run assets:verify` | 추출 자산 검증 |
-| `npm run test:extract` | Python 추출기 검사; 필요한 로컬 APK는 별도 준비 |
-| `npm run qa:static` | 정적 QA |
-| `npm run build` | `dist/` 빌드 |
-| `npm run preview:pages` | 기본 포트 4181에서 빌드 미리보기 |
+| `npm test` | 통합 추적 JS 테스트 전체 실행 (`279`파일, `22,844+` 런타임 TAP 테스트 / `19,253` 정적 블록 / `140,252` 정적 어서션) |
+| `node --test tests/unit/platform/platform-shell-host.test.js` | 영향받은 통합 테스트 파일만 선택 실행하는 예시 |
+| `npm run test:shared` | 공용 플랫폼·인프라 고속 순수 JS 테스트 (T1) |
+| `npm run test:pack1:fast` ~ `test:pack6:fast` | 팩 1~6 고속 순수 JS 단위 테스트 (T1, 무음 skip 0건) |
+| `npm run test:pack1` ~ `test:pack6` | 팩별 전체 단위 테스트 (T2) |
+| `npm run test:native` / `test:audit-tools` / `test:python` | 네이티브 연동 JS / 감사 도구 / 전체 14개 Python 테스트 (T3) |
+| `npm run test:extract` | Python 추출기 테스트 (`tests/python/test_extract_assets.py`, 로컬 APK 필요) |
+| `npm run qa:static` | ESLint + 스트리밍 AST 링크/DAG + 자산 스키마 검사 |
+| `npm run qa:static -- --complexity-strict` | 정적 검사 + 복잡도 하향 래칫 (`maxDepth <= 6`, 회귀 0건) |
+| `npm run qa:standards` | 코딩 표준 게이트 ([eslint.standards.config.mjs](../eslint.standards.config.mjs)) |
+| `npm run typecheck` | Zero-dep TypeScript 타입 검사 ([tsconfig.check.json](../tsconfig.check.json)) |
+| `npm run check:py-resources` | Python 파일·Unicorn 컨텍스트 매니저 자원 누수 검사 |
+| `npm run qa:quick` / `qa:regression` / `qa:release` | 통합 멀티팩 QA 게이트 프리셋 (`T0`–`T4`, 목록: `node scripts/qa-gate.mjs --list`) |
+| `npm run assets:verify` | 추출 자산 무결성 검증 (APK 불필요) |
+| `npm run kb:build` / `kb:query` / `kb:verify` | 6-APK 역공학 참조 KB 빌드·조회·완결성 검증 ([tools/apk-kb/](../tools/apk-kb/)) |
+| `npm run diff:pack1 -- --cursor-camera` | 원본 ARM32와 Pack 1 웹 VM에서 커서·카메라 상태 대조 ([하네스](../tools/diff-harness/cli.mjs)) |
+| `npm run diff:pack1 -- --native-replay` ~ `diff:pack4 -- --native-replay` | ARM32 입력 재생의 결정성 검사 |
+| `npm run build` / `npm run preview:pages -- --strict-subpath` | 정본 `esbuild` 정적 빌드 및 `/roomofprey/` 엄격 서브패스 미리보기 |
 
 Python 호출은 [scripts/run-python.mjs](../scripts/run-python.mjs)를 사용한다. 필요한 경우 `ROOMOFPREY_PYTHON`으로 실행 파일을 지정한다. 빌드·로컬 미리보기 성공은 공개 배포 확인과 별개다.
 
@@ -27,33 +54,34 @@ Python 호출은 [scripts/run-python.mjs](../scripts/run-python.mjs)를 사용�
 
 | 경로 | 역할 |
 |---|---|
-| [public/index.html](../public/index.html), [src/entry.js](../src/entry.js) | 웹 진입점과 작품 선택 |
-| [src/game/registry.js](../src/game/registry.js) | 게임 팩 등록 |
-| [src/app.js](../src/app.js) | 앱 초기화, 공개 입력, 게임·메뉴 연결 |
-| [src/game](../src/game/) | VM, 게임 상태, 플레이어 동작 |
-| [src/minigames](../src/minigames/) | 미니게임 상태·제어·표시 |
-| [src/render](../src/render/), [src/ui](../src/ui/) | 렌더링과 UI |
-| [src/resources](../src/resources/), [src/storage](../src/storage/) | 자원 해석, 저장·프로필 |
-| [tests](../tests/), [tools/rop-audit](../tools/rop-audit/) | 기존 테스트와 원본 대조 도구 |
+| [public/index.html](../public/index.html), [src/entry.js](../src/entry.js) | 웹 진입점, 시리즈 선택 프런트도어 및 6팩 정적 리터럴 동적 `import()` 라우터 |
+| [src/platform](../src/platform/) | 공용 플랫폼 코어: `contracts/`(8대 포트·`PackPlugin`·저장 키), `primitives/`(무의존 순수 리프), `adapters/`(`storage-idb.js`·디코드 풀·`ResourceScope` 등), `event-vm/vm-core.js`(`createEventVmCore`), `shell/`(`boot.js`·`host-shell.js`·`host-audio.js`·`lifecycle.js`) |
+| [src/app.js](../src/app.js) (`22,689 L`), [src/game/vm.js](../src/game/vm.js) (`3,553 L`), [src/packs/rop1](../src/packs/rop1/) | **팩 1 전용 정본 호스트** 및 선언적 패치/오버레이(`src/packs/rop1/core/patches/`). 팩 2~6 코드와 내부 심은 0건이며, `.gitattributes` 봉인 Pack 1 감사 테스트(14개 `app.js` + 10개 `vm.js` 참조) 호환을 위해 정본 위치에 보존 |
+| [src/packs/rop2](../src/packs/rop2/) ~ [src/packs/rop6](../src/packs/rop6/) | 팩 2~6 자립 호스트(`descriptor.js`, `index.js`, `core/`, `render/`, `ui/`, `resources/`) — 교차 팩 import 0건, Tarjan SCC 순환 0건 |
+| [src/game](../src/game/), [src/minigames](../src/minigames/), [src/render](../src/render/), [src/resources](../src/resources/), [src/ui](../src/ui/), [src/storage](../src/storage/) | 팩 1 도메인 모듈, 팩 레지스트리([registry.js](../src/game/registry.js)), 시리즈 선택·제스처 경계, 독립 클라우드 세이브·계정 모듈(런타임 배선 유예) |
+| [src/devtools/inspector.js](../src/devtools/inspector.js) | `?inspect=1` 전용 지연 로드 진단 인스펙터 |
+| [server](../server/) | 로컬 SQLite 세이브 서비스(`local-save-service.js`, `lib/sqlite-worker.js`), 세이브 API(`save-api.js`), Worker(`save-worker.js`) |
+| [tests](../tests/) | 통합 추적 JS `279`파일(`tests/unit/{platform,rop1..rop6,audit}/` `221` + `.gitattributes` 봉인 루트 `56` + 봉인 입력 핀 정본 루트 `tests/{minigames-view,native-network-menu}.test.js` `2`), Python `14`파일(`6` 봉인 루트 `tests/test_rop1_*.py` + `8` `tests/python/test_*.py`), 헬퍼·픽스처·헤드리스 시나리오 |
+| [tools/apk-kb](../tools/apk-kb/), [tools/diff-harness](../tools/diff-harness/), [tools/rop-audit](../tools/rop-audit/) | 6-APK 참조 KB CLI, ARM32/Thumb-2 차등 하네스, 봉인된 원본 대조 도구 |
 
-## 실제 게임 대조
+## 실제 게임 대조 (Domain B / C)
 
-주 검사는 원본 ARM CPU와 제품 JS의 같은 입력·상태·시각·렌더 위상 대조다. 기존 드라이버와 입력 기록을 재사용하고, 특정 실행을 막는 문제만 최소 수정한다. [CPU DOM 호스트](../tools/rop-audit/rop1-normal-gameplay-host.mjs)는 API 라이브러리이며 직접 실행하는 CLI가 아니다. 이를 사용하는 드라이버에는 `node --experimental-vm-modules`가 필요하다.
-
-화면 확인이 필요한 구간은 기존 브라우저 실행기를 사용한다.
+- **Packs 1–4**의 `--native-replay`는 Unicorn Python 워커에서 동일한 ARM32 입력을 두 번 실행해 결정성을 검사한다. CLI의 시드 기반 ARM32·웹 비교에는 독립 JS 드라이버가 필요하며, 제공되지 않으면 `UNAVAILABLE`(종료 코드 2)로 보고한다. Pack 1의 `--cursor-camera`는 준비된 커서·카메라 입력에 대해 원본 ARM32와 웹 VM을 독립 실행해 대조한다. [ARM32 하네스](../tools/diff-harness/cli.mjs)
+- **Packs 5–6 (Thumb-2 VM 서브오라클)**: [tools/diff-harness/pack5_vm_oracle.py](../tools/diff-harness/pack5_vm_oracle.py) 및 [tools/diff-harness/pack6_vm_oracle.py](../tools/diff-harness/pack6_vm_oracle.py)가 `cflScript`/스위치/앵커/QTE·미니게임 수식을 원본 Thumb-2 ELF와 직접 대조한다(GLES2 픽셀 영역은 Domain C 헤드리스 브라우저 검증으로 분리).
+- **헤드리스 브라우저 검증 (Domain C)**:
 
 ```powershell
 npm run qa:headless -- --list
 npm run qa:headless -- --workers 1 --filter series-select-portrait-click
 ```
 
-`--list`는 케이스 목록 조회다. 실행에는 Chrome/Edge가 필요하며 `QA_HEADLESS_CHROME_PATH`로 지정할 수 있다. 기본 케이스는 [tests/headless/cases.mjs](../tests/headless/cases.mjs), 결과 위치는 `.analysis/qa/<실행별 디렉터리>/`다. `QA_HEADLESS_CASES`는 `cases` 배열을 내보내는 별도 모듈을 지정한다. 위 선택 화면 예시는 실행기 사용법이며 ROP1 전수 검사가 아니다.
+`--list`는 케이스 목록 조회다. 실행에는 Chrome/Edge가 필요하며 `QA_HEADLESS_CHROME_PATH`로 지정할 수 있다. 기본 케이스는 [tests/headless/cases.mjs](../tests/headless/cases.mjs), 결과 위치는 `.analysis/qa/<실행별 디렉터리>/`다. `QA_HEADLESS_CASES`는 `cases` 배열을 내보내는 별도 모듈을 지정한다.
 
 검은방 3의 방별 스위치 뱅크(dg_u의 문·문 존재·상단/일반 오브젝트·존·파티클 뱅크)는 원본처럼 씬 번호가 아니라 방 번호(SCR 헤더 3번 바이트, `Map_getMapFileIdx` @0x72620: 100 이상은 (방 % 100) + 28)로 칸을 정한다. 같은 방의 여러 씬은 같은 칸을 쓴다. 이 수정 전에 만든 포트 저장은 씬끼리 칸이 겹쳐 되돌릴 수 없으므로 변환하지 않으며, 불러오면 일부 방의 문·오브젝트 상태가 원본 배치로 다시 읽힌다.
 
 ## 호스트 입력: v6 규칙과 브라우저 적응
 
-2026-10-12 사용자 정책은 `browser-adaptive`이며 팩 1–4에만 적용한다. 팩 5/6의 기존 입력·수명주기는 유지한다. 정상 플레이에서 게스트가 관찰하는 입력은 v6를 따른다: 호스트 전체에서 두 포인터만 허용하고 미추적 MOVE/UP은 버리며 오래된 DOWN을 정리한다(DEX 197 @0x3c878). CANCEL·실제 숨김에서는 마지막 좌표의 UP을 포인터 ID 오름차순으로 모두 전달한 뒤 타이머·BGM·pause를 처리한다(181 @0x3cad0, 198 @0x3d1a4). 시작 전·일시정지·숨김 중 키 DOWN/UP은 실행 시점에도 버린다(188 @0x3cea8). 보이는 페이지의 blur는 해제·정지를 만들지 않는다(244 @0x3dacc: focus-loss 경로는 게스트 콜백 없이 반환). visibilitychange/pagehide의 정지, pump 동결, BGM 복원은 유지한다.
+2026-10-12 사용자 정책은 `browser-adaptive`이며 팩 1–4에 적용한다(팩 5도 `observeHostLayout`·`clientToLogical` 기반 `browser-adaptive` 레이아웃/좌표 적응을 채택하며, 팩 6은 기존 입력·수명주기를 유지한다). 정상 플레이에서 게스트가 관찰하는 입력은 v6를 따른다: 호스트 전체에서 두 포인터만 허용하고 미추적 MOVE/UP은 버리며 오래된 DOWN을 정리한다(DEX 197 @0x3c878). CANCEL·실제 숨김에서는 마지막 좌표의 UP을 포인터 ID 오름차순으로 모두 전달한 뒤 타이머·BGM·pause를 처리한다(181 @0x3cad0, 198 @0x3d1a4). 시작 전·일시정지·숨김 중 키 DOWN/UP은 실행 시점에도 버린다(188 @0x3cea8). 보이는 페이지의 blur는 해제·정지를 만들지 않는다(244 @0x3dacc: focus-loss 경로는 게스트 콜백 없이 반환). visibilitychange/pagehide의 정지, pump 동결, BGM 복원은 유지한다.
 
 | 적응 항목 | v6 원본 | 브라우저 포트와 이유 |
 |---|---|---|
@@ -66,7 +94,7 @@ npm run qa:headless -- --workers 1 --filter series-select-portrait-click
 
 검은방 4의 게임·HUD pump는 프런트엔드의 `periodMs = Math.trunc(1000 / fps)`를 함께 사용한다. 새 프로필의 속도 옵션은 30 fps(33 ms)이며, 저장된 옵션 0–4는 15/20/30/40/50 fps(66/50/33/25/20 ms)로 적용된다. 속도 슬라이더는 옵션 바이트만 바꾸고 옵션 저장 시 `OptSetValue(k=8)`가 실제 주기를 변경한다. 프레임 수로 진행하는 연출·대기는 이 주기를 따르며, 초 단위 카운트다운은 실제 경과 시간을 사용한다. 숨김·pause에서 정지한 pump는 재개 시 현재 주기로 다시 시작한다. 팩 1–3과 5/6의 pump는 각각의 기존 주기를 유지한다.
 
-- 단위 테스트·소스 분석, ARM CPU 대조, 실제 제품 JS 실행, Android/브라우저 표시 결과를 구분한다.
+- **Domain A(단위·정적·자산·모델)**, **Domain B(ARM32/Thumb-2 차등)**, **Domain C(헤드리스 Chromium)**, 그리고 **물리 모바일 단말(실물 Android/iOS OpenGL 1px 표시·물리 터치·스피커 PCM 파형)** 결과를 엄격히 구분한다.
 - 픽셀은 같은 입력·상태·렌더 위상·해상도에서 전 영역을 비교한다. 가까운 프레임 선택, 시간 보정, 마스크, 허용 오차를 쓰지 않는다.
 - RGB565 및 그 UNORM 변환의 일치는 실제 Android/브라우저 표시 일치가 아니다. 출력 오디오도 호출 순서와 별도로 확인한다.
 - 저장이나 상태를 공급한 실행은 그 시작 조건을 명시한다. 분리된 구간을 전체 연속 플레이로 합산하지 않는다.
@@ -75,7 +103,7 @@ npm run qa:headless -- --workers 1 --filter series-select-portrait-click
 
 ## 검은방 4 오프라인 서버(로컬 응답)
 
-2026-10-13 사용자 결정에 따라 팩 4의 상점·보너스·에피소드, 커뮤니티 순위, 문의, 독립 미니게임, 쿠폰 화면을 서버 없이 운영한다. v6 원본은 오프라인 요청에 응답하지 않는다(BS-008: 결제는 30초 후 원래 오류 경로). 아래 로컬 응답은 승인된 호스트 차이이며, `src/ui/rop4/offline-service.js`에서 네이티브 사실과 포트 정책을 구분한다. 모든 응답은 요청 호출이 끝난 뒤 별도 틱에 전달한다.
+2026-10-13 사용자 결정에 따라 팩 4의 상점·보너스·에피소드, 커뮤니티 순위, 문의, 독립 미니게임, 쿠폰 화면을 서버 없이 운영한다. v6 원본은 오프라인 요청에 응답하지 않는다(BS-008: 결제는 30초 후 원래 오류 경로). 아래 로컬 응답은 승인된 호스트 차이(`ROP4-D01`/`ROP4-D02`)이며, [src/packs/rop4/ui/offline-service.js](../src/packs/rop4/ui/offline-service.js)에서 네이티브 사실과 포트 정책을 구분한다. 모든 응답은 요청 호출이 끝난 뒤 별도 틱에 전달한다.
 
 | Network_Connect 종류 | 로컬 응답 |
 |---|---|
@@ -88,11 +116,11 @@ npm run qa:headless -- --workers 1 --filter series-select-portrait-click
 | 20 — 타이틀 공통 확인 | 원래 후속 확인 요청 21로 진행한다. |
 | 21 — 공통 후속 확인 | 성공·빈 메시지를 기존 사용자 확인 결과로 전달한다. |
 
-알 수 없는 요청 종류는 이름을 포함한 오류를 던진다. 이 정책은 팩 4에만 적용한다. Cash는 기존 저장 계층의 38바이트 레코드(구매 3바이트·코스튬 해금 35바이트)를 사용하며, 타이틀에서도 상주 GameData의 구매 비트를 읽는다. 독립 미니게임은 원본의 별도 31바이트 기록을 저장한다. 1단계에는 다섯 페이지 모듈의 배경·수명주기·복귀 경로와 공용 서비스/API만 구현하고, 페이지 본문은 2단계에서 채운다.
+알 수 없는 요청 종류는 이름을 포함한 오류를 던진다. 이 정책은 팩 4에만 적용한다. Cash는 기존 저장 계층의 38바이트 레코드(구매 3바이트·코스튬 해금 35바이트)를 사용하며, 타이틀에서도 상주 GameData의 구매 비트를 읽는다. 독립 미니게임은 원본의 별도 31바이트 기록을 저장한다. 다섯 온라인 프레임 모듈([src/packs/rop4/ui/frames/](../src/packs/rop4/ui/frames/))과 공용 오프라인 서비스는 모두 구현·검증 완료 상태다.
 
 ## 검은방 3 오프라인 서버(로컬 응답)
 
-2026-10-13 사용자 결정(D1)에 따라 팩 3의 순위·캐시 구매·SMS 동의·설문도 서버 없이 운영한다. 원본에는 오프라인 답이 없으므로 아래 로컬 응답은 승인된 편차이며, `src/ui/rop3/offline-service.js`와 패킷층 `src/render/rop3/netpackets.js`에 둔다. 모든 응답은 요청이 끝난 뒤 별도 틱에 전달하고, 성공한 원본 서버 답이 주는 것 이상은 절대 지급하지 않는다.
+2026-10-13 사용자 결정(D1)에 따라 팩 3의 순위·캐시 구매·SMS 동의·설문도 서버 없이 운영한다. 원본에는 오프라인 답이 없으므로 아래 로컬 응답은 승인된 편차이며, [src/packs/rop3/ui/offline-service.js](../src/packs/rop3/ui/offline-service.js)와 패킷층 [src/packs/rop3/core/net-packet-codec.js](../src/packs/rop3/core/net-packet-codec.js)에 둔다. 모든 응답은 요청이 끝난 뒤 별도 틱에 전달하고, 성공한 원본 서버 답이 주는 것 이상은 절대 지급하지 않는다.
 
 | 서버 종류(`Network_Connect`) | 로컬 응답 |
 |---|---|
@@ -105,8 +133,8 @@ npm run qa:headless -- --workers 1 --filter series-select-portrait-click
 
 알 수 없는 서버 종류는 이름을 포함한 오류를 던진다. 이 정책은 팩 3에만 적용한다.
 
-## 병렬 작업과 문서 유지
+## 문서 유지
 
-Codex 10개와 Muse 10개를사용하며 무거운 실행은 현재 ARM CPU 3개·JS 1개로 제한한다. 에이전트마다 소유 파일을 정하고 공통 파일은 동시에 수정하지 않는다. 루트가 제품 통합과 중요한 원본 대조를 맡는다.
+검증된 변경만 작업 단위로 `master`에 정상 푸시한다. 다른 작업의 변경을 포함하거나 강제 푸시하지 않는다. 작품별 감사 현황은 [ROP1](rop1-cleanroom-audit.md)·[ROP2](rop2-cleanroom-audit.md)·[ROP3](rop3-cleanroom-audit.md)·[ROP4](rop4-cleanroom-audit.md)·[ROP5](rop5-cleanroom-audit.md)·[ROP6](rop6-cleanroom-audit.md)에서 관리하고, 별도 실행 일지·중복 검사 목록을 만들지 않는다.
 
-검증된 변경만 작업 단위로 `master`에 정상 푸시한다. 다른 작업의 변경을 포함하거나 강제 푸시하지 않는다. ROP1 검사 현황은 감사 기록에서 생성하는 [클린룸 감사 현황](rop1-cleanroom-audit.md)과 [원본 버그 후보](rop1-original-bug-candidates.md)만 갱신하고, 별도 실행 일지·중복 검사 목록을 만들지 않는다. 원본 버그 후보는 재현한 뒤, 개선하여 다르게 처리할지 사용자에게 묻는다. 승인된 차이만 작품별 별도 목록([ROP1](rop1-original-bug-fixes.md)·[ROP2](rop2-original-bug-fixes.md))에 기록한다.
+2026-11-25 기준 분리: 팩 1 클린룸 감사의 원본 버그 개선 대상은 **실제 동작·UX 결함**(진행 불가, 크래시, 범위 밖 메모리·터치, 입력·타이머·충돌·렌더·저장·오디오 오동작 등)으로 한정한다. 원작 대사·문구의 띄어쓰기·맞춤법 교정은 감사 결함 및 종료 조건에서 분리한다. 승인된 차이는 작품별 별도 목록([ROP1](rop1-original-bug-fixes.md)·[ROP2](rop2-original-bug-fixes.md)·[ROP3](rop3-original-bug-fixes.md)·[ROP4](rop4-original-bug-fixes.md))에 기록한다.

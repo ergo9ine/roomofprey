@@ -45,7 +45,8 @@ def main():
     n = rs16(csv + 0x12)  # room rows (+0x3c, pitch 0xc): the name is the field at +4
     base = G.r32(csv + 0x3c)
     out['room'] = [{'name': cs(G.r32(base + 12 * i + 4))} for i in range(n)]
-    json.dump({'generator': 'tools/rop-audit/rop4-notebook-a-csv.py', **out}, open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump({'generator': 'tools/rop-audit/rop4-notebook-a-csv.py', **out}, _f, separators=(',', ':'))
     print({k: len(v) for k, v in out.items()}, '->', OUT, os.path.getsize(OUT), 'bytes')
 
 

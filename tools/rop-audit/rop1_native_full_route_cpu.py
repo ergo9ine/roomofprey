@@ -39,7 +39,7 @@ BASE = cycle.BASE
 ENDING_WATCHES = cycle.ENDING_WATCHES
 SCHEMA = 'ROP1_NATIVE_FULL_ROUTE_APK_V4_V1'
 INPUT_SHA = '40546eb7f080e7240ee78ae9ef8695dccca8785759e7bfef3447b6e88300b5f7'
-DEFAULT_INPUT = Path('C:/Users/ergo9/Documents/ChatGPT/roomofprey/scratch/rop1-audit-results/mini-id6-bounded-current-execution-prepared-2026-09-29-v3/job.json')
+DEFAULT_INPUT = ROOT / 'scratch/rop1-audit-results/mini-id6-bounded-current-execution-prepared-2026-09-29-v3/job.json'
 LIMITS = {'native_calls': 200000, 'command_observations': 250000,
           'watch_receipts': 200000, 'host_calls': 100000000,
           'heap_bytes': ARENA, 'script_receipts': 100000, 'suffix_frames': 18000,

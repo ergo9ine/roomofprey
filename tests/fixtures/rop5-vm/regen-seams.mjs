@@ -403,9 +403,9 @@ export function driveBlock(deps, id, cap = 1600, seed = null, art = null) {
 
 /** Boot the census deps once (decode script000 + parse the router forms). */
 export async function buildDeps() {
-  const bootMod = await import('../../../src/game/rop5/boot.js');
+  const bootMod = await import('../../../src/packs/rop5/core/boot.js');
   const { createRoP5Boot, createRoP5PlayLoop, rop5RouterForms } = bootMod;
-  const { createRoP5FormRouter } = await import('../../../src/ui/rop5/router.js');
+  const { createRoP5FormRouter } = await import('../../../src/packs/rop5/ui/router.js');
   const { computeBandSeeds } = await import('./rop5-band-seeds.mjs');
   const boot = await createRoP5Boot({ fetchJson, fetchBytes, surface: SURFACE, hosts: {} });
   const forms = await rop5RouterForms(fetchBytes);
@@ -423,7 +423,7 @@ export async function buildDeps() {
 /** [p5-HE] HB-H2: build the census art mount over the staged sprite blobs. */
 export async function buildStagedArt() {
   try {
-    const { createRoP5ArtMount } = await import('../../../src/render/rop5/mount.js');
+    const { createRoP5ArtMount } = await import('../../../src/packs/rop5/resources/mount.js');
     return createRoP5ArtMount({
       loadSetBytes: (set) => {
         const p = path.join(ASSETS5, 'blobs', 'sprite.png', `1_${set}.bin`);
@@ -445,7 +445,7 @@ export async function buildStagedArt() {
  *  staged slm bytes are absent. */
 export async function buildMapEdge() {
   try {
-    const { createRoP5MapEdgeTable } = await import('../../../src/render/rop5/field.js');
+    const { createRoP5MapEdgeTable } = await import('../../../src/packs/rop5/render/field.js');
     const index = await fetchBytes('blobs/slm.png/0.bin');
     return createRoP5MapEdgeTable({
       index: new Uint8Array(index.buffer, index.byteOffset, index.length),

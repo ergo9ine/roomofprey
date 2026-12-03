@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // Original state-1/effOn-0 cursor reservation; no guest memory writes.
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ROOM_BOOT, makeSoftwareRoom } from './rop1-scene-cpu-audit.mjs';
 import { runCpuJob, verifyCpuRuntime, currentCpuRuntimeEvidence, sha } from './rop1-cpu-render-harness.mjs';
 import { verifyNativeCommands } from './rop1-mini-action-pixel-audit.mjs';
+import { createPatchPolicy } from '../../src/packs/rop1/core/patches/policy.js';
 
 const GETTERS = ['getCameraX', 'getCameraY', 'getCursorX', 'getCursorY', 'getCameraState', 'Map_isEffOn'];
 const WATCH = ['setSmoothCameraPixel', 'setNextCameraXY', 'procCamera', 'setCameraState'];
@@ -62,10 +63,11 @@ export function readCursorCameraStates(native, plan) {
   }
   assert.equal(rows.length, plan.steps.length); return rows;
 }
-export async function compareCursorCamera(root, native, plan) {
+export async function compareCursorCamera(root, native, plan, policy = null) {
   const original = readCursorCameraStates(native, plan), h = await makeSoftwareRoom(root), rows = [];
-  if (plan.entry) { delete h.session.evaluateAndQueue; delete h.session.pump; }
   try {
+    if (policy !== null) h.session.patchPolicy = policy;
+    if (plan.entry) { delete h.session.evaluateAndQueue; delete h.session.pump; }
     for (let i = 0; i < plan.steps.length; i++) {
       const { action, args } = plan.steps[i], s = h.session;
       switch (action) {
@@ -105,9 +107,10 @@ export async function compareCursorCamera(root, native, plan) {
 }
 const fingerprint = root => JSON.parse(execFileSync(process.execPath, [resolve(root, 'tools/rop-audit/source-fingerprint.mjs'), '--root', root, '--pack', '1'],
   { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 }));
-async function main() {
-  const args = process.argv.slice(2); assert.ok(args.length === 2 && args[0] === '--output');
-  const root = process.cwd(), output = resolve(args[1]); assert.ok(!existsSync(output));
+export async function runCursorCameraAudit(root, output, { mode = 'patched' } = {}) {
+  const policy = createPatchPolicy({ mode });
+  assert.ok(!existsSync(output), 'Fresh cursor/camera audit path required');
+  mkdirSync(dirname(output), { recursive: true });
   const before = fingerprint(root), runtime = currentCpuRuntimeEvidence();
   const hashes = ['roomofprey1_64bit_v6.apk', '.analysis/rop4/native/libroomofprey1.arm32'].map(p => [resolve(root, p), sha(readFileSync(resolve(root, p)))]);
   const plans = cursorCameraPlans(), artifacts = await Promise.all(plans.map(async plan => {
@@ -118,18 +121,32 @@ async function main() {
     readCursorCameraStates(native, plan); return { plan, path, sha256: hash, native };
   }));
   const cases = [];
-  for (const a of artifacts) cases.push({ name: a.plan.name, rows: await compareCursorCamera(root, a.native, a.plan) });
+  for (const a of artifacts) {
+    cases.push({ name: a.plan.name, rows: await compareCursorCamera(root, a.native, a.plan, policy) });
+  }
   const after = fingerprint(root), rows = cases.flatMap(c => c.rows);
   const stable = before.fingerprint === after.fingerprint && hashes.every(([p, v]) => sha(readFileSync(p)) === v)
     && artifacts.every(a => sha(readFileSync(a.path)) === a.sha256);
   assert.deepEqual(currentCpuRuntimeEvidence(), runtime);
-  const result = { status: !stable ? 'INCOMPLETE' : rows.every(r => r.equal) ? 'CHECKED_DOMAINS_MATCH' : 'DIFFERENCES_FOUND',
+  const status = !stable ? 'INCOMPLETE' : rows.every(r => r.equal) ? 'CHECKED_DOMAINS_MATCH' : 'DIFFERENCES_FOUND';
+  const result = { ok: status === 'CHECKED_DOMAINS_MATCH', status, comparison: 'native-vs-js', pack: 1, mode,
     full_pack_parity: 'NOT_PROVEN', source_before: before, source_after: after, native_unchanged: stable,
     native_artifacts: artifacts.map(a => ({ name: a.plan.name, path: a.path, sha256: a.sha256 })),
     summary: { states: rows.length, equal: rows.filter(r => r.equal).length }, cases,
-    scope: 'Native original calls and current production VM camera/cursor/reservation states. Primitive pre-C0 owner seams are explicit; entry cases run unmodified C0. No image, Android, arbitrary input or full-story parity claim.' };
+    scope: 'Native original calls and production VM camera, cursor and reservation states on curated Pack 1 traces. Entry cases run unmodified C0; primitive cases use the documented pre-C0 seam.' };
   writeFileSync(output, JSON.stringify(result, null, 2) + '\n', { flag: 'wx' });
-  console.log(JSON.stringify({ output, status: result.status, summary: result.summary }));
-  process.exitCode = result.status === 'INCOMPLETE' ? 2 : result.status === 'DIFFERENCES_FOUND' ? 1 : 0;
+  return result;
 }
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main().catch(e => { console.error(e.stack); process.exitCode = 2; });
+
+async function main() {
+  const args = process.argv.slice(2);
+  assert.ok(args.length === 2 && args[0] === '--output');
+  const output = resolve(args[1]);
+  const result = await runCursorCameraAudit(process.cwd(), output);
+  console.log(JSON.stringify({ output, status: result.status, summary: result.summary }));
+  process.exitCode = result.status === 'INCOMPLETE' ? 2 : result.ok ? 0 : 1;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch(error => { console.error(error.stack); process.exitCode = 2; });
+}

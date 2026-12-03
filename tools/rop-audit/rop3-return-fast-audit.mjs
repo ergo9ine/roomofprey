@@ -159,10 +159,10 @@ export async function runReturnAudit(root, { measureSource = true } = {}) {
   const files = [fileURLToPath(import.meta.url), resolve(HERE, 'rop3-minigame-fast-audit.mjs'), resolve(HERE, 'source-fingerprint.mjs')];
   const hashes = files.map((p) => sha(readFileSync(p))), contract = readReturnContract(readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32')));
   const load = (p) => import(pathToFileURL(resolve(root, p)).href), read = (p) => JSON.parse(readFileSync(resolve(root, 'public/assets3', p)));
-  const [{ createRoP3Boot }, rules, state, opcode] = await Promise.all(['src/game/rop3/boot.js', 'src/game/rop3/minigames/index.js', 'src/game/rop3/state3.js', 'src/game/rop3/opcode.js'].map(load));
+  const [{ createRoP3Boot }, rules, state, opcode] = await Promise.all(['src/packs/rop3/core/boot.js', 'src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/core/state.js', 'src/packs/rop3/core/opcode.js'].map(load));
   const manifest = read('manifest.json'), maps = read('maps.json');
   const records = RETURN_RECORDS.map((pin) => readReturnRecord(readFileSync(resolve(root, '.analysis/rop3/analysis/records', pin.file)), pin, maps.scenes.find((s) => s.id === pin.scene)));
-  const host = extractReturnHost(readFileSync(resolve(root, 'src/app.js'), 'utf8')), routes = [];
+  const host = extractReturnHost(readFileSync(resolve(root, 'src/packs/rop3/index.js'), 'utf8')), routes = [];
   for (const outcome of ['success', 'failure']) {
     const renderer = dimensionRenderer(manifest), boot = await createRoP3Boot({ renderer, fetchJson: async (p) => read(p), href: 'http://audit.invalid/' });
     const setup = await setupOriginalPressRoute(boot), live = createReturnHost(host, boot, rules, state), keys = [], frames = [];

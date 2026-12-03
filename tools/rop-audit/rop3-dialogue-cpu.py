@@ -78,7 +78,8 @@ class Dlg(Guest3):
         self.stub('MenuFrame_DrawPopupY', lambda mu: self._rec(['popupY', s32(self.reg(0))]))
         # a fake _cGUIImage Gbm: 31 children of 0x18 bytes with the served dims
         import json as _j
-        man = _j.load(open(os.path.join(ROOT, 'public', 'assets3', 'manifest.json'), encoding='utf8'))
+        with open(os.path.join(ROOT, 'public', 'assets3', 'manifest.json'), encoding='utf8') as _f:
+            man = _j.load(_f)
         rec = [r for r in man['records'] if r.get('name') == 'i/MGR_GUI'][0]
         dims = {i['id']: (i['width'], i['height']) for i in man['images']}
         kids = [dims[i] for i in rec['imageIds']]
@@ -194,7 +195,8 @@ def pixhash(px):
 def main():
     d = Dlg()
     import json as _j
-    maps = _j.load(open(os.path.join(ROOT, 'public', 'assets3', 'maps.json'), encoding='utf8'))
+    with open(os.path.join(ROOT, 'public', 'assets3', 'maps.json'), encoding='utf8') as _f:
+        maps = _j.load(_f)
     seen, corpus = set(), []
     for sc in maps['scenes']:
         for e in sc['strings']['entries']:
@@ -207,7 +209,8 @@ def main():
     rows = []
     reuse = os.environ.get('ROP3_DLG_REUSE_CORPUS')  # dev: reuse a previous run's corpus rows
     if reuse:
-        rows = _j.load(open(reuse, encoding='utf8'))['corpus']
+        with open(reuse, encoding='utf8') as _f:
+            rows = _j.load(_f)['corpus']
         assert [r['text'] for r in rows] == corpus
     for i, t in enumerate(corpus if not reuse else []):
         b = t.encode('cp949')
@@ -263,7 +266,8 @@ def main():
         'machine': compact,
     }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    json.dump(out, open(OUT, 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
+    with open(OUT, 'w', encoding='utf8') as _f:
+        json.dump(out, _f, ensure_ascii=False, separators=(',', ':'))
     print('wrote', OUT, len(rows))
 
 

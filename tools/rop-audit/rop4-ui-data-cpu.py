@@ -49,8 +49,9 @@ def main():
         pages.append({'name': G.cstr(p).decode('latin1'), 'flag': G.r16(p + 0x14), 'comps': comps})
     raw = G.record('df1882_0')
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    json.dump({'generator': 'tools/rop-audit/rop4-ui-data-cpu.py', 'record': 'df1882_0', 'recordSha256': hashlib.sha256(raw).hexdigest(),
-               'name': G.cstr(ud + 4).decode('latin1'), 'pages': pages}, open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump({'generator': 'tools/rop-audit/rop4-ui-data-cpu.py', 'record': 'df1882_0', 'recordSha256': hashlib.sha256(raw).hexdigest(),
+                   'name': G.cstr(ud + 4).decode('latin1'), 'pages': pages}, _f, separators=(',', ':'))
     print(len(pages), 'pages', sum(len(p['comps']) for p in pages), 'comps ->', OUT)
 
 

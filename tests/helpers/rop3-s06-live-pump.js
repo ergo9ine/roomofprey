@@ -1,7 +1,7 @@
 // Live-pump harness for S06 GameMenu/MainFrame regression tests.
 //
 // Executes the ACTUAL production host path: rop3Pump -> rop3GameSlice (with
-// the production boot stepMainFrame from src/game/rop3/boot.js) plus the
+// the production boot stepMainFrame from src/packs/rop3/core/boot.js) plus the
 // real GameMenu/QuickMenu/notebook/QuickSave slices and the production
 // open/latch/tab functions, all extracted from src/app.js. Only pixels,
 // audio, saves and catalog strings are stubbed; every counter, latch, tab,
@@ -20,13 +20,13 @@
 //   dispatches the NEW owner the same frame.
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { RoP3GameSession } from '../../src/game/rop3/vm-rop3.js';
+import { RoP3GameSession } from '../../src/packs/rop3/core/vm.js';
 import { ROP3_PACK } from '../../src/game/registry.js';
-import * as NB from '../../src/render/rop3/notebook.js';
-import * as GM from '../../src/render/rop3/menu.js';
-import * as OPT from '../../src/render/rop3/optmenu.js';
-import { getSwitchMissionRop3 } from '../../src/game/rop3/state3.js';
-import { ROP3_MISSION } from '../../src/render/rop3/secondary.js';
+import * as NB from '../../src/packs/rop3/render/notebook.js';
+import * as GM from '../../src/packs/rop3/render/menu.js';
+import * as OPT from '../../src/packs/rop3/render/optmenu.js';
+import { getSwitchMissionRop3 } from '../../src/packs/rop3/core/state.js';
+import { ROP3_MISSION } from '../../src/packs/rop3/render/secondary.js';
 import { fnSource, exprSource } from './host-input-source.js';
 
 export function freshSession() {
@@ -56,7 +56,7 @@ const PUMP_FUNCS = [
 // A live host frame: the real pump, the real gameSlice entry (with the real
 // boot stepMainFrame), and the real menu slices. The opening capture and the
 // notebook painter are the PRODUCTION boot functions (captureGameMenuSnapshot
-// and paintNotebookHud from src/game/rop3/boot.js) with only resources/pixels
+// and paintNotebookHud from src/packs/rop3/core/boot.js) with only resources/pixels
 // stubbed; the GameMenu/bag painters record because canvas art is unavailable
 // headless; catalog/audio/save/touch plumbing is stubbed.
 export function createLivePump() {
@@ -212,7 +212,7 @@ export function createLivePump() {
 }
 
 // Replace the recording GameMenu painter with the PRODUCTION boot painter
-// (paintGameMenuFrame from src/game/rop3/boot.js); image/font drawing is
+// (paintGameMenuFrame from src/packs/rop3/core/boot.js); image/font drawing is
 // replaced by an operation recorder. Returns the draw log and last args.
 export function installBootGameMenuPainter(live) {
   const { ctx } = live;

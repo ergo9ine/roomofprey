@@ -1,3 +1,4 @@
+// @ts-check
 /** Portable Python launcher for npm scripts (Windows-safe, no global changes).
  *
  * `python` alone may resolve to the WindowsApps store stub, so probe in

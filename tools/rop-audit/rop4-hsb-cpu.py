@@ -40,7 +40,8 @@ def main():
     levels = {}
     for level in (-30, -60, -90, 30):
         levels[str(level)] = hashlib.sha256(run(G, level, words)).hexdigest()
-    json.dump({'key': KEY, 'count': len(words), 'levels': levels}, open(OUT, 'w'), indent=1)
+    with open(OUT, 'w') as _f:
+        json.dump({'key': KEY, 'count': len(words), 'levels': levels}, _f, indent=1)
     print('wrote', OUT, levels)
 
 

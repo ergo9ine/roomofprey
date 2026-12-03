@@ -228,8 +228,8 @@ import re  # noqa: E402
 import struct  # noqa: E402
 import zipfile  # noqa: E402
 
-apk = zipfile.ZipFile(os.path.join(G.ROOT, 'roomofprey4_64bit_v6.apk'))
-manifest = apk.read('AndroidManifest.xml')
+with zipfile.ZipFile(os.path.join(G.ROOT, 'roomofprey4_64bit_v6.apk')) as apk:
+    manifest = apk.read('AndroidManifest.xml')
 # binary-XML walk: the meta-data AUDIO_ON_GAIN_PERCENT value (int) and the activity screenOrientation
 off = 8
 sc = struct.unpack_from('<I', manifest, off + 4)[0]

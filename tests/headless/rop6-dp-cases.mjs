@@ -35,7 +35,7 @@ const SFB_APP_SRC = SFB_APP_REF
   ? execFileSync('git', ['-c', 'core.autocrlf=false', 'show', `${SFB_APP_REF}:src/app.js`], { cwd: ROOT, maxBuffer: 64 * 1024 * 1024 })
   : null;
 async function installSfbBaseline(page) {
-  if (SFB_APP_SRC) await page.route((url) => url.pathname === '/src/app.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: SFB_APP_SRC }));
+  if (SFB_APP_SRC) await page.route((url) => url.pathname === '/src/packs/rop6/index.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: SFB_APP_SRC }));
 }
 
 export const MOBILE_CONTEXT_OPTIONS = {
@@ -171,8 +171,8 @@ async function bootFresh(page, base, query = '') {
 
 async function screenRateCells(page) {
   return page.evaluate(async () => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const srm = await import('/src/ui/rop6/screenrate.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const srm = await import('/src/packs/rop6/ui/screen-rate.js');
     const bytes = new Uint8Array(await (await fetch('/assets6/containers/gameui.png')).arrayBuffer());
     const parsed = ftt.parseFttContainer(bytes, { name: 'gameui.png' });
     const kids = [];
@@ -213,7 +213,7 @@ async function toHub(page, input = 'touch') {
 async function enterStaged(page, base, block) {
   await page.goto(`${base}/?game=6`, { waitUntil: 'domcontentloaded' });
   await page.evaluate(async (N) => {
-    const save = await import('/src/game/rop6/save.js');
+    const save = await import('/src/packs/rop6/core/save.js');
     try { localStorage.clear(); } catch { /* noop */ }
     const gs = save.createRoP6GameSwitch({});
     gs.setCurEpisodeIdx(0);
@@ -389,7 +389,7 @@ const rop6DpTapsHub = {
     await toHub(page);
     const e = await tapUntil(page, 247, 340, (o) => o.ds.rop6State === 'episode', 'episode opens');
     assert.equal(e.ds.rop6Fire, 'tap:hub:episode');
-    const p = await tapUntil(page, 74, 20, (o) => o.ds.rop6State === 'play' && o.ds.rop6Block === '21000', 'entry-new plays block 21000');
+    const p = await tapUntil(page, 641, 361, (o) => o.ds.rop6State === 'play' && o.ds.rop6Block === '21000', 'entry-new plays block 21000');
     assert.equal(p.ds.rop6Fire, 'tap:episode:entry:new:started');
     assert.deepEqual(errs, [], 'no page errors');
     return { coverage: { maps: [], endings: [], features: ['rop6-dp-taps-hub'] }, block: p.ds.rop6Block };
@@ -453,7 +453,7 @@ const rop6DpTapsChoice = {
 
 /** The first resolver-validated eventable objects at the live frontier (engine resolver, no side effects). */
 const pickTargets = (page) => page.evaluate(async () => {
-  const f = await import('/src/render/rop6/field.js');
+  const f = await import('/src/packs/rop6/render/field.js');
   const play = document.getElementById('rop6-shell')._rop6Host.play;
   const v = play.fieldView();
   const fs0 = play.fieldState();
@@ -481,7 +481,7 @@ const pickTargets = (page) => page.evaluate(async () => {
 
 const rop6DpTapsFieldHud = {
   id: 'rop6-dp-taps-field-hud',
-  title: 'P6-DP taps still land (frontier): staged 4000 field uid2 -> tap:field:2020, HUD (59,60) -> tap:hud:_pnlTTalk (baseline values)',
+  title: 'P6-DP taps still land (frontier): staged 4000 field uid2 -> tap:field:2020, HUD (59,60) -> tap:hud:_pnlTMenuBut (P6-C18 anchored form-1 twins: Menu (0,0), Talk (1148,651))',
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'rop6', 'game6', 'dp', 'taps', 'field', 'hud'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
@@ -497,8 +497,9 @@ const rop6DpTapsFieldHud = {
     assert.equal(f1.ds.rop6Fire, 'tap:field:2020', 'field uid2 (baseline)');
     assert.equal(f1.ds.rop6Slop || '', '', 'a faithful field hit never consults the slop');
     await drainFrontier(page);
+    // P6-C18 anchored form-1 twins: Menu is (0,0), Talk is (1148,651), so (59,60) hits _pnlTMenuBut.
     const hud = await tapUntil(page, 59, 60, fireChanged, 'HUD twin answers');
-    assert.equal(hud.ds.rop6Fire, 'tap:hud:_pnlTTalk', 'HUD (59,60) (baseline)');
+    assert.equal(hud.ds.rop6Fire, 'tap:hud:_pnlTMenuBut', 'HUD (59,60) (P6-C18 Menu twin)');
     assert.equal(hud.ds.rop6Slop || '', '', 'a faithful HUD hit never consults the slop');
     assert.deepEqual(errs, [], 'no page errors');
     return { coverage: { maps: [], endings: [], features: ['rop6-dp-taps-field-hud'] }, field: f1.ds.rop6Fire, hud: hud.ds.rop6Fire, band: t0.band };
@@ -541,10 +542,12 @@ const rop6DpTapsSprite = {
 
 /** New Game by touch, then drain the tutorial to its field-21 frontier. */
 async function newGameFrontier(page, baseUrl) {
+  await page.goto(`${baseUrl}/?game=6`, { waitUntil: 'domcontentloaded' });
+  await page.evaluate(() => { try { localStorage.clear(); } catch { /* noop */ } });
   await bootFresh(page, baseUrl);
   await toHub(page);
   await tapUntil(page, 247, 340, (o) => o.ds.rop6State === 'episode', 'episode opens');
-  await tapUntil(page, 74, 20, (o) => o.ds.rop6State === 'play', 'New Game');
+  await tapUntil(page, 641, 361, (o) => o.ds.rop6State === 'play', 'New Game');
   // [p6-INT6] the frontier this lane proves is FIELD 21: a bare drain can settle early in the
   // 21000 ShowField transition (field 1 still shown, empty waits across the art hold), so drain
   // until field 21 shows (bounded; each leg drains to quiet and holds release by themselves).
@@ -566,8 +569,8 @@ async function newGameFrontier(page, baseUrl) {
  *  faithful leg taps the trigger's centre CSS px. Tap points are `(css + 0.25)` so a floor or a
  *  round of the touch coordinate lands on the same CSS px. */
 const findSlopPoint = (page) => page.evaluate(async () => {
-  const f = await import('/src/render/rop6/field.js');
-  const s = await import('/src/ui/rop6/slop.js');
+  const f = await import('/src/packs/rop6/render/field.js');
+  const s = await import('/src/packs/rop6/ui/touch-slop.js');
   const c = document.getElementById('game');
   const r = c.getBoundingClientRect();
   const W = Math.floor(r.width);
@@ -683,7 +686,7 @@ const rop6DpTapsKeypad = {
       return { ok: false, detail: `waits=${v.ds.rop6Waits}` };
     }, 90000, 'keypad parks');
     const k1 = parseHits(o.ds.rop6MinigameHits).find((h) => h.name === 'Key1');
-    assert.deepEqual(k1, { name: 'Key1', x: 372, y: 266, w: 132, h: 100 }, 'Key1 rect (baseline)');
+    assert.deepEqual(k1, { name: 'Key1', x: 371, y: 265, w: 132, h: 100 }, 'Key1 rect (P6-B003 rop6ZoomScale100)');
     const c = center(k1);
     const a = await tapUntil(page, c.x, c.y, (x, b) => (x.ds.rop6MinigameTap || '') !== (b.ds.rop6MinigameTap || ''), 'Key1 routes');
     assert.equal(a.ds.rop6MinigameTap, 'minigame:keypad:key:1', 'keypad Key1 (baseline)');
@@ -724,8 +727,8 @@ const rop6DpTitleCost = {
     await page.addInitScript(PROBE);
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Performance.enable');
-    const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'game', 'rop6', 'boot.js'), 'utf8');
-    const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');
+    const bootSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'core', 'boot.js'), 'utf8');
+    const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop6', 'index.js'), 'utf8');
     const memoLine = 'framePixels += opaqueOf(im.rgba);';
     const cacheFrom = '      const key = rop6DpTitleKey(list);\n';
     const cacheTo = '      return rop6DpTitleRaster.pr;\n';
@@ -743,8 +746,8 @@ const rop6DpTitleCost = {
       + appSrc.slice(i1 + cacheTo.length);
     const measure = async (variant) => {
       if (variant === 'before') {
-        await page.route('**/src/game/rop6/boot.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', headers: { 'cache-control': 'no-store' }, body: bootBefore }));
-        await page.route('**/src/app.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', headers: { 'cache-control': 'no-store' }, body: appBefore }));
+        await page.route('**/src/packs/rop6/core/boot.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', headers: { 'cache-control': 'no-store' }, body: bootBefore }));
+        await page.route('**/src/packs/rop6/index.js', (route) => route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', headers: { 'cache-control': 'no-store' }, body: appBefore }));
       }
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
       const t = await bootFresh(page, baseUrl);
@@ -754,7 +757,7 @@ const rop6DpTitleCost = {
       const w = await titleWindow(page, cdp, 6000);
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
       const paint = (await oracle(page)).ds.rop6Paint;
-      if (variant === 'before') { await page.unroute('**/src/game/rop6/boot.js'); await page.unroute('**/src/app.js'); }
+      if (variant === 'before') { await page.unroute('**/src/packs/rop6/core/boot.js'); await page.unroute('**/src/packs/rop6/index.js'); }
       return { ...w, paint };
     };
     const base = await measure('before');
@@ -857,7 +860,7 @@ const rop6DpFont = {
     assert.ok(!faces.includes('RoP6NanumGothic:loaded'), `the face is not loaded while its bytes are held (${faces.join(',')})`);
     await toHub(page);
     await tapUntil(page, 247, 340, (o) => o.ds.rop6State === 'episode', 'episode opens');
-    await tapUntil(page, 74, 20, (o) => o.ds.rop6State === 'play', 'New Game');
+    await tapUntil(page, 641, 361, (o) => o.ds.rop6State === 'play', 'New Game');
     const w = await poll(page, async () => {
       const o = await oracle(page);
       return (o.ds.rop6Waits || '').includes('text') && o.ds.rop6Text ? { ok: true, value: o } : { ok: false, detail: `waits=${o.ds.rop6Waits}` };

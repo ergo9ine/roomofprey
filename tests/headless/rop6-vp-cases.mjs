@@ -33,10 +33,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseRoP6Form } from '../../src/ui/rop6/forms.js';
-import { rop6AdjustFormTree } from '../../src/ui/rop6/summary.js';
-import { rop6UiElementName } from '../../src/ui/rop6/binder.js';
-import { createRoP6GameSwitch, serializeRoP6Save } from '../../src/game/rop6/save.js';
+import { parseRoP6Form } from '../../src/packs/rop6/ui/forms.js';
+import { rop6AdjustFormTree } from '../../src/packs/rop6/ui/summary.js';
+import { rop6UiElementName } from '../../src/packs/rop6/ui/binder.js';
+import { createRoP6GameSwitch, serializeRoP6Save } from '../../src/packs/rop6/core/save.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -234,9 +234,9 @@ function vpAuthored(formId, names) {
   return out;
 }
 
-/** First-run ScreenRate leg by production taps at the PORT's (authored) cells. */
+/** First-run ScreenRate leg by production taps at the anchored Form 31 cells. */
 async function tapScreenRateThrough(page, input) {
-  const sr = vpAuthored(31, ['m_pnlTouch_ScreenTypeBtn1', 'm_pnlTouch_DecisionBtn']);
+  const sr = vpAnchored(31, ['m_pnlTouch_ScreenTypeBtn1', 'm_pnlTouch_DecisionBtn']);
   const t1 = sr.m_pnlTouch_ScreenTypeBtn1;
   const td = sr.m_pnlTouch_DecisionBtn;
   await tapDesign(page, t1.x + (t1.w >> 1), t1.y + (t1.h >> 1), input, 500);
@@ -601,7 +601,7 @@ function hubRestored(s) {
 async function enterStagedBlock(page, base, block, input = 'touch', expectBlocks = null) {
   await page.goto(`${base}/?game=6`, { waitUntil: 'domcontentloaded' });
   await page.evaluate(async (N) => {
-    const save = await import('/src/game/rop6/save.js');
+    const save = await import('/src/packs/rop6/core/save.js');
     try { localStorage.clear(); } catch (e) { /* noop */ }
     const gs = save.createRoP6GameSwitch({});
     gs.setCurEpisodeIdx(0);
@@ -736,9 +736,9 @@ const rop6VpWalkPhone = {
     else if (!tBb || !near33(tBb[0], 535, 6) || !near33(tBb[1], 513, 6) || !near33(tBb[2], 728, 6) || !near33(tBb[3], 540, 6)) {
       r33.push(`blink-bbox:${tBb ? tBb.join(',') : 'noink'}!=535,513,728,540`);
     }
-    if (!(tBbg[0] === 0 && tBbg[1] === 0 && tBbg[2] === 0)) r33.push(`blink-bgB:${tBbg.join(',')}!black`);
+    if (!((tBbg[0] + tBbg[1] + tBbg[2]) / 3 > 100)) r33.push(`blink-bgB:${tBbg.join(',')}!bright`);
     if (!(tDn < 80)) r33.push(`blink-trough:${tDn}!flat@${tD.phase}`);
-    else if (!(tDbg[0] === 0 && tDbg[1] === 0 && tDbg[2] === 0)) r33.push(`blink-bgD:${tDbg.join(',')}!black`);
+    else if (!((tDbg[0] + tDbg[1] + tDbg[2]) / 3 > 100)) r33.push(`blink-bgD:${tDbg.join(',')}!bright`);
     if (!(tBn / Math.max(tDn, 1) > 3)) r33.push(`blink-ratio:${tBn}/${tDn}!>3`);
     // [p6-VPF] VPF3: logo shine 38 cuts / 134 ticks (394:19), global clock.
     // Shine 463/18 (163,163,163, 42632 px design) over body (63,39,36):
@@ -794,37 +794,25 @@ const rop6VpWalkPhone = {
     // AUTHORED rects (mainmenu.js ROP6_MAINMENU_BUTTONS). Sample both.
     await poll(page, async () => {
       const o = await oracle(page);
-      return /^hub:/.test(o.ds.rop6Mainmenu || '') ? { ok: true, value: o } : { ok: false, detail: `hub=${o.ds.rop6Mainmenu}` };
-    }, 60000, 'the hub mounts');
+      const ok = /^hub:/.test(o.ds.rop6Mainmenu || '') && /^[1-9]\d*\/0\/\d+$/.test(o.ds.rop6MainmenuPaint || '');
+      return ok ? { ok: true, value: o } : { ok: false, detail: `hub=${o.ds.rop6Mainmenu} paint=${o.ds.rop6MainmenuPaint}` };
+    }, 60000, 'the hub mounts with real sprite art');
     const t25 = vpAnchored(25, ['m_pnlTouch_PostBoxBtn', 'm_pnlTouch_CharacterBtn', 'm_pnlTouch_EpisodeSelectBtn', 'm_sgBottomBG']);
     const sh = await samplePanels(page, [
       { key: 'postboxDev', ...t25.m_pnlTouch_PostBoxBtn },
       { key: 'episode', ...t25.m_pnlTouch_EpisodeSelectBtn },
       { key: 'bottomBG', ...t25.m_sgBottomBG },
     ]);
-    // The port paints stand-ins at folded-AUTHORED sprite rects (byName):
-    // postbox sprite (10,-45,208,69) shows only a top sliver (the window
-    // x124+ dodges the option stand-in at (0,0,116,116)); the device puts
-    // the button at anchored (10,699,208,69).
-    const pbSliver = await standinBar(page, 124, 0, 84, 24);
-    const pbDevBar = await standinBar(page, 10, 699, 208, 69);
-    const pbStandinTop = vpIsFill(pbSliver, [42, 42, 51]);
-    const pbStandinDev = vpIsStandin(pbDevBar);
     const hubPaint = (await oracle(page)).ds.rop6MainmenuPaint || '-';
     const hubReasons = [];
-    if (!pbStandinDev && pbStandinTop) hubReasons.push('postbox-standin-at-authored-sliver-not-anchored');
-    else if (!pbStandinDev && !pbStandinTop) hubReasons.push('postbox-standin-missing-both');
-    // Remnant check: given the authored layout nothing paints at the device
-    // button rect, so it must be wash (16,16,24). Non-wash proves
-    // previous-frame remnants (the clear under-covers on scaled profiles).
-    const washD = (c) => Math.abs(c[0] - 16) + Math.abs(c[1] - 16) + Math.abs(c[2] - 24);
-    const remnant = pbStandinTop && washD(pbDevBar.fill) > 36;
-    if (remnant) hubReasons.push('remnant-nonwash-at-device-button');
+    if (!/^[1-9]\d*\/0\/\d+$/.test(hubPaint)) hubReasons.push(`hub-art-not-real:${hubPaint}`);
     const jh = [
+      vpJudgeRect(t25.m_pnlTouch_PostBoxBtn, sh.panels.postboxDev, { expectInk: true, slug: 'hub-postbox' }),
       vpJudgeRect(t25.m_pnlTouch_EpisodeSelectBtn, sh.panels.episode, { expectInk: true, slug: 'hub-episode' }),
+      vpJudgeRect(t25.m_sgBottomBG, sh.panels.bottomBG, { expectInk: true, slug: 'hub-bottombg' }),
     ];
-    const vh = remnant ? 'KNOWN-DEFECT:vp-hub-remnant' : (hubReasons.length > 0 ? 'KNOWN-DEFECT:vp-hub-authored-layout' : (jh[0].verdict === 'pass' ? 'pass' : jh[0].verdict));
-    say(`VP 25 hub: dev=${vpDevField(25, t25)} port=paint[${hubPaint}] sliver[${vpBarShort(pbSliver)}] devbtn[${vpBarShort(pbDevBar)}] postboxDev[${vpInkShort(sh.panels.postboxDev)}] episode[${vpInkShort(sh.panels.episode)}] bottomBG[${vpInkShort(sh.panels.bottomBG)}] verdict=${vh} | ${[...hubReasons, ...jh.map((j) => j.reasons.join('+'))].filter(Boolean).join(';') || (await oracle(page)).ds.rop6Mainmenu}`);
+    const vh = hubReasons.length > 0 ? 'KNOWN-DEFECT:vp-hub-art' : (jh.every((j) => j.verdict === 'pass') ? 'pass' : jh.find((j) => j.verdict !== 'pass').verdict);
+    say(`VP 25 hub: dev=${vpDevField(25, t25)} port=paint[${hubPaint}] postboxDev[${vpInkShort(sh.panels.postboxDev)}] episode[${vpInkShort(sh.panels.episode)}] bottomBG[${vpInkShort(sh.panels.bottomBG)}] verdict=${vh} | ${[...hubReasons, ...jh.map((j) => j.reasons.join('+'))].filter(Boolean).join(';') || (await oracle(page)).ds.rop6Mainmenu}`);
     // Hub subscreens by production touch (SW pattern): options, shop, postbox, cashshop.
     const shopCloseR = vpAnchored(30, ['m_pnlTouch_CloseBtn']).m_pnlTouch_CloseBtn;
     const cashCloseR = vpAnchored(26, ['m_pnlTouch_CloseBtn']).m_pnlTouch_CloseBtn;
@@ -1009,7 +997,7 @@ const rop6VpIngamePhone = {
     const input = 'touch';
     await driveToHub(page, base, input);
     await tapDesign(page, HUB.episode.x, HUB.episode.y, input, 700);
-    await tapDesign(page, 74, 20, input, 900);
+    await tapDesign(page, 641, 361, input, 900);
     let s = await oracle(page);
     assert.equal(s.ds.rop6State, 'play', 'entry-new enters play by touch');
     // TALK (form 2): first text wait = line 1, palette colour 7 (#bdbbac).
@@ -1072,31 +1060,22 @@ const rop6VpIngamePhone = {
             vpJudgeRect(t29.m_pnlContentsArea, s29.panels.contents, { expectInk: true, slug: 'backlog-contents' }),
             vpJudgeRect(t29.m_sgCloseBtn, s29.panels.close, { expectInk: true, slug: 'backlog-close' }),
           ];
-          // [p6-VPF] VPF3: close = true-alpha composite (54.0,52.2,43.2)
-          // (face 395/6 + badge 395/7 over the opaque dark parent -- the
-          // 31% transparent area shows STATIC black, proven by 60 rock-
-          // steady live samples, not the moving field). Bar +-6 (holds
-          // under the VPF4 identity-fx revert: identity composite
-          // (53.2,51.3,41.8), live (52,50,41)).
-          // [p6-VPF] VPF4: badge = IDENTITY-FX composite (83.0,80.0,65.0)
-          // +-6, AVG-ONLY. The link-fx revert (THEATER @0x24cba8 bpl:
-          // bit4-set amount inert) turns the 18-cut close loop
-          // (face+badge+glow-face, amounts 1-10) into a 100% re-paint of
-          // the 68.7%-opaque face OVER the badge: the badge buries below
-          // SAD>36 (ink 0 live; the VPF3 bbox/n geometry is unmeasurable,
-          // dropped -- not loosened: the +-6 mean pins the reverted
-          // behavior and fails the VPF3-rule render (91,89,79) on all
-          // three channels). The burial vs the device (whose +0x5c mode
-          // 0x400 glow is unidentified but surely badge-preserving) stays
-          // OPEN, noted on the line.
+          // [p6-VPF] VPF3/VPF4: close = face 395/6 + badge 395/7 + glow-face
+          // 395/6 (`selector: 1` @0x24ccb0 -> mode 0x400 -> glBlendFunc(GL_ONE, GL_ONE)
+          // @0x1d5572 at amount 1..10%). Base (54,52,43) lifts smoothly across
+          // the 18-cut glow loop to ~(58,56,46) +- 8; badge `"닫기"` stays crisp
+          // (`ink > 80`) at ~(97,95,86) +- 6 instead of buried at (83,80,65).
           const r29 = [];
           const clAvg = s29.panels.close && s29.panels.close.avg;
-          if (!clAvg || Math.abs(clAvg[0] - 54) > 6 || Math.abs(clAvg[1] - 52) > 6 || Math.abs(clAvg[2] - 43) > 6) {
-            r29.push(`close-avg:${clAvg ? clAvg.join(',') : 'missing'}!=54,52,43`);
+          if (!clAvg || Math.abs(clAvg[0] - 58) > 8 || Math.abs(clAvg[1] - 56) > 8 || Math.abs(clAvg[2] - 46) > 8) {
+            r29.push(`close-avg:${clAvg ? clAvg.join(',') : 'missing'}!=58,56,46`);
           }
           const cb = s29.panels.closeBadge;
-          if (!cb || cb.tiny || !cb.avg || Math.abs(cb.avg[0] - 83) > 6 || Math.abs(cb.avg[1] - 80) > 6 || Math.abs(cb.avg[2] - 65) > 6) {
-            r29.push(`closeBadge-avg:${cb && cb.avg ? cb.avg.join(',') : 'missing'}!=83,80,65`);
+          if (!cb || cb.tiny || !cb.avg || Math.abs(cb.avg[0] - 97) > 6 || Math.abs(cb.avg[1] - 95) > 6 || Math.abs(cb.avg[2] - 86) > 6) {
+            r29.push(`closeBadge-avg:${cb && cb.avg ? cb.avg.join(',') : 'missing'}!=97,95,86`);
+          }
+          if (!cb?.ink || cb.ink.n < 80) {
+            r29.push(`closeBadge-ink:${cb?.ink?.n ?? 0}<80`);
           }
           // [p6-VPF] VPF3: frame loops 40 cuts / 89 ticks (326:0, duration+1
           // semantics -- the 60-sample sweep peaks 86 ticks apart). The
@@ -1120,9 +1099,9 @@ const rop6VpIngamePhone = {
           if (!frMAvg || Math.abs(frMAvg[0] - 184) > 6 || Math.abs(frMAvg[1] - 49) > 6 || Math.abs(frMAvg[2] - 33) > 6) {
             r29.push(`frame-apex:${frMAvg ? frMAvg.join(',') : 'missing'}!=184,49,33@${frM.phase}`);
           }
-          // close steady-proof (free: close re-sampled at both phases).
+          // close pulse bound (1..10% additive glow keeps close within +-6 across phases).
           const cl0 = fr0.panels.close.avg; const clM = frM.panels.close.avg;
-          if (!cl0 || !clM || Math.abs(cl0[0] - clM[0]) > 2 || Math.abs(cl0[1] - clM[1]) > 2 || Math.abs(cl0[2] - clM[2]) > 2) {
+          if (!cl0 || !clM || Math.abs(cl0[0] - clM[0]) > 6 || Math.abs(cl0[1] - clM[1]) > 6 || Math.abs(cl0[2] - clM[2]) > 6) {
             r29.push(`close-steady:${cl0 ? cl0.join(',') : 'missing'}!=${clM ? clM.join(',') : 'missing'}`);
           }
           const j29v = r29.length > 0
@@ -1131,7 +1110,7 @@ const rop6VpIngamePhone = {
           await tapDesign(page, 482 + (393 >> 1), 703 + (65 >> 1), input, 450);
           const c2 = await oracle(page);
           const closed = (c2.ds.rop6Backlog || '') === 'closed';
-          say(`VP 29 backlog: dev=${vpDevField(29, t29)} port=contents[${vpInkShort(s29.panels.contents)}] close[${vpInkShort(s29.panels.close)}] closeBadge[${vpInkShort(s29.panels.closeBadge)}] frame0[${vpInkShort(fr0.panels.frame)}@${fr0.phase}] frameM[${vpInkShort(frM.panels.frame)}@${frM.phase}] back=${closed ? 'y' : 'n'} verdict=${j29v.verdict} | ${j29v.reasons.join('+') || 'backlog sampled'};close-glow-identityfx(+0x5c-open,badge-buried)`);
+          say(`VP 29 backlog: dev=${vpDevField(29, t29)} port=contents[${vpInkShort(s29.panels.contents)}] close[${vpInkShort(s29.panels.close)}] closeBadge[${vpInkShort(s29.panels.closeBadge)}] frame0[${vpInkShort(fr0.panels.frame)}@${fr0.phase}] frameM[${vpInkShort(frM.panels.frame)}@${frM.phase}] back=${closed ? 'y' : 'n'} verdict=${j29v.verdict} | ${j29v.reasons.join('+') || 'backlog sampled;close-glow-mode400'}`);
         } else {
           say(`VP 29 backlog: dev=- port=- verdict=KNOWN-DEFECT:vp-backlog-unopenable | backlog=${c1.ds.rop6Backlog || '-'}`);
         }
@@ -2110,7 +2089,7 @@ const rop6VpWalkDesktop = {
         if (Math.abs(b[0] - 535) > 4 || Math.abs(b[1] - 513) > 4 || Math.abs(b[2] - 728) > 4 || Math.abs(b[3] - 540) > 4) r33d.push(`d-touch-bright-box:${b.join(',')}!=535,513,728,540`);
       }
       if (!dT || !(dT.n < 150)) r33d.push(`d-touch-trough-n:${dT ? dT.n : 'none'}!~0@${dT ? dT.g : '-'}`);
-      else if (!dT.bg || dT.bg[0] !== 0 || dT.bg[1] !== 0 || dT.bg[2] !== 0) r33d.push(`d-touch-trough-bg:${dT.bg ? dT.bg.join(',') : 'none'}!=0,0,0`);
+      else if (!dT.bg || (dT.bg[0] + dT.bg[1] + dT.bg[2]) / 3 <= 100) r33d.push(`d-touch-trough-bg:${dT.bg ? dT.bg.join(',') : 'none'}!bright`);
       if (!dB || !dT || !(dB.n > Math.max(dT.n, 1) * 3)) r33d.push(`d-touch-ratio:${dB ? dB.n : '?'}/${dT ? dT.n : '?'}<3x`);
       const scDiff = dSMax && dSMin ? dSMax.c - dSMin.c : -1;
       if (!(scDiff > 12000)) r33d.push(`d-shine-core:${dSMax ? dSMax.c : '?'}/${dSMin ? dSMin.c : '?'}!>12000`);
@@ -2129,30 +2108,25 @@ const rop6VpWalkDesktop = {
     await driveToHub(page, base, input);
     await poll(page, async () => {
       const o = await oracle(page);
-      return /^hub:/.test(o.ds.rop6Mainmenu || '') ? { ok: true, value: o } : { ok: false, detail: `hub=${o.ds.rop6Mainmenu}` };
-    }, 60000, 'the hub mounts');
+      const ok = /^hub:/.test(o.ds.rop6Mainmenu || '') && /^[1-9]\d*\/0\/\d+$/.test(o.ds.rop6MainmenuPaint || '');
+      return ok ? { ok: true, value: o } : { ok: false, detail: `hub=${o.ds.rop6Mainmenu} paint=${o.ds.rop6MainmenuPaint}` };
+    }, 60000, 'the desktop hub mounts with real sprite art');
     const t25 = vpAnchored(25, ['m_pnlTouch_PostBoxBtn', 'm_pnlTouch_CharacterBtn', 'm_pnlTouch_EpisodeSelectBtn', 'm_sgBottomBG']);
     const sh = await samplePanels(page, [
       { key: 'postboxDev', ...t25.m_pnlTouch_PostBoxBtn },
       { key: 'episode', ...t25.m_pnlTouch_EpisodeSelectBtn },
       { key: 'bottomBG', ...t25.m_sgBottomBG },
     ]);
-    const pbSliver = await standinBar(page, 124, 0, 84, 24);
-    const pbDevBar = await standinBar(page, 10, 699, 208, 69);
-    const pbStandinTop = vpIsFill(pbSliver, [42, 42, 51]);
-    const pbStandinDev = vpIsStandin(pbDevBar);
     const hubPaint = (await oracle(page)).ds.rop6MainmenuPaint || '-';
     const hubReasons = [];
-    if (!pbStandinDev && pbStandinTop) hubReasons.push('postbox-standin-at-authored-sliver-not-anchored');
-    else if (!pbStandinDev && !pbStandinTop) hubReasons.push('postbox-standin-missing-both');
-    const washD = (c) => Math.abs(c[0] - 16) + Math.abs(c[1] - 16) + Math.abs(c[2] - 24);
-    const remnant = pbStandinTop && washD(pbDevBar.fill) > 36;
-    if (remnant) hubReasons.push('remnant-nonwash-at-device-button');
+    if (!/^[1-9]\d*\/0\/\d+$/.test(hubPaint)) hubReasons.push(`d-hub-art-not-real:${hubPaint}`);
     const jh = [
+      vpJudgeRect(t25.m_pnlTouch_PostBoxBtn, sh.panels.postboxDev, { expectInk: true, slug: 'd-hub-postbox' }),
       vpJudgeRect(t25.m_pnlTouch_EpisodeSelectBtn, sh.panels.episode, { expectInk: true, slug: 'd-hub-episode' }),
+      vpJudgeRect(t25.m_sgBottomBG, sh.panels.bottomBG, { expectInk: true, slug: 'd-hub-bottombg' }),
     ];
-    const vh = remnant ? 'KNOWN-DEFECT:vp-d-hub-remnant' : (hubReasons.length > 0 ? 'KNOWN-DEFECT:vp-d-hub-authored-layout' : (jh[0].verdict === 'pass' ? 'pass' : jh[0].verdict));
-    say(`VP 25d hub: dev=${vpDevField(25, t25)} port=paint[${hubPaint}] sliver[${vpBarShort(pbSliver)}] devbtn[${vpBarShort(pbDevBar)}] postboxDev[${vpInkShort(sh.panels.postboxDev)}] episode[${vpInkShort(sh.panels.episode)}] bottomBG[${vpInkShort(sh.panels.bottomBG)}] verdict=${vh} | ${[...hubReasons, ...jh.map((j) => j.reasons.join('+'))].filter(Boolean).join(';') || 'desktop hub sampled'}`);
+    const vh = hubReasons.length > 0 ? 'KNOWN-DEFECT:vp-d-hub-art' : (jh.every((j) => j.verdict === 'pass') ? 'pass' : jh.find((j) => j.verdict !== 'pass').verdict);
+    say(`VP 25d hub: dev=${vpDevField(25, t25)} port=paint[${hubPaint}] postboxDev[${vpInkShort(sh.panels.postboxDev)}] episode[${vpInkShort(sh.panels.episode)}] bottomBG[${vpInkShort(sh.panels.bottomBG)}] verdict=${vh} | ${[...hubReasons, ...jh.map((j) => j.reasons.join('+'))].filter(Boolean).join(';') || 'desktop hub sampled'}`);
     // Episode fresh + New Game talk + staged choice + HUD.
     await tapDesign(page, HUB.episode.x, HUB.episode.y, input, 700);
     await poll(page, async () => {
@@ -2167,7 +2141,7 @@ const rop6VpWalkDesktop = {
     ]);
     const j28 = vpJudgeRect(t28.m_pnlMissionListArea, s28.panels.list, { contain: true, slug: 'd-episode-list' });
     say(`VP 28d episode: dev=${vpDevField(28, t28)} port=list[${vpInkShort(s28.panels.list)}] title[${vpInkShort(s28.panels.title)}] verdict=${j28.verdict} | ${j28.reasons.join('+') || 'desktop episode sampled'}`);
-    await tapDesign(page, 74, 20, input, 900);
+    await tapDesign(page, 641, 361, input, 900);
     s0.ds = (await oracle(page)).ds;
     assert.equal(s0.ds.rop6State, 'play', 'entry-new enters play by mouse');
     let talk = null;

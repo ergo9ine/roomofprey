@@ -69,7 +69,8 @@ def main():
         for (i, v) in ops:
             G.call('GameData::SetSwitchProfile(signed char, signed char)', gd, i & 0xffffffff, v & 0xffffffff)
         writes.append({'kind': 'profile', 'ops': ops, 'after': G.rb(gd + 0x2ce, 0x17).hex()})
-    json.dump({'generator': 'tools/rop-audit/rop4-notebook-a-game-cpu.py', 'reads': reads, 'writes': writes}, open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump({'generator': 'tools/rop-audit/rop4-notebook-a-game-cpu.py', 'reads': reads, 'writes': writes}, _f, separators=(',', ':'))
     print(len(reads), 'read vectors,', len(writes), 'write vectors ->', OUT, os.path.getsize(OUT), 'bytes')
 
 

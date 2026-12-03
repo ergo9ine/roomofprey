@@ -11,8 +11,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_PACK, extractEntry } from '../../../scripts/rop5-pack.mjs';
-import { decodeFttEntry, parseFttContainer } from '../../../src/render/rop5/ftt.js';
-import { parseRoP5Forms } from '../../../src/ui/rop5/forms.js';
+import { decodeFttEntry, parseFttContainer } from '../../../src/platform/primitives/ftt-container.js';
+import { parseRoP5Forms } from '../../../src/packs/rop5/ui/forms.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const sha256 = (b) => createHash('sha256').update(b).digest('hex');

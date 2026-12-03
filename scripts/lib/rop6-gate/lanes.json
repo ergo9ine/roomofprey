@@ -2,30 +2,26 @@
   "schema": "rop6-gate-lanes/1",
   "note": "Explicit unit suites and browser lanes of scripts/rop6-gate.mjs. Every case of a module must be selected by its lane's filter unless the lane says partial (the gate refuses a silent subset). Modules tests/headless/rop6-*-cases.mjs that are not listed here are auto-discovered and filtered by module-filters.json.",
   "unit": {
-    "glob": "tests/rop6-*.test.js",
+    "glob": "tests/unit/rop6/*.test.js",
     "named": [
-      "tests/app-boot.test.js",
-      "tests/app-host.test.js",
-      "tests/certifications.test.js",
-      "tests/dev-server-range.test.js",
-      "tests/rop5-route-verify.test.js",
-      "tests/mobile-parity.test.js",
-      "tests/mobile-parity-matrix.test.js",
-      "tests/qa-headless-context-options.test.js",
-      "tests/qa-long-budgets.test.js",
-      "tests/room-touch-input.test.js"
+      "tests/unit/platform/certifications.test.js",
+      "tests/unit/platform/platform-core-fast-p2.test.js",
+      "tests/unit/platform/platform-mobile-qa.test.js",
+      "tests/unit/platform/platform-shell-host.test.js",
+      "tests/unit/rop5/rop5-route-verify.test.js"
     ],
     "probes": [
-      "tests/game-registry.test.js"
+      "tests/unit/platform/game-registry.test.js"
     ],
     "slowFirst": [
-      "tests/rop6-gate.test.js",
-      "tests/rop6-stage.test.js",
-      "tests/rop6-play.test.js",
-      "tests/rop6-vm.test.js"
+      "tests/unit/rop6/rop6-gate.test.js",
+      "tests/unit/rop6/rop6-stage.test.js",
+      "tests/unit/rop6/rop6-play.test.js",
+      "tests/unit/rop6/rop6-vm.test.js",
+      "tests/unit/rop6/rop6-solve.test.js"
     ],
     "exclusive": [
-      "tests/rop6-build.test.js"
+      "tests/unit/rop6/rop6-build.test.js"
     ]
   },
   "browser": [

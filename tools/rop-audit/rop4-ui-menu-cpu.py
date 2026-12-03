@@ -85,7 +85,8 @@ def main():
             r = G.call(P + name, this, key)
             seq.append([name.split('(')[0], [key], r & 0xff, list(G.rb(this, 0x16))])
         cases.append({'init': call, 'seq': seq})
-    json.dump({'generator': 'tools/rop-audit/rop4-ui-menu-cpu.py', 'cases': cases}, open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump({'generator': 'tools/rop-audit/rop4-ui-menu-cpu.py', 'cases': cases}, _f, separators=(',', ':'))
     print(len(cases), 'cases ->', OUT, os.path.getsize(OUT))
 
 

@@ -1,0 +1,503 @@
+{
+  "schema": "qa-gate-tiers/1",
+  "note": "Declarative test classification and multi-pack verification tier manifest for scripts/qa-gate.mjs (E3 G5). Every test file in tests/ (*.test.js, *.test.mjs, test_*.py) must match packRules with 0 unclassified files.",
+  "packs": [
+    "pack1",
+    "pack2",
+    "pack3",
+    "pack4",
+    "pack5",
+    "pack6"
+  ],
+  "subsystems": {
+    "vm": [
+      "vm",
+      "eventmgr",
+      "script",
+      "cond",
+      "op",
+      "opcode"
+    ],
+    "render": [
+      "render",
+      "paint",
+      "font",
+      "text",
+      "fx",
+      "sprite",
+      "alpha",
+      "prim565",
+      "hud",
+      "display",
+      "pixel",
+      "blur",
+      "particle",
+      "overlay",
+      "background"
+    ],
+    "ui": [
+      "ui",
+      "menu",
+      "title",
+      "notebook",
+      "choice",
+      "popup",
+      "dialog",
+      "dialogue",
+      "inven",
+      "shop",
+      "collection",
+      "costume",
+      "backlog",
+      "mission",
+      "talent",
+      "netmenu",
+      "screen",
+      "frame",
+      "credits",
+      "gameover",
+      "help",
+      "options",
+      "keyword",
+      "coupon"
+    ],
+    "minigames": [
+      "minigame",
+      "mini-",
+      "mg-",
+      "wall",
+      "lock",
+      "puzzle",
+      "keypad",
+      "slate",
+      "steam",
+      "dryer",
+      "battle",
+      "qte",
+      "synchro",
+      "jigsow",
+      "dial",
+      "montage"
+    ],
+    "saves": [
+      "save",
+      "quicksave",
+      "checkpoint",
+      "profile",
+      "storage",
+      "cloud",
+      "account",
+      "transfer"
+    ],
+    "audio": [
+      "audio",
+      "sound",
+      "bgm",
+      "sfx",
+      "voice",
+      "vib"
+    ],
+    "resources": [
+      "asset",
+      "manifest",
+      "map",
+      "catalog",
+      "vfs",
+      "pack",
+      "stage",
+      "lzma",
+      "ftt",
+      "resource",
+      "binary"
+    ],
+    "qa": [
+      "qa-",
+      "gate",
+      "drift",
+      "cert",
+      "build",
+      "dev-server",
+      "pages",
+      "headless",
+      "audit",
+      "diff-harness",
+      "apk-kb",
+      "p1-tooling"
+    ]
+  },
+  "exclusive": [
+    "tests/unit/rop6/rop6-build.test.js",
+    "tests/unit/platform/asset-completeness-rop123.test.js",
+    "tests/unit/rop5/rop5-asset-completeness.test.js",
+    "tests/unit/rop6/rop6-asset-completeness.test.js"
+  ],
+  "slowT2Overrides": [
+    "tests/unit/platform/certifications.test.js",
+    "tests/unit/platform/platform-cloud-saves.test.js",
+    "tests/unit/platform/platform-mobile-qa.test.js",
+    "tests/unit/platform/platform-shell-host.test.js",
+    "tests/unit/platform/platform-tooling-p1.test.js",
+    "tests/unit/platform/platform-tooling-p2.test.js",
+    "tests/unit/platform/qa-gate.test.js",
+    "tests/unit/rop1/load-host-seam.test.js",
+    "tests/unit/rop1/rop1-approved-p1.test.js",
+    "tests/unit/rop1/rop1-approved-p2.test.js",
+    "tests/unit/rop1/rop1-approved-p3.test.js",
+    "tests/unit/rop1/rop1-audio-host.test.js",
+    "tests/unit/rop1/rop1-checkpoint-playtime-resume.test.js",
+    "tests/unit/rop1/rop1-continue-loader-boundary.test.js",
+    "tests/unit/rop1/rop1-core-host.test.js",
+    "tests/unit/rop1/rop1-gameover-loader-preflight.test.js",
+    "tests/unit/rop1/rop1-host-input-p1.test.js",
+    "tests/unit/rop1/rop1-host-input-p2.test.js",
+    "tests/unit/rop1/rop1-host-input-p3.test.js",
+    "tests/unit/rop1/rop1-host-input-p4.test.js",
+    "tests/unit/rop1/rop1-host-input-p5.test.js",
+    "tests/unit/rop1/rop1-host-input-p6.test.js",
+    "tests/unit/rop1/rop1-item-menu-render-input.test.js",
+    "tests/unit/rop1/rop1-minigames-host.test.js",
+    "tests/unit/rop1/rop1-qa-host.test.js",
+    "tests/unit/rop1/rop1-render-host.test.js",
+    "tests/unit/rop1/rop1-resources-host.test.js",
+    "tests/unit/rop1/rop1-routes-endings-p1.test.js",
+    "tests/unit/rop1/rop1-routes-endings-p2.test.js",
+    "tests/unit/rop1/rop1-routes-endings-p3.test.js",
+    "tests/unit/rop1/rop1-s10-v01-notebook-a11y.test.js",
+    "tests/unit/rop1/rop1-s12-r7-unmapped-minimap-connector.test.js",
+    "tests/unit/rop1/rop1-s16-01-options-bgm-off-on-hold.test.js",
+    "tests/unit/rop1/rop1-saves-host.test.js",
+    "tests/unit/rop1/rop1-slices-s01-09-p1.test.js",
+    "tests/unit/rop1/rop1-slices-s01-09-p2.test.js",
+    "tests/unit/rop1/rop1-slices-s01-09-p3.test.js",
+    "tests/unit/rop1/rop1-slices-s10-17-p1.test.js",
+    "tests/unit/rop1/rop1-slices-s10-17-p2.test.js",
+    "tests/unit/rop1/rop1-slices-s10-17-p3.test.js",
+    "tests/unit/rop1/rop1-slices-s10-17-p4.test.js",
+    "tests/unit/rop1/rop1-slices-s18-25-p1.test.js",
+    "tests/unit/rop1/rop1-slices-s18-25-p2.test.js",
+    "tests/unit/rop1/rop1-slices-s18-25-p3.test.js",
+    "tests/unit/rop1/rop1-slices-s18-25-p4.test.js",
+    "tests/unit/rop1/rop1-slices-s18-25-p5.test.js",
+    "tests/unit/rop1/rop1-ui-host-p1.test.js",
+    "tests/unit/rop1/rop1-ui-host-p2.test.js",
+    "tests/unit/rop1/rop1-vm-host-p1.test.js",
+    "tests/unit/rop1/rop1-vm-host-p2.test.js",
+    "tests/unit/rop1/rop1-vm-host-p3.test.js",
+    "tests/unit/rop1/rop1-vm-host-p4.test.js",
+    "tests/unit/rop1/rop1-vm-host-p5.test.js",
+    "tests/unit/rop1/rop1-vm-host-p6.test.js",
+    "tests/unit/rop1/rop1-world-touch-paint.test.js",
+    "tests/unit/rop2/rop2-collection.test.js",
+    "tests/unit/rop2/rop2-domain-p1.test.js",
+    "tests/unit/rop2/rop2-domain-p2.test.js",
+    "tests/unit/rop2/rop2-domain-p3.test.js",
+    "tests/unit/rop2/rop2-domain-p4.test.js",
+    "tests/unit/rop2/rop2-domain-p5.test.js",
+    "tests/unit/rop2/rop2-domain-p6.test.js",
+    "tests/unit/rop2/rop2-domain-p7.test.js",
+    "tests/unit/rop2/rop2-domain-p8.test.js",
+    "tests/unit/rop2/rop2-host-input.test.js",
+    "tests/unit/rop2/rop2-parity-p1.test.js",
+    "tests/unit/rop2/rop2-parity-p2.test.js",
+    "tests/unit/rop2/rop2-routes-freshness.test.js",
+    "tests/unit/rop2/rop2-s08-r3-02-quit-loader-input.test.js",
+    "tests/unit/rop2/rop2-slices-s01-12-p1.test.js",
+    "tests/unit/rop2/rop2-slices-s01-12-p2.test.js",
+    "tests/unit/rop2/rop2-slices-s01-12-p3.test.js",
+    "tests/unit/rop2/rop2-slices-s01-12-p4.test.js",
+    "tests/unit/rop2/rop2-slices-s01-12-p5.test.js",
+    "tests/unit/rop2/rop2-slices-s01-12-p6.test.js",
+    "tests/unit/rop2/rop2-slices-s01-12-p7.test.js",
+    "tests/unit/rop2/rop2-slices-s01-12-p8.test.js",
+    "tests/unit/rop2/rop2-slices-s13-24-p1.test.js",
+    "tests/unit/rop2/rop2-slices-s13-24-p2.test.js",
+    "tests/unit/rop2/rop2-slices-s13-24-p3.test.js",
+    "tests/unit/rop2/rop2-slices-s13-24-p4.test.js",
+    "tests/unit/rop2/rop2-slices-s13-24-p5.test.js",
+    "tests/unit/rop2/rop2-slices-s13-24-p6.test.js",
+    "tests/unit/rop2/rop2-slices-s13-24-p7.test.js",
+    "tests/unit/rop3/rop3-domain-p1.test.js",
+    "tests/unit/rop3/rop3-domain-p2.test.js",
+    "tests/unit/rop3/rop3-domain-p3.test.js",
+    "tests/unit/rop3/rop3-domain-p4.test.js",
+    "tests/unit/rop3/rop3-domain-p5.test.js",
+    "tests/unit/rop3/rop3-domain-p6.test.js",
+    "tests/unit/rop3/rop3-domain-p7.test.js",
+    "tests/unit/rop3/rop3-host-input-p1.test.js",
+    "tests/unit/rop3/rop3-host-input-p2.test.js",
+    "tests/unit/rop3/rop3-parity.test.js",
+    "tests/unit/rop3/rop3-s07-keyword-image-digit0.test.js",
+    "tests/unit/rop3/rop3-slices-s01-12-p1.test.js",
+    "tests/unit/rop3/rop3-slices-s01-12-p2.test.js",
+    "tests/unit/rop3/rop3-slices-s01-12-p3.test.js",
+    "tests/unit/rop3/rop3-slices-s01-12-p4.test.js",
+    "tests/unit/rop3/rop3-slices-s01-12-p5.test.js",
+    "tests/unit/rop3/rop3-slices-s13-24-p1.test.js",
+    "tests/unit/rop3/rop3-slices-s13-24-p2.test.js",
+    "tests/unit/rop3/rop3-slices-s13-24-p3.test.js",
+    "tests/unit/rop3/rop3-slices-s13-24-p4.test.js",
+    "tests/unit/rop3/rop3-slices-s13-24-p5.test.js",
+    "tests/unit/rop4/rop4-domain-p1.test.js",
+    "tests/unit/rop4/rop4-domain-p2.test.js",
+    "tests/unit/rop4/rop4-domain-p3.test.js",
+    "tests/unit/rop4/rop4-domain-p4.test.js",
+    "tests/unit/rop4/rop4-domain-p5.test.js",
+    "tests/unit/rop4/rop4-domain-p6.test.js",
+    "tests/unit/rop4/rop4-domain-p7.test.js",
+    "tests/unit/rop4/rop4-domain-p8.test.js",
+    "tests/unit/rop4/rop4-ending-invariants.test.js",
+    "tests/unit/rop4/rop4-host-stub.test.js",
+    "tests/unit/rop4/rop4-parity.test.js",
+    "tests/unit/rop4/rop4-qte-key-host.test.js",
+    "tests/unit/rop4/rop4-routes.test.js",
+    "tests/unit/rop5/rop5-core-p1.test.js",
+    "tests/unit/rop5/rop5-core-p2.test.js",
+    "tests/unit/rop5/rop5-core-p3.test.js",
+    "tests/unit/rop5/rop5-route-verify.test.js",
+    "tests/unit/rop6/rop6-core-p1.test.js",
+    "tests/unit/rop6/rop6-core-p2.test.js",
+    "tests/unit/rop6/rop6-core-p3.test.js",
+    "tests/unit/rop6/rop6-core-p4.test.js",
+    "tests/unit/rop6/rop6-core-p5.test.js",
+    "tests/unit/rop6/rop6-core-p6.test.js",
+    "tests/unit/rop6/rop6-core-p7.test.js",
+    "tests/unit/rop6/rop6-core-p8.test.js",
+    "tests/unit/rop6/rop6-play.test.js",
+    "tests/unit/rop6/rop6-solve.test.js",
+    "tests/unit/rop6/rop6-stage.test.js"
+  ],
+  "packRules": [
+    {
+      "pack": "audit-tools",
+      "match": "^rop-audit-.*\\.test\\.js$"
+    },
+    {
+      "pack": "audit-tools",
+      "match": "^rop1-mini-difference-sets\\.test\\.mjs$"
+    },
+    {
+      "pack": "python",
+      "match": "^test_.*\\.py$"
+    },
+    {
+      "pack": "pack1",
+      "match": "^(?:app-)?rop1[-.].*\\.test\\.js$"
+    },
+    {
+      "pack": "pack2",
+      "match": "^(?:app-)?rop2[-.].*\\.test\\.js$"
+    },
+    {
+      "pack": "pack3",
+      "match": "^(?:app-)?rop3[-.].*\\.test\\.js$"
+    },
+    {
+      "pack": "pack4",
+      "match": "^(?:app-)?rop4[-.].*\\.test\\.js$"
+    },
+    {
+      "pack": "pack5",
+      "match": "^(?:app-)?rop5[-.].*\\.test\\.js$"
+    },
+    {
+      "pack": "pack6",
+      "match": "^(?:app-)?rop6[-.].*\\.test\\.js$"
+    },
+    {
+      "pack": "shared",
+      "match": "^(?:qa-|drift-watch|certifications|mobile-parity|series-select|game-registry|game-select|app-boot|app-host|dev-server|local-save-service|save-api|cloud-save|account-|build-|asset-completeness|packs\\d+-|rop\\d{2,}-|p\\d+-|apk-kb|diff-harness|gesture-gate|viewport|binary|vfs|profile|frame-shell|busy-frame|basepath|anchors|room-touch-input|seam-key-agreement).*\\.test\\.js$"
+    },
+    {
+      "pack": "pack1",
+      "match": "^[a-zA-Z0-9][a-zA-Z0-9._-]*\\.test\\.js$",
+      "note": "Unprefixed Pack 1 domain/host suites"
+    }
+  ],
+  "tierPatterns": {
+    "t2NamePatterns": [
+      "^rop[123]-s\\d{2}-",
+      "approved",
+      "-parity-",
+      "^ending\\d+-native-route",
+      "route-verify",
+      "^rop6-(?:gate|stage)\\.test\\.js$"
+    ],
+    "nativeContentPatterns": [
+      "run-python",
+      "spawnSync\\([^)]*python",
+      "\\.py['\"`]",
+      "unicorn",
+      "native\\.py"
+    ],
+    "apkContentPatterns": [
+      "roomofprey1_64bit_v6\\.apk"
+    ],
+    "analysisContentPatterns": [
+      "\\.analysis\\b"
+    ],
+    "hostAstContentPatterns": [
+      "host-input-source",
+      "src/app\\.js",
+      "src/packs/rop[2-6]/index\\.js"
+    ],
+    "vmStampContentPatterns": [
+      "vm-stamp\\.json"
+    ],
+    "vmModulesContentPatterns": [
+      "experimental-vm-modules",
+      "SourceTextModule"
+    ],
+    "skipContentPatterns": [
+      "\\bskip\\s*:",
+      "\\bt\\.skip\\s*\\("
+    ],
+    "browserContentPatterns": [
+      "playwright",
+      "QA_HEADLESS_CHROME_PATH",
+      "ROP_CHROME",
+      "chromium"
+    ],
+    "spawnContentPatterns": [
+      "spawnSync",
+      "execFileSync",
+      "\\bspawn\\("
+    ],
+    "buildContentPatterns": [
+      "scripts/build\\.mjs"
+    ]
+  },
+  "routeVerifiers": {
+    "pack1": {
+      "script": "scripts/qa-fuzz.mjs",
+      "args": []
+    },
+    "pack5": {
+      "script": "scripts/rop5-route-verify.mjs",
+      "args": [
+        "--anchor"
+      ]
+    },
+    "pack6": {
+      "script": "scripts/rop6-route-verify.mjs",
+      "args": [
+        "--anchor",
+        "--probe"
+      ]
+    }
+  },
+  "headless": {
+    "quickFilter": "boot|remount|fixture",
+    "defaultCaseTimeoutMs": {
+      "quick": 120000,
+      "regression": 300000,
+      "release": 300000
+    },
+    "packLanes": {
+      "pack1": [
+        {
+          "id": "pack1-smoke",
+          "title": "Pack 1 boot/remount/fixture smoke",
+          "module": "tests/headless/cases.mjs",
+          "filter": "^(?!rop[234]-).*(boot|remount|fixture)",
+          "partial": true,
+          "why": "Pack 1 smoke subset of shared cases.mjs"
+        },
+        {
+          "id": "pack1-choice-touch-live",
+          "title": "Pack 1 choice touch live",
+          "module": "tests/headless/cases.mjs",
+          "filter": "^rop1-choice-touch-live ",
+          "partial": true,
+          "why": "Pinned single case from shared cases.mjs"
+        }
+      ],
+      "pack2": [
+        {
+          "id": "pack2-smoke",
+          "title": "Pack 2 boot/title smoke",
+          "module": "tests/headless/cases.mjs",
+          "filter": "^rop2-.*(boot|title)",
+          "partial": true,
+          "why": "Pack 2 smoke subset of shared cases.mjs"
+        }
+      ],
+      "pack3": [
+        {
+          "id": "pack3-smoke",
+          "title": "Pack 3 boot smoke",
+          "module": "tests/headless/cases.mjs",
+          "filter": "^rop3-boot-",
+          "partial": true,
+          "why": "Pack 3 smoke subset of shared cases.mjs"
+        }
+      ],
+      "pack4": [
+        {
+          "id": "pack4-smoke",
+          "title": "Pack 4 boot/dialogue smoke",
+          "module": "tests/headless/cases.mjs",
+          "filter": "^rop4-(scene-boot|boot-funnel|dialogue-line) ",
+          "partial": true,
+          "why": "Pack 4 smoke subset of shared cases.mjs"
+        },
+        {
+          "id": "pack4-mobile",
+          "title": "Pack 4 mobile lane",
+          "module": "tests/headless/rop4-mobile.mjs",
+          "filter": "rop4-mobile"
+        },
+        {
+          "id": "pack4-audio-options",
+          "title": "Pack 4 audio options lane",
+          "module": "tests/headless/rop4-audio-options.mjs",
+          "filter": "rop4-audio-options"
+        },
+        {
+          "id": "pack4-audio-sfx",
+          "title": "Pack 4 audio sfx lane",
+          "module": "tests/headless/rop4-audio-sfx.mjs",
+          "filter": "rop4-audio-sfx"
+        },
+        {
+          "id": "pack4-controls",
+          "title": "Pack 4 in-game controls lane",
+          "module": "tests/headless/rop4-controls.mjs",
+          "filter": "rop4-"
+        },
+        {
+          "id": "pack4-event",
+          "title": "Pack 4 native event frame lane",
+          "module": "tests/headless/rop4-event-cases.mjs",
+          "filter": "rop4-event-"
+        },
+        {
+          "id": "pack4-online",
+          "title": "Pack 4 online frame flows lane",
+          "module": "tests/headless/rop4-online-cases.mjs",
+          "filter": "rop4-online-"
+        },
+        {
+          "id": "pack4-prod",
+          "title": "Pack 4 production shell H4 & restart non-stacking lane",
+          "module": "tests/headless/rop4-prod-cases.mjs",
+          "filter": "rop4-prod-"
+        }
+      ],
+      "pack5": [
+        {
+          "id": "pack5-cases",
+          "title": "Pack 5 desktop lane",
+          "module": "tests/headless/rop5-cases.mjs",
+          "filter": "rop5-"
+        },
+        {
+          "id": "pack5-mobile",
+          "title": "Pack 5 mobile lane",
+          "module": "tests/headless/rop5-mobile.mjs",
+          "filter": "rop5-mobile"
+        }
+      ],
+      "pack6": "inherit-rop6-gate"
+    }
+  }
+}

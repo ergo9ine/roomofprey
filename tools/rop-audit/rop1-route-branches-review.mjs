@@ -2,7 +2,7 @@
 // Fork actually earned route states to inspect omitted maze/late-room paths.
 // No map teleport or inventory/flag supply; forks are model snapshots, not saves.
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { writeFileSync, existsSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

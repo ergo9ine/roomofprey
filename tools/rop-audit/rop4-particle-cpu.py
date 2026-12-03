@@ -26,6 +26,7 @@ link) plus per-frame digests of the first frames; the first frames of the first
 case are dumped in full. tests/rop4-parity-resources.test.js replays the same
 scenarios through the port.
 """
+from pathlib import Path as _Path
 import hashlib
 import importlib.util
 import json
@@ -228,7 +229,7 @@ def make_vectors():
     tabs = tables(nat)
     out = {'format': 'roomofprey4-parity-particles-v1', 'linkEvery': LINK_EVERY, 'source': {
         'binary': '.analysis/rop4/native/libroomofprey4.arm32',
-        'sha256': hashlib.sha256(open(os.path.join(ROOT, '.analysis', 'rop4', 'native', 'libroomofprey4.arm32'), 'rb').read()).hexdigest(),
+        'sha256': hashlib.sha256(_Path(os.path.join(ROOT, '.analysis', 'rop4', 'native', 'libroomofprey4.arm32')).read_bytes()).hexdigest(),
         'generator': 'tools/rop-audit/rop4-particle-cpu.py'}, 'cases': []}
     first = True
     for rid in sorted(tabs):
@@ -399,7 +400,8 @@ def make_rooms(outdir):
                 calls.append([cx, cy, right, bottom, x, y, i, called])
             out['cull'].extend([{'scene': sid, 'calls': calls}])
     path = os.path.join(outdir, 'particles-rooms-native.json')
-    json.dump(out, open(path, 'w'), separators=(',', ':'))
+    with open(path, 'w') as _f:
+        json.dump(out, _f, separators=(',', ':'))
     print('wrote', path, os.path.getsize(path), 'bytes', len(out['rooms']), 'rooms')
 
 
@@ -445,7 +447,8 @@ def make_paint(outdir):
             out['cases'].append({'id': pid, 'x': x, 'y': y, 'alpha': alpha, 'ctr': ctr, 'seed': seed,
                                  'ctrAfter': g.r8(recs + 76 * pid + 0x44), 'sha': hashlib.sha256(after).hexdigest()[:16], 'changed': changed})
     path = os.path.join(outdir, 'particles-paint-native.json')
-    json.dump(out, open(path, 'w'), separators=(',', ':'))
+    with open(path, 'w') as _f:
+        json.dump(out, _f, separators=(',', ':'))
     print('wrote', path, os.path.getsize(path), 'bytes', len(out['cases']), 'cases', sum(c['changed'] > 0 for c in out['cases']), 'painted')
 
 
@@ -455,7 +458,8 @@ def main():
     if 'vectors' in modes or 'all' in modes:
         v = make_vectors()
         path = os.path.join(OUTDIR, 'particles-native.json')
-        json.dump(v, open(path, 'w'), separators=(',', ':'))
+        with open(path, 'w') as _f:
+            json.dump(v, _f, separators=(',', ':'))
         print('wrote', path, os.path.getsize(path), 'bytes', len(v['cases']), 'cases')
     if 'rooms' in modes or 'all' in modes:
         make_rooms(OUTDIR)

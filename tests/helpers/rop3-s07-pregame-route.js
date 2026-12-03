@@ -11,7 +11,7 @@
  * Digit 1 steps to tab 3 (Options). A second 1 steps to tab 2 (TimeLine).
  * Digit 3 from tab 3 steps to tab 4 (SysMenu). Tab 1 is never selected.
  */
-import { ROP3_MAINMENU_ROWS } from '../../src/render/rop3/mainmenu.js';
+import { ROP3_MAINMENU_ROWS } from '../../src/packs/rop3/render/mainmenu.js';
 
 export async function reachPregameLeaf(host, leaf, options = {}) {
   const { canvas, doc, flushFrames, driveUntil } = host;

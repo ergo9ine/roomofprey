@@ -69,15 +69,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
-import os from 'node:os';
+import { withTempDir } from '../../scripts/lib/node-resources.mjs';
 import { poll } from './helpers.mjs';
-import { rop6ArchiveExportSave, rop6ArchiveStage, rop6ArchiveZipList } from '../../src/game/rop6/savearchive.js';
+import { rop6ArchiveExportSave, rop6ArchiveStage, rop6ArchiveZipList } from '../../src/packs/rop6/core/save-archive.js';
 // [p6-AS step 10] H-CF2b: expectations computed from the shipped modules
 // (the present geometry + the options screen's own row rects).
-import { roP6FullViewFrame, rop6FieldRecord } from '../../src/game/rop6/boot.js'; // [p6-RS] rop6FieldRecord: the shipped record's band for the Continue target
-import { createRoP6SlmResolver } from '../../src/render/rop6/field.js'; // [p6-RS] [p6-ID] the record FILE for a map id (index != id from 312)
-import { ROP6_OPTION_GAME_ROWS, ROP6_OPTION_SOUND_ROWS, ROP6_OPTION_TABS } from '../../src/ui/rop6/options.js';
-import { createRoP6GameSwitch, serializeRoP6Save, rop6SaveSlotView, rop6DFileName } from '../../src/game/rop6/save.js';
+import { roP6FullViewFrame, rop6FieldRecord } from '../../src/packs/rop6/core/boot.js'; // [p6-RS] rop6FieldRecord: the shipped record's band for the Continue target
+import { createRoP6SlmResolver } from '../../src/packs/rop6/render/field.js'; // [p6-RS] [p6-ID] the record FILE for a map id (index != id from 312)
+import { ROP6_OPTION_GAME_ROWS, ROP6_OPTION_SOUND_ROWS, ROP6_OPTION_TABS } from '../../src/packs/rop6/ui/options.js';
+import { createRoP6GameSwitch, serializeRoP6Save, rop6SaveSlotView, rop6DFileName } from '../../src/packs/rop6/core/save.js';
+import { rop6MakeResetDialog } from '../../src/packs/rop6/render/play-overlay.js';
+import { planRoP6TransferConfirm } from '../../src/packs/rop6/render/transfer-paint.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const ASSETS6 = path.join(ROOT, 'public', 'assets6');
@@ -361,7 +363,7 @@ async function rop6TitleToHub(ctx, page, box) {
       if (probe) return probe.cells();
       // Production exposes no inspector handle. Derive the same live hit
       // rectangles from the staged form bytes (ING's production precedent).
-      const { mountRoP6ScreenRate, ROP6_SCREENRATE_CELLS } = await import('/src/ui/rop6/screenrate.js');
+      const { mountRoP6ScreenRate, ROP6_SCREENRATE_CELLS } = await import('/src/packs/rop6/ui/screen-rate.js');
       const files = await Promise.all(['1_30.bin', '0.bin'].map(async (name) => new Uint8Array(await (await fetch(`/assets6/blobs/gameui.png/${name}`)).arrayBuffer())));
       const mount = mountRoP6ScreenRate(files[0], files[1], {});
       if (mount.refusal) throw new Error(mount.refusal);
@@ -465,9 +467,10 @@ export const cases = [
       // (4) the real title form art landed: reported source-pixel total + a LIT canvas readback.
       assert.match(String(st.rop6Title), /^ready:16\/9\/9\/\d+$/, 'form 33: 16 registered, 9 groups, all 9 paintable');
       const [parts, pixels] = String(st.rop6Paint).split('/').map(Number);
-      // [p6-VPF] VPF3: the memo rasterizes the 7 STATIC calls (11 parts);
-      // touch+logo paint live (3 parts at cut 0, 4 once the logo shine joins).
-      assert.equal(parts, 11, `memo static parts blitted (${parts})`);
+      // [p6-VPF] VPF3: the memo rasterizes the 8 STATIC calls (1 m_pnlBGImageArea
+      // 463/0 backdrop + 7 SpriteGroups = 12 parts); touch+logo paint live (3 parts
+      // at cut 0, 4 once the logo shine joins).
+      assert.equal(parts, 12, `memo static parts blitted (${parts})`);
       // [p6-VPF] VPF3: inspect (?game=6&inspect=1) is memo-only -- the live
       // touch/logo overpaint runs in the production frame paint, so
       // rop6PaintLive stays unset here by design (live loops are proven on
@@ -894,7 +897,7 @@ export const cases = [
         return (s.rop6State === 'title' || s.rop6State === 'play') ? { ok: true, value: s } : { ok: false, detail: `state=${s.rop6State}` };
       }, { timeoutMs: 60000, describe: 'the reload re-ran the pack-6 boot' });
       const rbAtExit = await page.evaluate(async () => {
-        const { rop6SaveSlotView } = await import('/src/game/rop6/save.js'); // [P6-C09] the position lives in the episode's D record
+        const { rop6SaveSlotView } = await import('/src/packs/rop6/core/save.js'); // [P6-C09] the position lives in the episode's D record
         const exit = JSON.parse(sessionStorage.getItem('rb.exit') || 'null');
         const raw = localStorage.getItem('roomofprey6.save');
         const env = raw ? rop6SaveSlotView(JSON.parse(raw)) : null;
@@ -1740,9 +1743,9 @@ export const cases = [
       const gate = await page.evaluate(() => document.getElementById('rop6-shell')._rop6ScreenRate.gate());
       assert.deepEqual(gate, { chosen: 0, fullview: 1, serverFlag: 1 }, 'first run: chosen 0, fullview 1, T4 flag 1');
       const cells = await page.evaluate(() => document.getElementById('rop6-shell')._rop6ScreenRate.cells());
-      assert.deepEqual(cells.touch0, { x: 202, y: 426, w: 438, h: 153 }, 'live touch0 = the blob pin');
-      assert.deepEqual(cells.touch1, { x: 653, y: 426, w: 438, h: 153 }, 'live touch1 = the blob pin');
-      assert.deepEqual(cells.touchDecision, { x: -154, y: 0, w: 334, h: 113 }, 'live decision = the blob pin');
+      assert.deepEqual(cells.touch0, { x: 202, y: 425, w: 437, h: 153 }, 'live touch0 = anchored form-31 pin');
+      assert.deepEqual(cells.touch1, { x: 652, y: 425, w: 437, h: 153 }, 'live touch1 = anchored form-31 pin');
+      assert.deepEqual(cells.touchDecision, { x: 485, y: 655, w: 333, h: 113 }, 'live decision = anchored form-31 pin');
       // The fade ramps to 100 and the set-465 BG lands real pixels.
       await poll(page, async () => {
         const s = await rop6Oracle(page);
@@ -2167,10 +2170,10 @@ cases.push(
       // (2) the shell verb sees the mount in trophy mode.
       const st = await page.evaluate(ccShell('state()'));
       assert.deepEqual([st.mode, st.sub, st.art, st.playing, st.mark], [0, 0, false, null, false]);
-      // (3) sound rail -> mode:3; the enter edge runs the BGM backup when the
-      // loop controller exposes its sound-mode verbs (H-CC5), else refuses
-      // BY NAME (the order itself is pinned in-process, 15/15).
-      const soundTap = await page.evaluate(ccShell('tap(915, 396)'));
+      // (3) sound rail -> mode:3 (anchored Form 21 left rail x=158,y=390);
+      // the enter edge runs the BGM backup when the loop controller exposes its
+      // sound-mode verbs (H-CC5), else refuses BY NAME (pinned in-process, 15/15).
+      const soundTap = await page.evaluate(ccShell('tap(165, 396)'));
       assert.equal(soundTap.intent.kind, 'mode');
       assert.equal(soundTap.intent.mode, 3);
       const sEnter = await rop6Oracle(page);
@@ -2179,14 +2182,14 @@ cases.push(
         sEnter.rop6CollectionAudio === 'soundmode:enter' || sEnter.rop6CollectionRefused === 'rop6-collection-audio-hostless',
         `enter edge: backup or named refusal (audio=${sEnter.rop6CollectionAudio} refused=${sEnter.rop6CollectionRefused})`,
       );
-      // (4) sound row 0 on a fresh switch: locked, no button (device-true).
-      const rowTap = await page.evaluate(ccShell('tap(29, 209)'));
+      // (4) sound row 0 on a fresh switch: locked, no button (device-true; anchored Form 21 base x=377,y=86).
+      const rowTap = await page.evaluate(ccShell('tap(410, 140)'));
       assert.equal(rowTap.intent.kind, 'none');
       const sRow = await rop6Oracle(page);
       assert.match(String(sRow.rop6CollectionTap), /^none:locked-row-no-button/, 'fresh switch: the sound row has no button');
-      // (5) back to trophy: the fresh claim button is disarmed (rewardable 0).
-      await page.evaluate(ccShell('tap(915, 83)'));
-      const claimTap = await page.evaluate(ccShell('tap(49, 228)'));
+      // (5) back to trophy (left rail x=158,y=78): fresh claim button is disarmed (rewardable 0; claimBtn 1099,138).
+      await page.evaluate(ccShell('tap(165, 83)'));
+      const claimTap = await page.evaluate(ccShell('tap(1120, 160)'));
       assert.equal(claimTap.intent.kind, 'none');
       const sClaim = await rop6Oracle(page);
       assert.match(String(sClaim.rop6CollectionTap), /^none:trophy-body-untappable/, 'fresh switch: no claim button armed');
@@ -2376,9 +2379,9 @@ cases.push(
     tags: ['options', 'audio', 'input', 'rop6', 'game6'],
     run: async (ctx) => {
       const { page } = ctx;
-      await page.goto(`${String(ctx.baseUrl).replace(/\/+$/, '')}/?game=6&inspect=1`, { waitUntil: 'domcontentloaded' });
+      await page.goto(`${String(ctx.baseUrl).replace(/\/+$/, '')}/?game=6&inspect=1&patchMode=strict-original`, { waitUntil: 'domcontentloaded' });
       await page.evaluate(() => { try { localStorage.clear(); } catch { /* private mode */ } });
-      const st = await bootRoP6ToSettled(ctx);
+      const st = await bootRoP6ToSettled(ctx, { query: '&patchMode=strict-original' });
       if (st.rop6State === 'refused') throw new Error(`game-6 refused to boot: ${st.rop6Refusal}`);
       const box = await page.locator('#game').boundingBox();
       const stHub = await rop6TitleToHub(ctx, page, box);
@@ -2563,7 +2566,7 @@ cases.push(
         const idx = await get('blobs/slm.png/0.bin');
         // [p6-ID] the record FILE for map id m through the ONE resolver (child
         // index != map id from 312); the DESC walk below stays independent.
-        const { createRoP6SlmResolver } = await import('/src/render/rop6/field.js');
+        const { createRoP6SlmResolver } = await import('/src/packs/rop6/render/field.js');
         const file = createRoP6SlmResolver(idx).fileOf(m);
         if (file.refusal) throw new Error(`map ${m}: ${file.refusal}`);
         const rec = await get(file.path);
@@ -3272,17 +3275,19 @@ cases.push(
       assert.equal(totals2b.mains3, totals2b.mains, 'every main episode cleared (state 3)');
       // BOOT 3: importing the real export fails with the device's own path
       // (real chooser + real tap): a result, never a confirm — no restart.
-      const tmpZip = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'rop6dc-')), fileName);
-      fs.writeFileSync(tmpZip, zipBytes);
-      const fcPromise = page.waitForEvent('filechooser', { timeout: 30000 });
-      await dcCmd(page, 'import save');
-      const chooser = await fcPromise;
-      await chooser.setFiles(tmpZip);
-      const rejected = await poll(page, async () => {
-        const o = await dcOracle(page);
-        const dd = o.transferState && o.transferState.dialog;
-        return dd && dd.kind === 'result' ? { ok: true, value: dd } : { ok: false, detail: `transfer=${o.rop6Transfer}` };
-      }, { timeoutMs: 30000, describe: 'the import rejection showed' });
+      const rejected = await withTempDir('rop6dc-', async (tmpDir) => {
+        const tmpZip = path.join(tmpDir, fileName);
+        fs.writeFileSync(tmpZip, zipBytes);
+        const fcPromise = page.waitForEvent('filechooser', { timeout: 30000 });
+        await dcCmd(page, 'import save');
+        const chooser = await fcPromise;
+        await chooser.setFiles(tmpZip);
+        return poll(page, async () => {
+          const o = await dcOracle(page);
+          const dd = o.transferState && o.transferState.dialog;
+          return dd && dd.kind === 'result' ? { ok: true, value: dd } : { ok: false, detail: `transfer=${o.rop6Transfer}` };
+        }, { timeoutMs: 30000, describe: 'the import rejection showed' });
+      });
       assert.equal(rejected.title, '완료하지 못했습니다', 'the device fail title');
       assert.ok(rejected.message.includes('세이브 파일을 열지 못했습니다. 현재 진행은 변경되지 않았습니다.'), 'the device open-fail title rides');
       assert.ok(rejected.message.includes('세이브 파일에 읽을 수 없는 내용이 있습니다.'), 'the device E_NOT_ALLOWED text rides');
@@ -3505,8 +3510,18 @@ cases.push(
         try { localStorage.removeItem('rop6.theater.dat.v1'); } catch { /* private mode */ }
       });
       await bootRoP6ToSettled(ctx);
+      // @T MainMenu::__Init @0x1e302a..0x1e3186 gates MistTheaterBtn on T5 theatre_onoff > 0;
+      // carry episode 0 cleared on boot.gameSwitch.netServer before hub entry so T5 lobby/status unlocks the twin.
+      await page.evaluate(() => {
+        const gs = document.getElementById('rop6-shell')?._rop6Host?.boot?.gameSwitch;
+        if (gs) {
+          const cleared64 = [1, ...new Array(63).fill(0)].join(',');
+          gs.netServer = `MODERNCITY_OFFLINE_STATE_V1\nepisode_cleared=${cleared64}\n`;
+        }
+      });
       const box = await page.locator('#game').boundingBox();
       const stHub = await rop6TitleToHub(ctx, page, box);
+      const boxLive = await page.locator('#game').boundingBox();
       const canvasWH = { w: stHub.canvas.w, h: stHub.canvas.h };
       // Warm the 14 form blobs through the shell entry (async fetch),
       // exit, then enter for real with a REAL canvas tap on the ANCHORED
@@ -3514,7 +3529,7 @@ cases.push(
       await tmOpenReady(page);
       let r = await tmTapName(page, 'm_pnlTopBar_Touch_CancelBtn');
       assert.equal(r.intent, 'theater-exit');
-      await rop6TapDesign(page, box, canvasWH, 979, 445);
+      await rop6TapDesign(page, boxLive, canvasWH, 979, 445);
       let s = await poll(page, async () => {
         const o = await rop6Oracle(page);
         return (o.rop6Theater ?? '').startsWith('screen:43')
@@ -3579,8 +3594,6 @@ cases.push(
       await rop6TapDesign(page, box, canvasWH, 640, 384);
       s = await rop6Oracle(page);
       assert.ok((s.rop6TheaterPlay ?? '').includes('printAdvance'), `advance: ${s.rop6TheaterPlay}`);
-      await rop6TapDesign(page, box, canvasWH, 640, 384);
-      s = await rop6Oracle(page);
       assert.ok((s.rop6Theater ?? '').includes('theater-play-end'), `end: ${s.rop6Theater}`);
       // Back to stories, play the whole story, exit theater.
       await tmEval(page, () => {
@@ -3591,12 +3604,354 @@ cases.push(
       r = await tmTapRow(page, 'm_pnlStoryItem_Touch_PlayBtn', 'm_pnlStoryItemBase', 'm_pnlItemList', 0);
       assert.equal(r.intent, 'theater-play-start');
       await rop6TapDesign(page, box, canvasWH, 640, 384);
-      await rop6TapDesign(page, box, canvasWH, 640, 384);
       r = await tmTapName(page, 'm_pnlTopBar_Touch_CancelBtn');
       assert.equal(r.intent, 'theater-exit');
       s = await rop6Oracle(page);
       assert.equal(s.rop6Theater, 'screen:0:exit');
       return { theater: s.rop6Theater, paint: s.rop6TheaterPaint };
+    },
+  },
+);
+}
+
+// ---- Wave 3C targeted cases: PG6-20 (?game=6&inspect=1 5:3 + 0px #rop6-shell overlap),
+// PG6-01/PG6-02 (console clear all Challenge 22 / reset), PG6-09 (live Form 41 EventPopup).
+{
+async function pgAssets6Shim(page) {
+  await page.route((url) => url.pathname.startsWith('/assets6/'), async (route) => {
+    let rel = '';
+    try {
+      const u = new URL(route.request().url());
+      rel = decodeURIComponent(u.pathname.slice('/assets6/'.length));
+    } catch {
+      return route.continue();
+    }
+    if (!rel || rel.includes('..') || rel.includes('\0')) return route.abort('failed');
+    const full = path.join(ASSETS6, rel);
+    if (!full.startsWith(`${ASSETS6}${path.sep}`)) return route.abort('failed');
+    let body;
+    try {
+      body = fs.readFileSync(full);
+    } catch {
+      return route.continue();
+    }
+    let contentType = 'application/octet-stream';
+    if (full.endsWith('.json')) contentType = 'application/json; charset=utf-8';
+    else if (full.endsWith('.mp3')) contentType = 'audio/mpeg';
+    else if (full.endsWith('.ttf')) contentType = 'font/ttf';
+    return route.fulfill({ status: 200, contentType, body });
+  });
+}
+
+async function pgTapDesign(page, dx, dy) {
+  const box = await page.locator('#game').boundingBox();
+  await page.mouse.move(box.x + (dx * box.width) / 1280, box.y + (dy * box.height) / 768);
+  await page.mouse.down();
+  await page.mouse.up();
+}
+
+async function pgInspectToHub(page, base) {
+  await page.goto(`${base}/?game=6&inspect=1`, { waitUntil: 'domcontentloaded' });
+  await poll(page, async () => {
+    const s = await page.evaluate(() => document.getElementById('game')?.dataset || {});
+    return (s.rop6State === 'title' && /^\d+\/\d+$/.test(s.rop6Paint || '')) || s.rop6State === 'mainmenu'
+      ? { ok: true, value: s }
+      : { ok: false, detail: `state=${s.rop6State} paint=${s.rop6Paint}` };
+  }, { timeoutMs: 90000, describe: 'title painted' });
+  const box = await page.locator('#game').boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const leg = await poll(page, async () => {
+    const d = await page.evaluate(() => ({ ...document.getElementById('game').dataset }));
+    if ((d.rop6State === 'screenrate' && /^shown:31:.*:a100:/.test(String(d.rop6ScreenRate || ''))) || (d.rop6State === 'mainmenu' && d.rop6Mainmenu)) {
+      return { ok: true, value: d };
+    }
+    return { ok: false, detail: `state=${d.rop6State} rate=${d.rop6ScreenRate || '-'}` };
+  }, { timeoutMs: 20000, describe: 'title leaves to ready screenrate or hub' });
+  if (leg.rop6State === 'screenrate') {
+    const cells = await poll(page, async () => {
+      const c = await page.evaluate(() => document.getElementById('rop6-shell')._rop6ScreenRate.cells());
+      return c && c.touch1 && c.touchDecision ? { ok: true, value: c } : { ok: false, detail: JSON.stringify(c) };
+    }, { timeoutMs: 20000, describe: 'screenrate Form 31 cells ready' });
+    await pgTapDesign(page, cells.touch1.x + (cells.touch1.w >> 1), cells.touch1.y + (cells.touch1.h >> 1));
+    await poll(page, async () => {
+      const f = await page.evaluate(() => document.getElementById('game')?.dataset?.rop6Fire || '');
+      return f === 'tap:screenrate:screenrate-select' ? { ok: true, value: f } : { ok: false, detail: f };
+    }, { timeoutMs: 20000, describe: 'screenrate type1 select fires' });
+    await pgTapDesign(page, cells.touchDecision.x + (cells.touchDecision.w >> 1), cells.touchDecision.y + (cells.touchDecision.h >> 1));
+  }
+  return poll(page, async () => {
+    const d = await page.evaluate(() => ({ ...document.getElementById('game').dataset }));
+    return d.rop6State === 'mainmenu' && /^hub:\d+:/.test(d.rop6Mainmenu || '')
+      ? { ok: true, value: d }
+      : { ok: false, detail: `state=${d.rop6State} hub=${d.rop6Mainmenu}` };
+  }, { timeoutMs: 20000, describe: 'hub mounted' });
+}
+
+cases.push(
+  {
+    id: 'rop6-pg-inspect-landscape-layout',
+    title: 'PG6-20 (?game=6&inspect=1): canvas is 5:3 landscape and has 0px overlap with #rop6-shell across viewports',
+    layer: 'browser-live',
+    tags: ['layout', 'inspect', 'pg6-20', 'rop6', 'game6'],
+    timeoutMs: 120000,
+    run: async (ctx) => {
+      const { page, baseUrl } = ctx;
+      const base = String(baseUrl).replace(/\/+$/, '');
+      await pgAssets6Shim(page);
+      const checked = [];
+      for (const vp of [{ width: 1280, height: 800 }, { width: 900, height: 600 }]) {
+        await page.setViewportSize(vp);
+        await page.goto(`${base}/?game=6&inspect=1`, { waitUntil: 'domcontentloaded' });
+        const settled = await poll(page, async () => {
+          const info = await page.evaluate(() => {
+            const c = document.getElementById('game');
+            const fw = document.querySelector('.frame-wrap');
+            const sh = document.getElementById('rop6-shell');
+            const cr = c?.getBoundingClientRect();
+            const fwr = fw?.getBoundingClientRect();
+            const shr = sh?.getBoundingClientRect();
+            const shStyle = sh ? getComputedStyle(sh) : null;
+            return {
+              pack: document.documentElement.dataset.pack,
+              inspect: document.documentElement.dataset.inspect,
+              state: c?.dataset?.rop6State || null,
+              paint: c?.dataset?.rop6Paint || null,
+              shellDisplay: shStyle?.display || null,
+              c: cr ? { left: cr.left, top: cr.top, right: cr.right, bottom: cr.bottom, width: cr.width, height: cr.height } : null,
+              fw: fwr ? { left: fwr.left, top: fwr.top, right: fwr.right, bottom: fwr.bottom, width: fwr.width, height: fwr.height } : null,
+              sh: shr ? { left: shr.left, top: shr.top, right: shr.right, bottom: shr.bottom, width: shr.width, height: shr.height } : null,
+            };
+          });
+          if (!info.c || !info.sh || info.state !== 'title' || !/^\d+\/\d+$/.test(String(info.paint || ''))) {
+            return { ok: false, detail: `state=${info.state} paint=${info.paint}` };
+          }
+          return { ok: true, value: info };
+        }, { timeoutMs: 90000, describe: `inspect=1 settled at ${vp.width}x${vp.height}` });
+        assert.equal(settled.pack, '6', 'data-pack is 6');
+        assert.equal(settled.inspect, '1', 'data-inspect is 1');
+        assert.notEqual(settled.shellDisplay, 'none', '#rop6-shell is visible in ?inspect=1');
+        assert.ok(settled.sh.width > 0 && settled.sh.height > 0, '#rop6-shell has non-zero bounding box');
+        assert.ok(settled.c.width > settled.c.height, `canvas is landscape (${settled.c.width}x${settled.c.height})`);
+        const ratio = settled.c.width / settled.c.height;
+        assert.ok(Math.abs(ratio - (1280 / 768)) <= 0.02, `canvas preserves 5:3 (1280/768) aspect ratio, got ${ratio.toFixed(4)}`);
+        const expectedW = Math.min(vp.width * 0.92, (vp.height - 24) * (1280 / 768), 720);
+        assert.ok(Math.abs(settled.c.width - expectedW) <= 2, `canvas width ${settled.c.width} matches capped 5:3 rule (${expectedW.toFixed(1)})`);
+        const area = (a, b) => Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left))
+          * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+        assert.equal(area(settled.c, settled.sh), 0, `0px overlap between canvas and #rop6-shell at ${vp.width}x${vp.height}`);
+        assert.equal(area(settled.fw, settled.sh), 0, `0px overlap between .frame-wrap and #rop6-shell at ${vp.width}x${vp.height}`);
+        checked.push({ vp, canvas: [Math.round(settled.c.width), Math.round(settled.c.height)], ratio: +ratio.toFixed(4) });
+      }
+      ctx.record({ case: 'rop6-pg-inspect-landscape-layout', checked });
+      return { checked };
+    },
+  },
+  {
+    id: 'rop6-pg-live-event-popup',
+    title: 'PG6-09: live Form 41 (1_40.bin) EventPopup streams, paints Form 41 sprites, handles slot/page taps without closing, and dismisses on m_pnlTouch_CloseBtn',
+    layer: 'browser-live',
+    tags: ['event-popup', 'pg6-09', 'rop6', 'game6'],
+    timeoutMs: 120000,
+    run: async (ctx) => {
+      const { page, baseUrl } = ctx;
+      const base = String(baseUrl).replace(/\/+$/, '');
+      const errs = [];
+      page.on('pageerror', (e) => errs.push(String(e)));
+      page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+      await pgAssets6Shim(page);
+      await pgInspectToHub(page, base);
+      await poll(page, async () => {
+        const res = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Hub.openScreen('event'));
+        const d = await page.evaluate(() => ({ ...document.getElementById('game').dataset }));
+        return d.rop6MainmenuScreen === 'event:mounted' && res?.screen && !res.screen.refusal
+          ? { ok: true, value: d }
+          : { ok: false, detail: `screen=${d.rop6MainmenuScreen} pending=${res?.pending} ref=${res?.screen?.refusal}` };
+      }, { timeoutMs: 30000, describe: 'Form 41 (1_40.bin) streams and upgrades to event:mounted' });
+      // Wait for Form 41 sprite artwork to decode and paint varied pixels inside the popup region.
+      const art = await poll(page, async () => {
+        const px = await page.evaluate(() => {
+          const c = document.getElementById('game');
+          const ctx2d = c.getContext('2d');
+          const sx = c.width / 1280;
+          const sy = c.height / 768;
+          const colors = new Set();
+          let nonBg = 0;
+          for (let dx = 180; dx <= 1100; dx += 40) {
+            for (let dy = 90; dy <= 660; dy += 40) {
+              const p = ctx2d.getImageData(Math.round(dx * sx), Math.round(dy * sy), 1, 1).data;
+              colors.add(`${p[0] >> 4},${p[1] >> 4},${p[2] >> 4}`);
+              if (p[0] > 40 || p[1] > 40 || p[2] > 50) nonBg += 1;
+            }
+          }
+          return { colors: colors.size, nonBg };
+        });
+        return px.colors >= 6 && px.nonBg >= 4 ? { ok: true, value: px } : { ok: false, detail: JSON.stringify(px) };
+      }, { timeoutMs: 20000, describe: 'Form 41 sprites paint onto canvas' });
+      // Tap BannerSlot0 -> populates rop6EventHits, returns event-slot without closing.
+      await pgTapDesign(page, 640, 384);
+      const s1 = await poll(page, async () => {
+        const d = await page.evaluate(() => ({ ...document.getElementById('game').dataset }));
+        return d.rop6EventHits && d.rop6EventTap ? { ok: true, value: d } : { ok: false, detail: `tap=${d.rop6EventTap} hits=${d.rop6EventHits}` };
+      }, { timeoutMs: 10000, describe: 'Form 41 hit rects published on tap' });
+      assert.equal(s1.rop6EventTap, 'event-slot', 'banner slot tap routes through Form 41 no-op slot');
+      assert.equal(s1.rop6MainmenuScreen, 'event:mounted', 'slot tap keeps EventPopup open');
+      const hits = Object.fromEntries(
+        String(s1.rop6EventHits).split(';').map((row) => {
+          const m = /^([^:]+):(-?\d+),(-?\d+),(\d+),(\d+)$/.exec(row);
+          return m ? [m[1], { x: +m[2], y: +m[3], w: +m[4], h: +m[5] }] : null;
+        }).filter(Boolean),
+      );
+      for (const nm of ['m_pnlTouch_CloseBtn', 'm_pnlTouch_ScrollPrevBtn', 'm_pnlTouch_ScrollNextBtn', 'm_pnlTouch_BannerSlot0', 'm_pnlTouch_BannerSlot1']) {
+        assert.ok(hits[nm], `Form 41 hit list includes ${nm} (${s1.rop6EventHits})`);
+      }
+      const nx = hits.m_pnlTouch_ScrollNextBtn;
+      await pgTapDesign(page, nx.x + (nx.w >> 1), nx.y + (nx.h >> 1));
+      const s2 = await poll(page, async () => {
+        const d = await page.evaluate(() => ({ ...document.getElementById('game').dataset }));
+        return d.rop6EventTap === 'event-page' ? { ok: true, value: d } : { ok: false, detail: `tap=${d.rop6EventTap}` };
+      }, { timeoutMs: 10000, describe: 'scroll arrow tap routes event-page' });
+      assert.equal(s2.rop6MainmenuScreen, 'event:mounted', 'scroll tap keeps EventPopup open');
+      const cl = hits.m_pnlTouch_CloseBtn;
+      await pgTapDesign(page, cl.x + (cl.w >> 1), cl.y + (cl.h >> 1));
+      const closed = await poll(page, async () => {
+        const d = await page.evaluate(() => ({ ...document.getElementById('game').dataset }));
+        return d.rop6EventTap === 'event-close' && (d.rop6MainmenuScreen || '') === ''
+          ? { ok: true, value: d }
+          : { ok: false, detail: `tap=${d.rop6EventTap} screen=${d.rop6MainmenuScreen}` };
+      }, { timeoutMs: 10000, describe: 'm_pnlTouch_CloseBtn dismisses live Form 41 EventPopup' });
+      assert.deepEqual(errs, [], 'no console or page errors on Form 41 EventPopup');
+      ctx.record({ case: 'rop6-pg-live-event-popup', art, hitCount: Object.keys(hits).length, closeTap: closed.rop6EventTap });
+      return { art, hitCount: Object.keys(hits).length, closeTap: closed.rop6EventTap };
+    },
+  },
+  {
+    id: 'rop6-pg-console-clear-reset',
+    title: 'PG6-01 & PG6-02: console clear all awards Challenge 22 / status 100%, and reset confirm modal cancels then clears storage + reloads on OK',
+    layer: 'browser-live',
+    tags: ['console', 'pg6-01', 'pg6-02', 'rop6', 'game6'],
+    timeoutMs: 180000,
+    run: async (ctx) => {
+      const { page, baseUrl } = ctx;
+      const base = String(baseUrl).replace(/\/+$/, '');
+      const errs = [];
+      page.on('pageerror', (e) => errs.push(String(e)));
+      page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+      await pgAssets6Shim(page);
+      const resetDesc = rop6MakeResetDialog();
+      assert.ok(resetDesc.positive && resetDesc.negative, `PG6-02: reset dialog carries positive/negative labels (${JSON.stringify(resetDesc)})`);
+      const resetPlan = planRoP6TransferConfirm(resetDesc, { x: 0, y: 0, w: 1280, h: 768 });
+      const negHit = resetPlan.hits.find((h) => h.id === 'confirm-negative');
+      const posHit = resetPlan.hits.find((h) => h.id === 'confirm-positive');
+      assert.ok(negHit && posHit, 'confirm-negative and confirm-positive hits planned');
+
+      await page.goto(`${base}/?game=6&inspect=1`, { waitUntil: 'domcontentloaded' });
+      await page.evaluate(() => { try { localStorage.clear(); } catch { /* private */ } });
+      await pgInspectToHub(page, base);
+      // Enter episode -> Form 37 coupon -> submit TOKEN9 -> console open
+      await pgTapDesign(page, 247, 340);
+      await poll(page, async () => {
+        const st = await page.evaluate(() => document.getElementById('game')?.dataset?.rop6State);
+        const f = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Coupon.forms());
+        return st === 'episode' && f.f28 === 'ready' && f.f37 === 'ready' && f.info
+          ? { ok: true, value: f }
+          : { ok: false, detail: `state=${st} forms=${JSON.stringify(f)}` };
+      }, { timeoutMs: 25000, describe: 'episode and coupon forms ready' });
+      const openConsole = async () => {
+        const curCoupon = await page.evaluate(() => document.getElementById('game')?.dataset?.rop6Coupon || '');
+        if (curCoupon !== 'recommend:shown') {
+          await pgTapDesign(page, 107, 350);
+          await poll(page, async () => {
+            const c = await page.evaluate(() => document.getElementById('game')?.dataset?.rop6Coupon);
+            return c === 'recommend:shown' ? { ok: true, value: c } : { ok: false, detail: `coupon=${c}` };
+          }, { timeoutMs: 15000, describe: 'coupon opens' });
+        }
+        await pgTapDesign(page, 741, 224);
+        await page.locator('#rop6-eb-field').waitFor({ state: 'visible', timeout: 10000 });
+        await page.locator('#rop6-eb-field').fill('TOKEN9');
+        await pgTapDesign(page, 1052, 224);
+        await poll(page, async () => {
+          const c = await page.evaluate(() => document.getElementById('game')?.dataset?.rop6Console);
+          return c === 'open' ? { ok: true, value: c } : { ok: false, detail: `console=${c}` };
+        }, { timeoutMs: 15000, describe: 'console open' });
+      };
+      const runCmd = async (cmdText) => {
+        await page.locator('#rop6-eb-cmd').fill(cmdText);
+        await page.keyboard.press('Enter');
+      };
+
+      await openConsole();
+      await runCmd('clear all');
+      await poll(page, async () => {
+        const c = await page.evaluate(() => document.getElementById('game')?.dataset?.rop6Console);
+        return c === 'closed:RESTART' ? { ok: true, value: c } : { ok: false, detail: `console=${c}` };
+      }, { timeoutMs: 20000, describe: 'clear all dismissed with RESTART' });
+      const grade22 = await poll(page, async () => {
+        const g = await page.evaluate(() => document.getElementById('rop6-shell')._rop6Host.play.gameSwitch().getChallengeGrade(22));
+        return g === 3 ? { ok: true, value: g } : { ok: false, detail: `grade22=${g}` };
+      }, { timeoutMs: 15000, describe: 'PG6-01 Challenge 22 marked grade 3 after clear all' });
+      assert.equal(grade22, 3, 'PG6-01: Challenge 22 grade === 3');
+
+      await openConsole();
+      await runCmd('status');
+      const statusOut = await poll(page, async () => {
+        const res = await page.evaluate(() => ({
+          tag: document.getElementById('game')?.dataset?.rop6ConsoleOut || '',
+          body: document.getElementById('rop6-shell')?._rop6Console?.state?.()?.last?.body || '',
+        }));
+        return /^STATUS:\d+$/.test(res.tag) && /현재 에피소드: 없음/.test(res.body) && /인물 597\/597/.test(res.body) && /전체 달성도 100%/.test(res.body)
+          ? { ok: true, value: `${res.tag}\n${res.body}` }
+          : { ok: false, detail: `tag=${res.tag} body=${JSON.stringify(res.body)}` };
+      }, { timeoutMs: 15000, describe: 'PG6-01 status reports 100% and no current episode' });
+
+      // Seed extra rop6/roomofprey6 storage keys to verify PG6-02 reset preservation on Cancel and wipe on Confirm.
+      await page.evaluate(() => {
+        localStorage.setItem('roomofprey6.pos.json', '{"block":1010}');
+        localStorage.setItem('rop6.theater.dat.v1', 'probe-dat');
+      });
+      await runCmd('reset');
+      await poll(page, async () => {
+        const c = await page.evaluate(() => document.getElementById('game')?.dataset?.rop6Console);
+        return c === 'closed:RESET' ? { ok: true, value: c } : { ok: false, detail: `console=${c}` };
+      }, { timeoutMs: 15000, describe: 'reset dismissed console and opened confirm dialog' });
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      // Cancel keeps storage intact and clears modal
+      await pgTapDesign(page, negHit.x + (negHit.w >> 1), negHit.y + (negHit.h >> 1));
+      await page.waitForTimeout(250);
+      const afterCancel = await page.evaluate(() => ({
+        save: localStorage.getItem('roomofprey6.save') !== null,
+        pos: localStorage.getItem('roomofprey6.pos.json'),
+        theater: localStorage.getItem('rop6.theater.dat.v1'),
+      }));
+      assert.equal(afterCancel.save, true, 'PG6-02: Cancel preserves roomofprey6.save');
+      assert.equal(afterCancel.pos, '{"block":1010}', 'PG6-02: Cancel preserves roomofprey6.pos.json');
+      assert.equal(afterCancel.theater, 'probe-dat', 'PG6-02: Cancel preserves rop6.theater.dat.v1');
+
+      // Run reset again and confirm -> storage wiped and page reloads to fresh title
+      await openConsole();
+      await runCmd('reset');
+      await poll(page, async () => {
+        const c = await page.evaluate(() => document.getElementById('game')?.dataset?.rop6Console);
+        return c === 'closed:RESET' ? { ok: true, value: c } : { ok: false, detail: `console=${c}` };
+      }, { timeoutMs: 15000, describe: 'second reset opened confirm dialog' });
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      await Promise.all([
+        page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 15000 }),
+        pgTapDesign(page, posHit.x + (posHit.w >> 1), posHit.y + (posHit.h >> 1)),
+      ]);
+      await poll(page, async () => {
+        const d = await page.evaluate(() => ({ ...document.getElementById('game')?.dataset }));
+        return d.rop6State === 'title' ? { ok: true, value: d } : { ok: false, detail: `state=${d.rop6State}` };
+      }, { timeoutMs: 60000, describe: 'PG6-02 confirm reset reloaded to fresh title' });
+      const afterConfirm = await page.evaluate(() => ({
+        save: localStorage.getItem('roomofprey6.save'),
+        port: localStorage.getItem('roomofprey6.port.json'),
+        pos: localStorage.getItem('roomofprey6.pos.json'),
+        theater: localStorage.getItem('rop6.theater.dat.v1'),
+      }));
+      assert.deepEqual(afterConfirm, { save: null, port: null, pos: null, theater: null }, 'PG6-02: reset Confirm cleared all roomofprey6.*/rop6.* keys');
+      assert.deepEqual(errs, [], 'no console/page errors during PG6-01/PG6-02 flow');
+      ctx.record({ case: 'rop6-pg-console-clear-reset', grade22, statusOut });
+      return { grade22, statusOut, wiped: true };
     },
   },
 );

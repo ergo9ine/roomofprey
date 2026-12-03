@@ -31,6 +31,7 @@ port's decodeRoP3FunctionChunk via node) filtered to ops 1-9/11,
 de-duplicated per (room size, op list), plus seeded random sequences. Each
 runs with the skip byte clear ('none') and set before every op ('all').
 """
+from pathlib import Path as _Path
 import hashlib
 import io
 import json
@@ -42,6 +43,7 @@ import sys
 
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
+from uc_session import UcSession
 from unicorn import arm_const as A
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -69,7 +71,7 @@ class Guest:
     STACK, HEAP, RET = 0x10000000, 0x20000000, 0x3FF00000
 
     def __init__(self):
-        raw = open(BIN, 'rb').read()
+        raw = _Path(BIN).read_bytes()
         elf = ELFFile(io.BytesIO(raw))
         self.sym = {}
         for s in elf.get_section_by_name('.symtab').iter_symbols():
@@ -77,7 +79,7 @@ class Guest:
                 self.sym.setdefault(s.name, s['st_value'] & ~1)
         loads = [s for s in elf.iter_segments() if s['p_type'] == 'PT_LOAD']
         top = max(s['p_vaddr'] + s['p_memsz'] for s in loads)
-        self.uc = uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+        self.uc = uc = UcSession(UC_ARCH_ARM, UC_MODE_ARM)
         uc.mem_map(0, (top + 0xFFFF) & ~0xFFF)
         for seg in loads:
             uc.mem_write(seg['p_vaddr'], raw[seg['p_offset']:seg['p_offset'] + seg['p_filesz']])
@@ -331,24 +333,25 @@ def main():
             rec['traces'][mode] = run_case(g, case, mode)
         out_cases.append(rec)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    json.dump({
-        'source': {
-            'binary': '.analysis/rop3/native/guest3.arm32',
-            'sha256': hashlib.sha256(open(BIN, 'rb').read()).hexdigest(),
-            'generator': 'tools/rop-audit/rop3-camera-cpu.py',
-            'routines': ['EventMgr_onFunctions@0x4ac58', 'EventMgr_tickMovie@0x49d48', 'Map_procCamera@0x766f0',
-                         'Map_procMovingCamera@0x76604', 'Map_initVar@0x71600', 'Cursor_moveCenter@0x361ec'],
-            'stubs': ['Cursor_checkMapEdge', 'Cursor_checkObject', 'EventMgr_curScrCheck(counted)', 'UM_Random=0',
-                      'memcpy', 'memset'],
-            'cap': CAP,
-        },
-        'fields': FIELDS,
-        'corpusCount': len(corpus),
-        'cases': out_cases,
-        'residuals': residual_vectors(g),
-        'fade': fade_vectors(g),
-        'seeTime': seetime_vectors(g),
-    }, open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump({
+            'source': {
+                'binary': '.analysis/rop3/native/guest3.arm32',
+                'sha256': hashlib.sha256(_Path(BIN).read_bytes()).hexdigest(),
+                'generator': 'tools/rop-audit/rop3-camera-cpu.py',
+                'routines': ['EventMgr_onFunctions@0x4ac58', 'EventMgr_tickMovie@0x49d48', 'Map_procCamera@0x766f0',
+                             'Map_procMovingCamera@0x76604', 'Map_initVar@0x71600', 'Cursor_moveCenter@0x361ec'],
+                'stubs': ['Cursor_checkMapEdge', 'Cursor_checkObject', 'EventMgr_curScrCheck(counted)', 'UM_Random=0',
+                          'memcpy', 'memset'],
+                'cap': CAP,
+            },
+            'fields': FIELDS,
+            'corpusCount': len(corpus),
+            'cases': out_cases,
+            'residuals': residual_vectors(g),
+            'fade': fade_vectors(g),
+            'seeTime': seetime_vectors(g),
+        }, _f, separators=(',', ':'))
     print(f'{len(corpus)} corpus + {len(rnd)} random cases -> {OUT}')
 
 

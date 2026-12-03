@@ -7,10 +7,9 @@
  * default run budget; the runner uses it unless the user passes an
  * explicit uniform --case-timeout-ms override.
  *
- * Rules honored here: node assert + Playwright page API only; throw on
- * failed assertions; no fabricated pass/skipped state; all gameplay is
- * browser-live via real DOM/canvas/keyboard; ?inspect=1 snapshots are
- * observation only; no VM mutation, flags, mocks, cheats, or auto-wins.
+ * Route cases drive the live game through DOM/canvas/keyboard inputs.
+ * They only read ?inspect=1 snapshots. Direct component mounts are marked
+ * render-fixture so the runner keeps them out of live route coverage.
  * Declarative route facts live in routes-data.mjs (tracked, derived by
  * hand from the model handoff); no untracked .analysis import at runtime.
  *
@@ -31,7 +30,7 @@ import {
   clickWorld,
   eventBit,
   gotoInspect,
-  inventoryNames,
+  waitForInventoryNames,
   inventoryTypes,
   isVisible,
   needSnapshot,
@@ -51,6 +50,7 @@ import {
   awaitMinigameClose,
   awaitTerminalGameoverUi,
   bootToTitle,
+  breakWallMini0,
   cancelTransferMenu,
   clearUseViaEscape,
   clickPopupControl,
@@ -91,7 +91,6 @@ import {
   investigateWorldTouch,
   startNewGameTouch,
   tapCanvasLogical,
-  tapPopupControl,
   tapSelector,
 } from './mobile-touch.mjs';
 import { ENDING1_FINAL, ENDING1_ROUTE } from './fresh-ending1-data.mjs';
@@ -157,9 +156,9 @@ import {
   useRoP2Route,
   waitRoP2Idle,
 } from './rop2-surface-minigame.mjs';
-import { DIGI_STATIC, FAIL_SWITCH, SUC_SWITCH, describeSlot } from '../../src/game/rop2/minigames/index.js';
-import { RoP2GameSession } from '../../src/game/rop2/vm-rop2.js';
-import { ROP2_TERMINAL_WAITS } from '../../src/game/rop2/boot.js';
+import { DIGI_STATIC, FAIL_SWITCH, SUC_SWITCH, describeSlot } from '../../src/packs/rop2/core/minigames/index.js';
+import { RoP2GameSession } from '../../src/packs/rop2/core/vm.js';
+import { ROP2_TERMINAL_WAITS } from '../../src/packs/rop2/core/boot.js';
 import { ROP2_PACK } from '../../src/game/registry.js';
 import {
   armRoP2UseViaNativeMenuMouse,
@@ -174,14 +173,14 @@ import {
   readRoP2RunBank,
   tapRoP2HotspotMouse,
 } from './rop2-surface-menu.mjs';
-import { charRowAt, keywordCellAt } from '../../src/ui/rop2/menu.js';
-import { optMenuTapOutcome } from '../../src/ui/rop2/secondary.js';
-import { ROP2_HELPMENU, ROP2_SUBTITLE_ZONE } from '../../src/render/rop2/secondary.js';
+import { charRowAt, keywordCellAt } from '../../src/packs/rop2/ui/menu.js';
+import { optMenuTapOutcome } from '../../src/packs/rop2/ui/secondary.js';
+import { ROP2_HELPMENU, ROP2_SUBTITLE_ZONE } from '../../src/packs/rop2/render/secondary.js';
 import {
   ROP2_CASH_OFFLINE, ROP2_MAIN_MENU_ROWS, ROP2_NET_POPUP, ROP2_QUIT_APP, ROP2_TITLE_HELP_TOUCH,
-} from '../../src/render/rop2/title.js';
-import { ROP2_TAB_KEYS, rop2HelpPageLines } from '../../src/render/rop2/menu.js';
-import { ROP2_TIMER_HUD } from '../../src/render/rop2/room.js';
+} from '../../src/packs/rop2/render/title.js';
+import { ROP2_TAB_KEYS, rop2HelpPageLines } from '../../src/packs/rop2/render/menu.js';
+import { ROP2_TIMER_HUD } from '../../src/packs/rop2/render/room.js';
 import {
   disassembleRoP2ViaNativeMenuMouse,
   replayRoP2DisasmPrefix,
@@ -240,8 +239,7 @@ function assertBanks(snap, expEvents, expKeywords, label) {
 
 /** Assert panel names match expected types in order (real UI proof). */
 async function assertInventoryNames(page, expectedTypes, label) {
-  const names = await inventoryNames(page);
-  assert.deepEqual(names, expectedTypes.map((t) => ITEM_NAMES[t]), `${label}: panel names`);
+  await waitForInventoryNames(page, expectedTypes.map((type) => ITEM_NAMES[type]), label);
 }
 
 /** Door state by event id from the snapshot door list. */
@@ -479,6 +477,15 @@ function overviewPressedTabs(page) {
   });
 }
 
+async function waitForOverviewTab(page, tab, describe) {
+  return poll(page, async () => {
+    const selected = await overviewPressedTabs(page);
+    return selected?.length === 1 && selected[0] === tab
+      ? { ok: true }
+      : { ok: false, detail: `selected tabs ${JSON.stringify(selected)}` };
+  }, { timeoutMs: 5000, intervalMs: 25, describe });
+}
+
 /** Lit-pixel sample of the rendered y380..400 bottom softkey band. */
 function hudBottomBandLit(page) {
   return page.evaluate(() => {
@@ -514,84 +521,43 @@ const mobileSoftkeyMenuSkip = {
     await bootToTitle(ctx);
     await startNewGameTouch(ctx);
 
-    // (1) SKIP button by touch. During the opening auto-event (non-idle,
-    // non-select/non-popup) the right softkey zone x198..238/y383..398
-    // (isChoiceSoftkeyPoint, MainFrame_checkPointSoftKey2 0x4db78) routes
-    // through eventZoneTapDecision -> 'start-skip' -> setSkipEvent(true);
-    // the tap point (218,390) sits inside the zone (unit parity:
-    // tests/room-touch-input.test.js R06+R32, tests/eventmgr-key-table.test.js).
-    // The decision RETURNS before advanceInput, so this tap can never
-    // advance a dialogue page itself. Proof is the HELD flag sighted on the
-    // live inspector (native `strbeq [ev+#0]=1 @0x379c0` behind the @0x35508
-    // gate): a dialogue-identity change alone never proves the flag held,
-    // so a race (identity moved before any sighting) retries instead of
-    // passing — never `skipping OR identity-change`. The skip fast-forward
-    // stops at the first fade/select/acquire (EvetMgr_stopSkip), so a tap
-    // landing exactly at such a stop can race; bounded retries cover that
-    // and the event racing idle before the tap (then the same zone is
-    // CLR/notebook instead, closed again by touch).
-    let skipProof = null;
-    const skipPreMaps = [];
-    for (let attempt = 1; attempt <= 6 && skipProof === null; attempt++) {
-      const pre = await poll(page, async () => {
-        const snap = await needSnapshot(page, 'softkey-skip-pre');
-        if (snap.mapId === 0 && snapshotIdle(snap)) {
-          return { ok: false, detail: 'opening already drained to room idle' };
-        }
-        if (snap.wait === 'popup') {
-          // A prior fast-forward stopped at an interactive popup:
-          // acknowledge it by touch exactly like the drain driver and
-          // keep looking for the next dialogue wait.
-          const controls = await popupControls(page);
-          if (controls.acquire || controls.nativeEnter) {
-            await tapPopupControl(ctx, controls, `softkey-pre-popup-${attempt}`);
-            return { ok: false, detail: 'popup acknowledged by touch' };
-          }
-          return { ok: false, detail: 'popup wait without touch-acknowledgeable control' };
-        }
-        if (snap.wait === 'dialogue' && mobileSkipEntryAllows(snap)) return { ok: true, value: snap };
-        return { ok: false, detail: `wait=${snap.wait} skipping=${snap.skipping === true}` };
-      }, { timeoutMs: 60000, intervalMs: 25, describe: `softkey-skip attempt ${attempt}: opening dialogue wait` });
-      assert.equal(pre.skipping, false, `softkey-skip attempt ${attempt}: skip not already held before the tap`);
-      const preIdentity = `${pre.mapId}:${pre.funcId}:${pre.dialogue?.textId ?? '-'}`;
-      skipPreMaps.push(pre.mapId);
-      ctx.record({ softkeyPre: { attempt, wait: pre.wait, mapId: pre.mapId, identity: preIdentity } });
-      await tapCanvasLogical(ctx, 218, 390, 'mobile-skip-softkey');
-      skipProof = await poll(page, async () => {
-        const live = await needSnapshot(page, 'softkey-skip-sighting');
-        if (live.skipping === true) {
-          return { ok: true, value: { sighting: true, raced: false, wait: live.wait, mapId: live.mapId } };
-        }
-        const identity = `${live.mapId}:${live.funcId}:${live.dialogue?.textId ?? '-'}`;
-        if (identity !== preIdentity) {
-          return { ok: true, value: { sighting: false, raced: true, wait: live.wait, mapId: live.mapId } };
-        }
-        return { ok: false, detail: `wait=${live.wait} identity=${identity}` };
-      }, { timeoutMs: 4000, intervalMs: 10 }).catch(() => null);
-      if (skipProof !== null && skipProof.sighting !== true) {
-        // Raced, not proven: the flag was never sighted held — retry.
-        ctx.record({ softkeyRace: { attempt, wait: skipProof.wait, mapId: skipProof.mapId } });
-        skipProof = null;
-      }
-      if (skipProof === null && await overviewOpen(page)) {
-        await tapSelector(ctx, '#native-menu-layer >> button[data-menu-action="cancel"]', 'softkey-race-menu-close');
-      }
-    }
-    assert.ok(skipProof && skipProof.sighting === true,
-      'right SKIP softkey tap never held snapshot.skipping across retries (sighting required: identity-change alone is not skip proof)');
+    // The inspector can miss a held SKIP between two paints. Match the
+    // same untouched opening dialogue against a single right-softkey tap
+    // within equal observation windows, with no intervening advances.
+    const openingDialogue = (snap) => ({
+      mapId: snap.mapId, fn: snap.funcId, textId: snap.dialogue?.textId,
+      wait: snap.wait, skipping: snap.skipping,
+    });
+    const pre = await poll(page, async () => {
+      const live = await needSnapshot(page, 'softkey-skip-pre');
+      return live.mapId === 105 && live.wait === 'dialogue'
+        && live.dialogue !== null && mobileSkipEntryAllows(live)
+        ? { ok: true, value: openingDialogue(live) }
+        : { ok: false, detail: `map=${live.mapId} wait=${live.wait}` };
+    }, { timeoutMs: 30000, intervalMs: 25, describe: 'untouched map 105 opening dialogue' });
+
+    const skipWindowMs = 5000;
+    const controlStart = Date.now();
+    await poll(page, async () => {
+      const live = openingDialogue(await needSnapshot(page, 'softkey-skip-control'));
+      assert.deepEqual(live, pre, 'map 105 opening dialogue holds without input');
+      const elapsedMs = Date.now() - controlStart;
+      return { ok: elapsedMs >= skipWindowMs, value: { ...live, elapsedMs } };
+    }, { timeoutMs: skipWindowMs + 2000, intervalMs: 100, describe: 'matched no-input observation window' });
+    ctx.record({ softkeyControl: { ...pre, durationMs: Date.now() - controlStart } });
+
+    const tapStart = Date.now();
+    await tapCanvasLogical(ctx, 218, 390, 'mobile-skip-softkey');
+    const skipProof = await poll(page, async () => {
+      const live = await needSnapshot(page, 'softkey-skip-destination');
+      return live.mapId === 106
+        ? { ok: true, value: { ...openingDialogue(live), elapsedMs: Date.now() - tapStart } }
+        : { ok: false, detail: `map=${live.mapId} wait=${live.wait}` };
+    }, { timeoutMs: skipWindowMs, intervalMs: 25, describe: 'one right SKIP tap reaches map 106 without another input' });
     ctx.record({ softkeySkip: { via: 'touchscreen', point: { x: 218, y: 390 }, proof: skipProof } });
-    await checkpointShot(ctx, 'mobile-skip-active');
-    // Let the (skip-fast-forwarded) opening drain to map-0 idle by touch.
+    await checkpointShot(ctx, 'mobile-skip-destination');
     const opening = await driveToIdleTouch(ctx, { label: 'mobile-softkey-opening' });
-    // The skip fast-forward can cross map transitions while the renderer
-    // holds its frame (renderGame returns while _bSkipEvent), so the
-    // opening-route observation is the UNION of the pre-tap event maps,
-    // the sighting map and the drain's mapsSeen (never the drain alone).
-    const observedMaps = [...new Set([
-      ...skipPreMaps,
-      ...(skipProof.mapId !== undefined ? [skipProof.mapId] : []),
-      ...opening.mapsSeen,
-    ])];
+    const observedMaps = [...new Set([pre.mapId, skipProof.mapId, ...opening.mapsSeen])];
     assert.ok(observedMaps.includes(105), `softkey opening visits 105 (${observedMaps.join(',')})`);
     assert.ok(observedMaps.includes(106), `softkey opening visits 106 (${observedMaps.join(',')})`);
     assert.ok(observedMaps.includes(0), `softkey opening reaches map 0 (${observedMaps.join(',')})`);
@@ -604,9 +570,13 @@ const mobileSoftkeyMenuSkip = {
     // tests/native-hud.test.js, tap (216,390) -> { key: 'CLR', action:
     // 'notebook' } -> openNativeMenu(0)). Band presence is proven by its
     // painted touch strip plus the dispatch itself.
-    const band = await hudBottomBandLit(page);
-    assert.equal(band.ok, true, `bottom softkey band readable (${band.reason ?? 'ok'})`);
-    assert.ok(band.lit > 30, `idle bottom band paints the softkey strip (lit ${band.lit}/${band.samples})`);
+    const band = await poll(page, async () => {
+      const sample = await hudBottomBandLit(page);
+      assert.equal(sample.ok, true, `bottom softkey band readable (${sample.reason ?? 'ok'})`);
+      return sample.lit > 30
+        ? { ok: true, value: sample }
+        : { ok: false, detail: `lit ${sample.lit}/${sample.samples}` };
+    }, { timeoutMs: 10000, intervalMs: 50, describe: 'idle canvas paints the softkey strip' });
     ctx.record({ softkeyHudBand: band });
     await checkpointShot(ctx, 'mobile-hud-idle');
     // Native single dispatch (MainFrame/EventMgr onHandleEvent 0x56964,
@@ -641,10 +611,10 @@ const mobileSoftkeyMenuSkip = {
     // nested native cancel order.
     assert.deepEqual(await overviewPressedTabs(page), ['0'], 'notebook overview opens on tab 0');
     await tapSelector(ctx, '#native-menu-layer >> button[data-menu-action="tab"][data-tab="1"]', 'mobile-menu-tab-chars');
-    assert.deepEqual(await overviewPressedTabs(page), ['1'], 'chars tab selected by touch');
+    await waitForOverviewTab(page, '1', 'chars tab selected by touch');
     assert.equal(await notebookOpen(page), true, 'notebook still open after the tab tap');
     await tapSelector(ctx, '#native-menu-layer >> button[data-menu-action="tab"][data-tab="0"]', 'mobile-menu-tab-items');
-    assert.deepEqual(await overviewPressedTabs(page), ['0'], 'items tab re-selected by touch');
+    await waitForOverviewTab(page, '0', 'items tab re-selected by touch');
     await tapSelector(ctx, '#native-menu-layer >> button[data-menu-action="overview-confirm"]', 'mobile-menu-open-bag');
     await poll(page, async () => {
       const n = await page.evaluate(() => document.querySelectorAll('#native-menu-layer button[data-menu-action="slot"]').length);
@@ -654,10 +624,14 @@ const mobileSoftkeyMenuSkip = {
     }, { timeoutMs: 10000, intervalMs: 50, describe: 'item-bag leaf opens by touch' });
     assert.equal(await notebookOpen(page), true, 'notebook still open inside the bag leaf');
     await tapSelector(ctx, '#native-menu-layer >> button[data-menu-action="slot"][data-slot="1"]', 'mobile-menu-slot-1');
-    const slotState = await page.evaluate(() => [...document.querySelectorAll('#native-menu-layer button[data-menu-action="slot"]')]
-      .filter((b) => b.getAttribute('aria-pressed') === 'true')
-      .map((b) => b.getAttribute('data-slot')));
-    assert.deepEqual(slotState, ['1'], 'bag slot 1 selected by touch (menu row)');
+    await poll(page, async () => {
+      const pressed = await page.evaluate(() =>
+        [...document.querySelectorAll('#native-menu-layer button[data-menu-action="slot"][aria-pressed="true"]')]
+          .map((button) => button.getAttribute('data-slot')));
+      return pressed.length === 1 && pressed[0] === '1'
+        ? { ok: true }
+        : { ok: false, detail: `selected slots ${JSON.stringify(pressed)}` };
+    }, { timeoutMs: 5000, intervalMs: 25, describe: 'bag slot 1 selected by touch' });
     await checkpointShot(ctx, 'mobile-menu-leaf');
     await tapSelector(ctx, '#native-menu-layer >> button[data-menu-action="cancel"]', 'mobile-leaf-cancel');
     await poll(page, async () => {
@@ -1167,7 +1141,7 @@ const rop2MobileSoftkeyMenuSkip = {
     await checkpointShot(ctx, 'rop2-mobile-menu-open');
     // Navigate by ONE tap: strip zone 0 (x 39..62, y 188..212; zones
     // (39+27i,188,23,24), GameMenu_checkTouchPoint 0x4723c). D-STRIP landed
-    // (src/ui/rop2/menu.js stripTabAt returns i — the `sub r3,r5,#1` at
+    // (src/packs/rop2/ui/menu.js stripTabAt returns i — the `sub r3,r5,#1` at
     // 0x472b4 is ONLY the select-popup filter, see sweep-menu-leaves S8):
     // zone i selects elem i, zone 0 (the item icon) is ALIVE. The cursor
     // already sits on elem 0, so the first zone-0 tap is the EQUAL re-tap
@@ -1616,17 +1590,19 @@ async function map0TransferChain(ctx, { wrongChar = false, stopBeforeDoor = fals
   assert.equal(eventBit(fail.snap, 4), 0, 'event 4 not set by failure');
   await checkpointShot(ctx, 'pin-tutorial-failure');
 
-  // Step 5a: chooser CANCEL preserves the transfer-open tuple with no
-  // removal or target action. Native transfer-open clears the whole
-  // tuple then stores type/slot with actor -1 (ItemPopupList_select
-  // 0x4b784 -> initUseData 0x3c298, then ItemPopupList_setUseItem
-  // 0x4b3bc with no actor write); cancel runs no new initUseData
-  // (CharSelMenu 0x2fbb8..d4), so exactly [pin, slot0, -1] remains.
-  await openTransfer(ctx, ITEM_NAMES[0], 'map0-transfer-open-cancel');
+  // B166 restores the armed item on cancel. Observe the native
+  // transfer-open tuple while the chooser is live before testing rollback.
+  const armedBeforeTransfer = [...((await needSnapshot(page, 'map0-before-cancel-transfer')).useData ?? [])];
+  assert.deepEqual(armedBeforeTransfer, [0, 0, 0], 'the pin is still armed before opening the chooser');
+  const transfer = await openTransfer(ctx, ITEM_NAMES[0], 'map0-transfer-open-cancel');
+  const openedUse = [...((await needSnapshot(page, 'map0-chooser-open')).useData ?? [])];
+  assert.deepEqual(openedUse, [0, transfer.slot, -1], 'open chooser awaits a recipient for the pin');
   const beforeCancel = await statusText(page);
   const cancelled = await cancelTransferMenu(ctx, 'map0-transfer-cancel');
   assertInventory(cancelled, [0], 'cancel removes no item');
-  assert.deepEqual([...(cancelled.useData ?? [])], [0, 0, -1], 'cancel retains transfer-open [pin, slot0, actor-1] tuple');
+  const restoredUse = [...(cancelled.useData ?? [])];
+  assert.deepEqual(restoredUse, armedBeforeTransfer, 'cancel restores the pre-chooser armed pin per B166');
+  ctx.record({ transferCancel: { before: armedBeforeTransfer, chooser: openedUse, restored: restoredUse } });
   // S12-02: CharSelMenu_KeyPressed 0x2fbb8..0x2fbd4 cancel shows no text;
   // pack 1 writes no #status sentence, so the status line is unchanged
   // across the picker cancel (pinned in rop1-s12-02-transfer-status).
@@ -2733,37 +2709,7 @@ const firstChapterMinigame0 = {
     }, { timeoutMs: 30000, intervalMs: 100, describe: 'minigame interaction grid' });
     await checkpointShot(ctx, 'fc-minigame-interaction');
     ctx.record({ caseStep: 'minigame-interaction', grid: 6 });
-    const wallLabel = (idx) => page.evaluate((i) => (
-      document.querySelectorAll('#panel-minigame .mg-grid.c2 > button')[i]?.textContent ?? ''
-    ), idx);
-    // Five regions to 15/15 first (75 real clicks).
-    for (let cell = 0; cell < 5; cell++) {
-      for (let hit = 0; hit < 15; hit++) {
-        await page.click(`#panel-minigame .mg-grid.c2 > button >> nth=${cell}`);
-      }
-      const cellText = await wallLabel(cell);
-      assert.match(cellText, /15\/15/, `wall ${cell + 1} broken (got: ${cellText})`);
-      ctx.record({ minigameWall: cell, text: cellText });
-    }
-    // Sixth region to 14 first: grid must still be active, no success yet.
-    for (let hit = 0; hit < 14; hit++) {
-      await page.click('#panel-minigame .mg-grid.c2 > button >> nth=5');
-    }
-    const preText = await wallLabel(5);
-    assert.match(preText, /14\/15/, `wall 6 at 14 before final (got: ${preText})`);
-    assert.equal(await page.evaluate(() => document.querySelectorAll('#panel-minigame .mg-grid.c2 > button').length), 6, 'grid still active at [15,15,15,15,15,14]');
-    const preMgText = await page.evaluate(() => document.querySelector('#panel-minigame .mg-text')?.textContent ?? '');
-    assert.ok(!/문을 발견했다/.test(preMgText), `no success before final hit (mg-text: ${preMgText})`);
-    ctx.record({ minigameWall: 5, text: preText, preFinal: '[15,15,15,15,15,14]' });
-    // 90th real click: phase changes, grid is removed — never assert a
-    // removed button's text afterwards.
-    await page.click('#panel-minigame .mg-grid.c2 > button >> nth=5');
-    const successText = await poll(page, async () => {
-      const text = await page.evaluate(() => document.querySelector('#panel-minigame .mg-text')?.textContent ?? '');
-      const grid = await page.evaluate(() => document.querySelectorAll('#panel-minigame .mg-grid.c2 > button').length);
-      if (/문을 발견했다/.test(text) && grid === 0) return { ok: true, value: text };
-      return { ok: false, detail: `mg-text: ${text} grid: ${grid}` };
-    }, { timeoutMs: 30000, intervalMs: 100, describe: 'minigame success text' });
+    const successText = await breakWallMini0(ctx, 'fc-minigame0');
     await checkpointShot(ctx, 'fc-minigame-success');
     ctx.record({ caseStep: 'minigame-success', text: successText });
     // Actual result confirmation closes the pack and returns via the atomic
@@ -2953,13 +2899,20 @@ async function runDryerMinigameProof(ctx, profile) {
     const { MiniGameSession } = await import('/src/minigames/session.js');
     const { loadManifest, groupChildren } = await import('/src/resources/assets.js');
     const { loadSprites } = await import('/src/resources/sprites.js');
+    const { createBitmapFont } = await import('/src/render/font.js');
 
-    const mJson = await (await fetch('/assets/manifest.json')).json();
-    const sJson = await (await fetch('/assets/sprites.json')).json();
-    const manifest = loadManifest(mJson);
-    const spritesDef = loadSprites(sJson);
+    const [manifestJson, spritesJson, fontJson] = await Promise.all(
+      ['manifest.json', 'sprites.json', 'font.json'].map(async (name) => {
+        const response = await fetch(`/assets/${name}`);
+        if (!response.ok) throw new Error(`${name}: HTTP ${response.status}`);
+        return response.json();
+      }),
+    );
+    const manifest = loadManifest(manifestJson);
+    const spritesDef = loadSprites(spritesJson);
 
     const assets = {
+      font: createBitmapFont(fontJson),
       groupChildren: (name) => {
         try {
           return groupChildren(manifest, name).map((img) => ({ url: img.src, format: img.format }));
@@ -2976,7 +2929,8 @@ async function runDryerMinigameProof(ctx, profile) {
     window.__mgMounted = mountMiniGame(panelMinigame, {
       session: window.__mgSession,
       assets,
-      timerRemainingMs: () => 600000,
+      nativeDryerInput: true,
+      nativeRgb565Presentation: true,
     });
 
     Object.defineProperty(panelMinigame, 'hidden', { get: () => false, set: () => {}, configurable: true });
@@ -2989,17 +2943,14 @@ async function runDryerMinigameProof(ctx, profile) {
       miniPanel: panelMinigame,
     });
 
-    // Art loading completes when the note text becomes the empty string.
-    for (let i = 0; i < 60; i++) {
-      await new Promise((r) => setTimeout(r, 50));
-      const note = document.querySelector('#panel-minigame .mg-note')?.textContent;
-      if (note === '') return { ok: true };
-      if (note && note.includes('없어')) return { ok: false, note };
-    }
-    return { ok: false, timeout: true };
+    const firstPaint = await Promise.race([
+      window.__mgMounted.firstPaint,
+      new Promise((resolve) => setTimeout(() => resolve('timed out'), 10000)),
+    ]);
+    return { firstPaint, note: panelMinigame.querySelector('.mg-note')?.textContent };
   });
-  assert.equal(mounted.ok, true, `ID1 art loaded in the ${profile} profile (${mounted.note ?? mounted.timeout ? 'timeout' : 'ok'})`);
-  ctx.record({ dryerMount: { profile, ok: mounted.ok } });
+  assert.equal(mounted.firstPaint, 'painted', `ID1 art loaded in the ${profile} profile (${mounted.note ?? ''})`);
+  ctx.record({ dryerMount: { profile, firstPaint: mounted.firstPaint } });
 
   // Dismiss the instructions with real input.
   if (touch) {
@@ -3007,7 +2958,10 @@ async function runDryerMinigameProof(ctx, profile) {
   } else {
     await minigameConfirm(ctx, 'dryer-instructions');
   }
-  await page.waitForTimeout(100);
+  await poll(page, async () => {
+    const popup = await page.evaluate(() => window.__mgSession.snapshot().popup);
+    return popup === -1 ? { ok: true } : { ok: false, detail: `popup ${popup}` };
+  }, { timeoutMs: 5000, intervalMs: 25, describe: `${profile} dryer instructions acknowledged` });
 
   // The six semantic hold buttons sit above the canvas, but must contribute
   // no painted box of their own. This catches the equal-specificity cascade
@@ -3098,8 +3052,8 @@ async function runDryerMinigameProof(ctx, profile) {
 
 const rop1DryerMinigameTouch = {
   id: 'rop1-dryer-minigame-touch',
-  title: 'Pack 1 hair-dryer (ID1) on the phone profile: real touch holds win the steam minigame and the drawn tool is sampled on the canvas',
-  layer: 'browser-live',
+  title: 'Pack 1 ID1 fixture on phone: real touch holds and a canvas dryer-tool pixel differential',
+  layer: 'render-fixture',
   tags: ['rop1', 'mobile', 'touch', 'minigame', 'dryer'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS, viewport: { ...MOBILE_CONTEXT_OPTIONS.viewport } },
   run: async (ctx) => runDryerMinigameProof(ctx, 'phone'),
@@ -3107,8 +3061,8 @@ const rop1DryerMinigameTouch = {
 
 const rop1DryerMinigameTouchDesktop = {
   id: 'rop1-dryer-minigame-touch-desktop',
-  title: 'Pack 1 hair-dryer (ID1) on the desktop profile: real mouse holds win the steam minigame and the drawn tool is sampled on the canvas',
-  layer: 'browser-live',
+  title: 'Pack 1 ID1 fixture on desktop: real mouse holds and a canvas dryer-tool pixel differential',
+  layer: 'render-fixture',
   tags: ['rop1', 'minigame', 'dryer', 'desktop'],
   run: async (ctx) => runDryerMinigameProof(ctx, 'desktop'),
 };
@@ -4231,7 +4185,7 @@ const rop3BootFirstRoom = {
  * row 0 (본다), THREE popups (profile 0/10 + keyword 7). The opening's
  * screenFx frames (the op57/op59 parks — the 51-frame purple fade after D93)
  * are proven through the published WAIT SEQUENCE: the effect painter's audit
- * (room.fx slots/images/parts/wide from src/render/rop2/effects.js
+ * (room.fx slots/images/parts/wide from src/packs/rop2/render/effects.js
  * paintEffectSlots) is NOT published on any dataset key — reported as a src
  * DIFF in .analysis/rop2/opening-headless.md. Then it presses `조사` and
  * asserts a first-room investigation dispatches its event through the VM and
@@ -4744,7 +4698,7 @@ const rop2HfDialogue = {
  *  (it drives scene 92 to its real op20 handoff). From wait='minigame' the
  *  mounted minigame surface owns everything — createMiniGame through the
  *  frozen contract ctx (session.minigameCreateCtx supplies the persisted
- *  answer store + the inclusive rng), painting via src/render/rop2/minigame.js,
+ *  answer store + the inclusive rng), painting via src/packs/rop2/render/minigame.js,
  *  and resolution via session.resolveMinigame ONLY when the module's own
  *  state machine reaches a verdict from the REAL keypad input sent here.
  *  No auto-play, no auto-success. */
@@ -4795,7 +4749,7 @@ const rop2Op20Minigame = {
 };
 
 /* ---- host-wiring (APP WIRING job) browser proofs: the player-visible
- * outcomes of mounting src/ui/rop2/host/** — normal-mode start, audio, the
+ * outcomes of mounting src/packs/rop2/ui/host/** — normal-mode start, audio, the
  * native game-over surface + its destination, saves/continue, and one
  * minigame played to a real success by TOUCH. All five drive ONLY
  * canvas/touch/keyboard input; the ?inspect=1 dataset stays observation. ---- */
@@ -5183,7 +5137,7 @@ const rop2MinigameTouchSuccess = {
 };
 
 /* ---- world-input (cursor2) browser proofs (APP WIRING job): a canvas
- * pointerdown/touch at an IDLE room resolves through src/game/rop2/cursor2.js
+ * pointerdown/touch at an IDLE room resolves through src/packs/rop2/core/cursor.js
  * and dispatches the VM verb the hit names (hotspot trigger 2 / edge 255
  * with the native gate). ALL FOUR drive ONLY touchscreen taps on 390x844
  * with NO ?inspect=1; every tap point is derived from the staged scenario
@@ -5818,7 +5772,7 @@ const rop2NativeCombineMenu = {
  *  Second finding (gesture half): with item 10 held the native 분해 gesture
  *  still no-op'd — `disassemblyOutputs` returned the bare numeric row id, so
  *  the host's `!dis?.row` gate read row 0 (item 10's row) as "cannot
- *  disassemble". Fixed at the helper (`src/resources/rop2/catalogs2.js` now
+ *  disassemble". Fixed at the helper (`src/packs/rop2/resources/catalogs.js` now
  *  returns the VM-ready `{ id, parentItem, outputs, itemDisAsm }` row, the
  *  same shape the route console already builds); `src/app.js` untouched.
  *
@@ -6415,7 +6369,7 @@ const rop2CreditsRoll = {
     await enterRoP2Scene(ctx, 120, 'credits:enter120').catch(() => {});
     // The park is observed through the roll owner's own dataset key — the same
     // one the five gallery fast-ending cases read (`rop2Credits`:
-    // running/free/unmounted, src/ui/rop2/host/credits.js). A park that the
+    // running/free/unmounted, src/packs/rop2/ui/host/credits.js). A park that the
     // owner has mounted is the browser-side proof that op26 blocked; the old
     // exception string proved only that nothing had wired the boundary yet.
     const parked = await poll(ctx.page, async () => {

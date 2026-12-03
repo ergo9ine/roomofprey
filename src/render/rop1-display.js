@@ -123,7 +123,24 @@ function attachDisplay(canvas, geometryFn, pointFn, pointProp, layoutsMap, exact
   if (!stage || !win || canvas.ownerDocument.documentElement.dataset.inspect === '1') return null;
   let layout = layoutsMap.get(wrap);
   if (!layout) {
-    layout = { geometry: null, rect: null, dpr: 1, onchange: null, stage };
+    const savedStagePosition = stage.style?.position;
+    const savedWrapStyles = {
+      width: wrap.style?.width,
+      height: wrap.style?.height,
+      position: wrap.style?.position,
+      margin: wrap.style?.margin,
+      left: wrap.style?.left,
+      top: wrap.style?.top,
+    };
+    const restoreStyleKeys = (targetStyle, saved) => {
+      if (!targetStyle || typeof targetStyle !== 'object') return;
+      for (const [k, val] of Object.entries(saved)) {
+        if (val === undefined) delete targetStyle[k];
+        else targetStyle[k] = val;
+      }
+    };
+    const cleanupCanvases = new Map();
+    layout = { geometry: null, rect: null, dpr: 1, onchange: null, stage, cleanupCanvases };
     const resize = () => {
       const box = stage.getBoundingClientRect(), style = win.getComputedStyle(stage);
       const left = parseFloat(style.paddingLeft) || 0, right = parseFloat(style.paddingRight) || 0;
@@ -166,15 +183,63 @@ function attachDisplay(canvas, geometryFn, pointFn, pointProp, layoutsMap, exact
     layout.sampleDpr = () => { if ((win.devicePixelRatio || 1) !== layout.dpr) resize(); };
     win.addEventListener('resize', resize);
     win.visualViewport?.addEventListener('resize', resize);
-    if (win.ResizeObserver) new win.ResizeObserver(resize).observe(stage);
+    let resizeObserver = null;
+    if (win.ResizeObserver) {
+      resizeObserver = new win.ResizeObserver(resize);
+      resizeObserver.observe(stage);
+    }
     resize();
+    let dprQuery = null;
+    let dprHandler = null;
+    let layoutDisposed = false;
     const watchDpr = () => {
-      const query = win.matchMedia?.(`(resolution: ${win.devicePixelRatio || 1}dppx)`);
-      query?.addEventListener('change', () => { resize(); watchDpr(); }, { once: true });
+      if (layoutDisposed) return;
+      if (dprQuery && dprHandler) {
+        try { dprQuery.removeEventListener?.('change', dprHandler); } catch { /* best-effort */ }
+      }
+      dprQuery = win.matchMedia?.(`(resolution: ${win.devicePixelRatio || 1}dppx)`) ?? null;
+      dprHandler = () => {
+        if (layoutDisposed) return;
+        resize();
+        watchDpr();
+      };
+      dprQuery?.addEventListener?.('change', dprHandler, { once: true });
     };
     watchDpr();
+    layout.dispose = () => {
+      if (layoutDisposed) return;
+      layoutDisposed = true;
+      try { win.removeEventListener?.('resize', resize); } catch { /* best-effort */ }
+      try { win.visualViewport?.removeEventListener?.('resize', resize); } catch { /* best-effort */ }
+      if (resizeObserver) {
+        try { resizeObserver.disconnect?.(); } catch { /* best-effort */ }
+        resizeObserver = null;
+      }
+      if (dprQuery && dprHandler) {
+        try { dprQuery.removeEventListener?.('change', dprHandler); } catch { /* best-effort */ }
+      }
+      dprQuery = null;
+      dprHandler = null;
+      try { layout.presenter?.dispose?.(); } catch { /* best-effort */ }
+      restoreStyleKeys(stage.style, { position: savedStagePosition });
+      restoreStyleKeys(wrap.style, savedWrapStyles);
+      for (const [attachedCanvas, saved] of cleanupCanvases.entries()) {
+        restoreStyleKeys(attachedCanvas.style, saved.styles);
+        try { delete attachedCanvas[saved.pointProp]; } catch { /* expected: read-only property fallback on non-configurable mock */ attachedCanvas[saved.pointProp] = undefined; }
+      }
+      cleanupCanvases.clear();
+      layout.onchange = null;
+      layout.presenter = undefined;
+      layoutsMap.delete(wrap);
+    };
   }
   if (!layout.geometry) return null;
+  if (layout.cleanupCanvases && !layout.cleanupCanvases.has(canvas)) {
+    layout.cleanupCanvases.set(canvas, {
+      pointProp,
+      styles: { width: canvas.style?.width, height: canvas.style?.height },
+    });
+  }
   canvas.style.width = '100%';
   canvas.style.height = '100%';
   canvas[pointProp] = event => {
@@ -315,9 +380,11 @@ function attachRop3NearestPresenter(layout, sourceCanvas) {
   const uv = new Float32Array([0, 400 / 512, 240 / 256, 400 / 512, 0, 0, 240 / 256, 0]);
   let program = null;
   let positions = null;
+  let uvBuffer = null;
   let texture = null;
   let matrix = null;
   let lost = false;
+  let disposed = false;
   let geometry = null;
 
   function initialize() {
@@ -353,7 +420,8 @@ function attachRop3NearestPresenter(layout, sourceCanvas) {
     const posLoc = gl.getAttribLocation(program, 'position');
     gl.enableVertexAttribArray(posLoc);
     gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    uvBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, uvBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, uv, gl.STATIC_DRAW);
     const uvLoc = gl.getAttribLocation(program, 'texcoord');
     gl.enableVertexAttribArray(uvLoc);
@@ -414,6 +482,7 @@ function attachRop3NearestPresenter(layout, sourceCanvas) {
   }
 
   function present() {
+    if (disposed) return false;
     layout.sampleDpr?.();
     if (lost || !layout.geometry) return false;
     if (geometry !== layout.geometry) resize();
@@ -426,11 +495,11 @@ function attachRop3NearestPresenter(layout, sourceCanvas) {
 
   let flushScheduled = false;
   const schedulePresent = () => {
-    if (flushScheduled) return;
+    if (disposed || flushScheduled) return;
     flushScheduled = true;
     queueMicrotask(() => {
       flushScheduled = false;
-      present();
+      if (!disposed) present();
     });
   };
 
@@ -453,12 +522,13 @@ function attachRop3NearestPresenter(layout, sourceCanvas) {
   layout.onchange = () => { present(); };
   layout.present = present;
   sourceCanvas.rop3Present = present;
-  surface.addEventListener?.('webglcontextlost', (event) => {
+  const onContextLost = (event) => {
     event.preventDefault();
     lost = true;
     surface.style.display = 'none';
-  });
-  surface.addEventListener?.('webglcontextrestored', () => {
+  };
+  const onContextRestored = () => {
+    if (disposed) return;
     try {
       initialize();
       geometry = null;
@@ -466,16 +536,41 @@ function attachRop3NearestPresenter(layout, sourceCanvas) {
       present();
       surface.style.display = '';
     } catch { /* keep the Canvas2D fallback visible */ }
-  });
+  };
+  surface.addEventListener?.('webglcontextlost', onContextLost);
+  surface.addEventListener?.('webglcontextrestored', onContextRestored);
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    surface.removeEventListener?.('webglcontextlost', onContextLost);
+    surface.removeEventListener?.('webglcontextrestored', onContextRestored);
+    if (gl && !lost) {
+      try { if (texture) gl.deleteTexture?.(texture); } catch { /* best-effort */ }
+      try { if (positions) gl.deleteBuffer?.(positions); } catch { /* best-effort */ }
+      try { if (uvBuffer) gl.deleteBuffer?.(uvBuffer); } catch { /* best-effort */ }
+      try { if (program) gl.deleteProgram?.(program); } catch { /* best-effort */ }
+    }
+    texture = null;
+    positions = null;
+    uvBuffer = null;
+    program = null;
+    geometry = null;
+    try { surface.width = 0; surface.height = 0; } catch { /* best-effort */ }
+    try { surface.remove?.(); } catch { /* best-effort */ }
+    if (layout.present === present) layout.present = null;
+    if (sourceCanvas.rop3Present === present) delete sourceCanvas.rop3Present;
+    layout.onchange = null;
+    layout.presenter = undefined;
+  }
   present();
-  layout.presenter = { present, canvas: surface };
+  layout.presenter = { present, dispose, canvas: surface };
   return layout.presenter;
 }
 
 /** Pack-3 only. Positions `.frame-wrap` from the truncated GL origin and
  *  installs the physical GL_NEAREST quad presenter when WebGL is available. */
 export function attachRop3Display(canvas) {
-  const layout = attachDisplay(canvas, rop3DisplayGeometry, rop3DisplayPoint, 'rop3DisplayPoint', rop3Layouts);
+  const layout = attachDisplay(canvas, rop3DisplayGeometry, rop3DisplayPoint, 'rop3DisplayPoint', rop3Layouts, true);
   if (!layout) return null;
   attachRop3NearestPresenter(layout, canvas);
   return layout;

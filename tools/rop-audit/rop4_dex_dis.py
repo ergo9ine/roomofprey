@@ -320,8 +320,8 @@ class Dex:
 
 
 def load():
-    z = zipfile.ZipFile(APK)
-    return Dex(z.read('classes.dex'))
+    with zipfile.ZipFile(APK) as z:
+        return Dex(z.read('classes.dex'))
 
 
 if __name__ == '__main__':

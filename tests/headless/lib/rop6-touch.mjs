@@ -181,13 +181,33 @@ export function camOf(ds) {
 /** `rop6Cross` = the loop's chased fire path ("field-tap:3:4030>inven-merge-pop:7015>..."). */
 export const crossOf = (ds) => String(ds.rop6Cross || '').split('>').filter(Boolean);
 
-/** rop6FieldHits -> Map uid -> {x,y,w,h,pending,set} (field-space rects). */
+/** rop6FieldHits -> Map uid -> {x,y,w,h,pending,hidden,set} (field-space rects). */
 export function castOf(ds) {
   const out = new Map();
   for (const h of parseHits(ds.rop6FieldHits)) {
-    const m = /^uid(\d+)(?:@set(\d+))?$/.exec(h.name);
+    const m = /^uid(\d+)(?:@(set(\d+)|hidden))?$/.exec(h.name);
     if (!m) continue;
-    out.set(+m[1], { x: h.x, y: h.y, w: h.w, h: h.h, pending: m[2] !== undefined, set: m[2] === undefined ? null : +m[2] });
+    out.set(+m[1], {
+      x: h.x,
+      y: h.y,
+      w: h.w,
+      h: h.h,
+      pending: m[3] !== undefined,
+      hidden: m[2] === 'hidden',
+      set: m[3] === undefined ? null : +m[3],
+    });
+  }
+  return out;
+}
+
+/** rop6FieldUids -> Map uid -> {set,motion,x,y,drawn,parts,cut} (per-frame live sprites). */
+export function liveUidsOf(ds) {
+  const out = new Map();
+  for (const tok of String(ds.rop6FieldUids || '').split(';')) {
+    if (!tok) continue;
+    const m = /^(\d+):(-?\d+):(-?\d+):(-?\d+),(-?\d+):(\d+)\/(\d+):(-?\d+)$/.exec(tok);
+    if (!m) continue;
+    out.set(+m[1], { set: +m[2], motion: +m[3], x: +m[4], y: +m[5], drawn: +m[6], parts: +m[7], cut: +m[8] });
   }
   return out;
 }
@@ -350,8 +370,8 @@ const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 let MODS = null;
 async function gameModules() {
   if (MODS) return MODS;
-  const field = await import(pathToFileURL(path.join(ROOT, 'src', 'render', 'rop6', 'field.js')).href);
-  const sprite = await import(pathToFileURL(path.join(ROOT, 'src', 'render', 'rop6', 'sprite.js')).href);
+  const field = await import(pathToFileURL(path.join(ROOT, 'src', 'packs', 'rop6', 'render', 'field.js')).href);
+  const sprite = await import(pathToFileURL(path.join(ROOT, 'src', 'packs', 'rop6', 'render', 'sprite.js')).href);
   MODS = { field, sprite };
   return MODS;
 }
@@ -459,12 +479,13 @@ export function modelCandidates(model, uid) {
   return out;
 }
 
-/** HUD twins live at the frontier's top-left (PP measured: Menu 0,0,119,120;
- *  Item 0,0,166,86; Toggle 0,125,65,77). Field taps inside this zone belong to
- *  the HUD, not the field. */
-export const HUD_ZONE = Object.freeze({ x: 0, y: 0, w: 170, h: 206 });
+/** HUD twins live at the frontier's top corners (VPF-anchored: Menu top-left
+ *  0,0,119,120; Item top-right 1114,0,166,86; Toggle top-right 1215,125,65,77).
+ *  Field taps inside either corner belong to the HUD, not the field. */
+export const HUD_ZONE = Object.freeze({ x: 0, y: 0, w: 124, h: 126 });
+export const HUD_ZONE_RIGHT = Object.freeze({ x: 1110, y: 0, w: 170, h: 206 });
 const inRect = (x, y, r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
-const screenOk = (sx, sy) => sx >= 16 && sx <= DESIGN.w - 16 && sy >= 16 && sy <= DESIGN.h - 16 && !inRect(sx, sy, HUD_ZONE);
+const screenOk = (sx, sy) => sx >= 16 && sx <= DESIGN.w - 16 && sy >= 16 && sy <= DESIGN.h - 16 && !inRect(sx, sy, HUD_ZONE) && !inRect(sx, sy, HUD_ZONE_RIGHT);
 
 /** Two uids run the same script (the record's scriptNum, equal and >= 0): a tap the page resolves to the OTHER
  *  one fires the identical band (map 7: uid5's trigger rect lies under uid19's sprite, both script 50 = band 7050). */
@@ -481,6 +502,127 @@ export function unloadedHit(model, fx, fy) {
   if (!model || model.error) return null;
   const hit = model.field.roP6FieldHitTest(model.view, fx, fy, { sprites: new Map() });
   return hit ? { uid: hit.uid, fires: !!hit.fires, scriptNum: hit.scriptNum } : null;
+}
+
+function freshLiveUids(ds, mapId) {
+  return String(ds.rop6FieldArt || '').startsWith(`${mapId}:`) ? liveUidsOf(ds) : new Map();
+}
+
+function rectsOverlap(a, b) {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+function hitBandOrRect(model, x, y, r, extraPad = 0) {
+  return model && !model.error
+    ? model.field.roP6FieldHitBand(x, y, r, model.field.ROP6_FIELD_HIT_PAD + extraPad)
+    : inRect(x, y, r);
+}
+
+function gridCandidatesForRects(rects) {
+  const cands = [];
+  for (const r of rects) {
+    const cx = r.x + r.w / 2;
+    const cy = r.y + r.h / 2;
+    const sx = Math.max(8, Math.round(r.w / 6));
+    const sy = Math.max(8, Math.round(r.h / 6));
+    cands.push({ x: Math.round(cx), y: Math.round(cy), r: 0, d: 0 });
+    for (let y = r.y + 4; y < r.y + r.h - 4; y += sy) {
+      for (let x = r.x + 4; x < r.x + r.w - 4; x += sx) {
+        cands.push({ x: Math.round(x), y: Math.round(y), r: 0, d: Math.hypot(x - cx, y - cy) });
+      }
+    }
+  }
+  return cands;
+}
+
+/** Collect earlier-in-table static occluders and live animating patrollers ahead of `uid`. */
+function inspectEarlierObjects(model, uid, cast, liveUids) {
+  const staticOccluders = [];
+  const patrollers = [];
+  if (!model || model.error) {
+    const castOrder = [...cast.entries()];
+    const uidPos = castOrder.findIndex(([id]) => id === uid);
+    if (uidPos > 0) {
+      for (const [id, r] of castOrder.slice(0, uidPos)) {
+        if (!r.hidden && !r.pending && r.w > 0 && r.h > 0 && !sameScript(model, uid, id)) staticOccluders.push(r);
+      }
+    }
+    return { staticOccluders, patrollers };
+  }
+  const idx = model.view.objects.findIndex((o) => o.uid === uid);
+  if (idx <= 0) return { staticOccluders, patrollers };
+  for (const eo of model.view.objects.slice(0, idx)) {
+    if (eo.kind === 'base' || sameScript(model, uid, eo.uid)) continue;
+    if (eo.kind === 'trigger') {
+      const c = cast.get(eo.uid);
+      if ((c && c.hidden) || (!c && !eo.visible)) continue;
+      if (eo.real) staticOccluders.push(eo.real);
+      continue;
+    }
+    if (eo.kind !== 'sprite') continue;
+    if (liveUids.size > 0) {
+      const lu = liveUids.get(eo.uid);
+      if (!lu) continue;
+      const sd = model.sprites.get(eo.setNo)?.spriteDatas?.[lu.motion];
+      const cuts = sd && Array.isArray(sd.cuts) ? sd.cuts.length : 0;
+      if (cuts > 1) {
+        patrollers.push({ uid: eo.uid, obj: eo, motion: lu.motion, cuts, rectsByCut: null });
+      } else {
+        const rs = model.field.roP6FieldSpriteAreas({ ...eo, motion: lu.motion, cut: lu.cut }, model.sprites, model.view.zoom).rects;
+        staticOccluders.push(...rs);
+      }
+    } else {
+      const c = cast.get(eo.uid);
+      if (c && !c.hidden && !c.pending && c.w > 0 && c.h > 0) staticOccluders.push(c);
+    }
+  }
+  return { staticOccluders, patrollers };
+}
+
+function patrollerRectsByCut(model, p) {
+  if (!p.rectsByCut) {
+    p.rectsByCut = Array.from(
+      { length: p.cuts },
+      (_, c) => model.field.roP6FieldSpriteAreas({ ...p.obj, motion: p.motion, cut: c }, model.sprites, model.view.zoom).rects,
+    );
+  }
+  return p.rectsByCut;
+}
+
+function longestCyclicRun(flags) {
+  const n = flags.length;
+  let best = 0;
+  let cur = 0;
+  for (let i = 0; i < n * 2; i += 1) {
+    if (flags[i % n]) {
+      cur += 1;
+      if (cur > best) best = cur;
+    } else {
+      cur = 0;
+    }
+  }
+  return Math.min(best, n);
+}
+
+function patrolPointStats(model, patrollers, fx, fy) {
+  let blocked = false;
+  let minMaxRun = Infinity;
+  let minClearRatio = 1;
+  const active = [];
+  for (const p of patrollers) {
+    const byCut = patrollerRectsByCut(model, p);
+    // +6 design-px margin covers mobile CSS viewport tap quantization (~3.3 design px/CSS px).
+    const clearFlags = byCut.map((rs) => !rs.some((r) => hitBandOrRect(model, fx, fy, r, 6)));
+    const clearCount = clearFlags.reduce((n, ok) => n + (ok ? 1 : 0), 0);
+    if (clearCount === 0) { blocked = true; minMaxRun = 0; minClearRatio = 0; continue; }
+    if (clearCount === p.cuts) continue;
+    const maxRun = longestCyclicRun(clearFlags);
+    if (maxRun < minMaxRun) minMaxRun = maxRun;
+    const ratio = clearCount / p.cuts;
+    if (ratio < minClearRatio) minClearRatio = ratio;
+    active.push({ ...p, clearFlags, maxRun });
+  }
+  return { blocked, minMaxRun, minClearRatio, active };
 }
 
 // ---------------------------------------------------------------------------
@@ -525,10 +667,15 @@ export function createToucher(page, opts = {}) {
       const r = c.getBoundingClientRect();
       return { ds: { ...c.dataset }, cw: c.width, ch: c.height, box: { x: r.x, y: r.y, w: r.width, h: r.height } };
     });
-    // map / crossing bookkeeping: a new field view resets the camera silently
+    // map / crossing bookkeeping: a new field view resets the camera silently;
+    // once the new field paints (`rop6FieldArt` matches `m.map`), sync `st.cam`
+    // from the live per-tick `rop6FieldCam` (FAN wipe nudges move the camera
+    // before the first tap).
     const m = mapOf(o.ds);
     const key = m ? `${m.map}:${m.band}` : null;
     if (key !== st.mapKey) { st.mapKey = key; st.cam = [0, 0]; st.castValid = false; }
+    const liveCam = m && String(o.ds.rop6FieldArt || '').startsWith(`${m.map}:`) ? camOf(o.ds) : null;
+    if (liveCam) st.cam = liveCam;
     const cross = crossOf(o.ds);
     if (cross.length < st.crossLen) st.crossLen = 0;
     return o;
@@ -675,8 +822,8 @@ export function createToucher(page, opts = {}) {
   }
   async function screenRateCells() {
     return page.evaluate(async () => {
-      const ftt = await import('/src/render/rop6/ftt.js');
-      const srm = await import('/src/ui/rop6/screenrate.js');
+      const ftt = await import('/src/platform/primitives/ftt-container.js');
+      const srm = await import('/src/packs/rop6/ui/screen-rate.js');
       const res = await fetch('/assets6/containers/gameui.png');
       const bytes = new Uint8Array(await res.arrayBuffer());
       const parsed = ftt.parseFttContainer(bytes, { name: 'gameui.png' });
@@ -772,7 +919,7 @@ export function createToucher(page, opts = {}) {
   async function bootFromBlock(block) {
     await neutralPage();
     await page.evaluate(async (N) => {
-      const save = await import('/src/game/rop6/save.js');
+      const save = await import('/src/packs/rop6/core/save.js');
       try { localStorage.clear(); } catch { /* private mode */ }
       const gs = save.createRoP6GameSwitch({});
       gs.setCurEpisodeIdx(0);
@@ -860,7 +1007,7 @@ export function createToucher(page, opts = {}) {
       const m = /^\d+:([\d,]*)$/.exec(String(d.rop6EpisodeListed || ''));
       return m && m[1] ? m[1].split(',').map(Number) : [];
     };
-    const fullyVisible = (h) => h && h.h >= 80 && h.y >= 200 && h.y + h.h <= 730;
+    const fullyVisible = (h) => h && h.h >= 80 && h.y >= 200 && h.y + h.h <= 760;
     let ds = await dsOf();
     let twins = twinsOf(ds);
     if (!twins.length) {
@@ -1470,7 +1617,7 @@ export function createToucher(page, opts = {}) {
     const ds = await dsOf();
     const mp = mapOf(ds);
     const model = mp ? await fieldModel(mp.map) : null;
-    const cast = castOf(ds);
+    const cast = st.castValid ? castOf(ds) : new Map();
     const cam = st.cam;
     // a point NO object owns (offline model + the published cast with a 16 px margin): the fixed points first, then an 80x64 grid.
     // NEVER a blind fallback onto an owned point (map 6's uid9 trigger spans the whole top strip): no free point = a named refusal
@@ -1482,7 +1629,7 @@ export function createToucher(page, opts = {}) {
       const hit = model && !model.error ? modelHit(model, px + cam[0], py + cam[1]) : null;
       if (hit) continue;
       let covered = false;
-      for (const r of cast.values()) if (px + cam[0] >= r.x - 16 && px + cam[0] < r.x + r.w + 16 && py + cam[1] >= r.y - 16 && py + cam[1] < r.y + r.h + 16) { covered = true; break; }
+      for (const r of cast.values()) if (!r.hidden && px + cam[0] >= r.x - 16 && px + cam[0] < r.x + r.w + 16 && py + cam[1] >= r.y - 16 && py + cam[1] < r.y + r.h + 16) { covered = true; break; }
       if (!covered) { pick = [px, py]; break; }
     }
     if (!pick) throw new Divergence('a frontier point no object owns (a poke must fire no object)', 'free point', `map ${mp ? mp.map : '?'} cam ${cam.join(',')}`, { gap: 'no-free-poke-point' });
@@ -1519,14 +1666,69 @@ export function createToucher(page, opts = {}) {
     const mp = mapOf(ds0);
     if (!mp) throw new Divergence('a field is shown (rop6Swap)', 'fieldNo:band', ds0.rop6Swap || '');
     const model = await fieldModel(mp.map);
-    const cast = castOf(ds0);
-    let cands = Array.isArray(o.at) ? [{ x: o.at[0], y: o.at[1], r: 0, d: 0 }] : modelCandidates(model, uid); // [fx,fy] = a field-space override
-    if (!cands.length && o.at && Number.isFinite(o.at.x) && Number.isFinite(o.at.y)) cands = [{ x: o.at.x + st.cam[0], y: o.at.y + st.cam[1], r: 0, d: 0 }]; // {x,y} = the solver's screen hint at the camera in force
+    const cast = st.castValid ? castOf(ds0) : new Map();
+    const liveUids = freshLiveUids(ds0, mp.map);
+    const staticRects = modelRects(model, uid);
+    const obj = model && !model.error ? model.uidObj.get(uid) : null;
+    const liveEntry = obj && obj.kind === 'sprite' ? liveUids.get(uid) || null : null;
+    const liveSpriteRects = liveEntry
+      ? model.field.roP6FieldSpriteAreas({ ...obj, motion: liveEntry.motion, cut: liveEntry.cut }, model.sprites, model.view.zoom).rects
+      : [];
+    const liveCast = cast.get(uid) || null;
+    const liveRects = liveSpriteRects.length
+      ? liveSpriteRects
+      : (liveCast && !liveCast.pending && !liveCast.hidden && liveCast.w > 0 && liveCast.h > 0 ? [liveCast] : []);
+    const liveMoved = liveRects.length > 0
+      && (!staticRects.length || !liveRects.some((lr) => staticRects.some((sr) => rectsOverlap(sr, lr))));
+    const { staticOccluders, patrollers } = inspectEarlierObjects(model, uid, cast, liveUids);
+    const isStaticBlocked = (fx, fy) => staticOccluders.some((r) => hitBandOrRect(model, fx, fy, r));
+    // Prefer the solver's live-computed screen hint `o.at` when it is on-screen, lands
+    // inside `uid` (live rect or unmoved static rect), and is clear of static & patrolling occluders.
+    const hintScreen = (!Array.isArray(o.at) && o.at && Number.isFinite(o.at.x) && Number.isFinite(o.at.y)) ? o.at : null;
+    if (hintScreen && screenOk(hintScreen.x, hintScreen.y)) {
+      let hx = Math.round(hintScreen.x + st.cam[0]);
+      let hy = Math.round(hintScreen.y + st.cam[1]);
+      const hostRect = liveRects.find((r) => inRect(hx, hy, r))
+        || (!liveMoved ? staticRects.find((r) => inRect(hx, hy, r)) || null : null);
+      if (hostRect && !isStaticBlocked(hx, hy) && patrolPointStats(model, patrollers, hx, hy).active.length === 0 && !patrolPointStats(model, patrollers, hx, hy).blocked) {
+        const nx = hostRect.w >= 16 ? clamp(hx, hostRect.x + 6, hostRect.x + hostRect.w - 7) : hx;
+        const ny = hostRect.h >= 16 ? clamp(hy, hostRect.y + 6, hostRect.y + hostRect.h - 7) : hy;
+        if (screenOk(nx - st.cam[0], ny - st.cam[1]) && !isStaticBlocked(nx, ny) && patrolPointStats(model, patrollers, nx, ny).active.length === 0) {
+          hx = nx;
+          hy = ny;
+        }
+        return { fx: hx, fy: hy, sx: hx - st.cam[0], sy: hy - st.cam[1], r: 0, cam: st.cam.slice(), map: mp.map, band: mp.band };
+      }
+    }
+    let cands;
+    if (Array.isArray(o.at)) {
+      cands = [{ x: o.at[0], y: o.at[1], r: 0, d: 0 }]; // [fx,fy] = a field-space override
+    } else if (liveMoved) {
+      cands = gridCandidatesForRects(liveRects);
+    } else {
+      cands = modelCandidates(model, uid);
+    }
+    if (!cands.length && o.at && Number.isFinite(o.at.x) && Number.isFinite(o.at.y)) {
+      cands = [{ x: o.at.x + st.cam[0], y: o.at.y + st.cam[1], r: 0, d: 0 }]; // {x,y} = the solver's screen hint at the camera in force
+    }
     if (!cands.length) {
-      // model unavailable or the uid unhittable offline: the published rect centre (page truth)
-      const c = cast.get(uid);
-      if (!c || c.w <= 0) throw new Divergence(`uid ${uid} has a live hit rect on map ${mp.map}`, `uid${uid}`, [...cast.keys()].map((k) => `uid${k}`).join(','), { model: model && model.error ? model.error : null });
+      const c = liveRects[0] || cast.get(uid);
+      if (!c || c.hidden || c.w <= 0) throw new Divergence(`uid ${uid} has a live hit rect on map ${mp.map}`, `uid${uid}`, [...cast.keys()].map((k) => `uid${k}`).join(','), { model: model && model.error ? model.error : null });
       cands = [{ x: c.x + (c.w >> 1), y: c.y + (c.h >> 1), r: 0, d: 0 }];
+    }
+    if (staticOccluders.length && cands.length > 1) {
+      const clear = cands.filter((c) => !isStaticBlocked(c.x, c.y));
+      if (clear.length) cands = clear;
+    }
+    if (patrollers.length && cands.length > 1) {
+      const scored = cands.map((c) => {
+        const ps = patrolPointStats(model, patrollers, c.x, c.y);
+        return { ...c, patrolBlocked: ps.blocked, patrolRun: ps.minMaxRun, patrolRatio: ps.minClearRatio };
+      });
+      const unblocked = scored.filter((c) => !c.patrolBlocked);
+      cands = (unblocked.length ? unblocked : scored).sort(
+        (a, b) => (b.patrolRun - a.patrolRun) || (b.patrolRatio - a.patrolRatio) || (b.r - a.r) || (a.d - b.d),
+      );
     }
     const maxX = model && !model.error ? Math.max(0, model.fieldW - DESIGN.w) : 0;
     const maxY = model && !model.error ? Math.max(0, model.fieldH - DESIGN.h) : 0;
@@ -1534,8 +1736,9 @@ export function createToucher(page, opts = {}) {
       const cam = st.cam;
       const vis = cands.filter((c) => screenOk(c.x - cam[0], c.y - cam[1]));
       if (vis.length) {
-        const best = vis.slice().sort((a, b) => (b.r - a.r) || (a.d - b.d))[0];
-        // prefer a robust point that sits well inside the screen
+        const best = patrollers.length
+          ? vis[0]
+          : vis.slice().sort((a, b) => (b.r - a.r) || (a.d - b.d))[0];
         return { fx: best.x, fy: best.y, sx: best.x - cam[0], sy: best.y - cam[1], r: best.r, cam: cam.slice(), map: mp.map, band: mp.band };
       }
       const best = cands[0];
@@ -1551,17 +1754,14 @@ export function createToucher(page, opts = {}) {
   async function panBy(dx, dy) {
     const ds0 = await dsOf();
     const cam0 = camOf(ds0);
-    if (cam0 && st.castValid) st.cam = cam0;
+    if (cam0) st.cam = cam0;
+    const mp0 = mapOf(ds0);
+    const model0 = mp0 ? await fieldModel(mp0.map) : null;
+    const maxX = model0 && !model0.error ? Math.max(0, model0.fieldW - DESIGN.w) : Infinity;
+    const maxY = model0 && !model0.error ? Math.max(0, model0.fieldH - DESIGN.h) : Infinity;
     let remX = dx;
     let remY = dy;
-    // a drag can move the camera by >= 24 px only (slop 20) and lands within ~4 px of the ask (css floor):
-    // a remainder <= 12 px is left alone (correcting it would overshoot by more than it fixes)
-    for (let i = 0; i < 6 && (Math.abs(remX) > 12 || Math.abs(remY) > 12); i += 1) {
-      const sx = Math.abs(remX) > 12 ? clamp(remX, -900, 900) : 0;
-      const sy = Math.abs(remY) > 12 ? clamp(remY, -500, 500) : 0;
-      // finger vector = -view displacement; centred on the screen
-      const dxs = Math.abs(sx) >= 24 || sx === 0 ? sx : Math.sign(sx) * 24;
-      const dys = Math.abs(sy) >= 24 || sy === 0 ? sy : Math.sign(sy) * 24;
+    const doPanDrag = async (dxs, dys) => {
       const mark = await fireSeq();
       await drag(640 + dxs / 2, 384 + dys / 2, 640 - dxs / 2, 384 - dys / 2, 12, { settle: 380 });
       const { fire, ds } = await fireAfter(mark);
@@ -1570,15 +1770,70 @@ export function createToucher(page, opts = {}) {
       const before = st.cam.slice();
       st.cam = [+m[1], +m[2]];
       st.stats.pans = (st.stats.pans || 0) + 1;
-      if (st.cam[0] === before[0] && st.cam[1] === before[1]) break; // clamped
       remX -= st.cam[0] - before[0];
       remY -= st.cam[1] - before[1];
+      return st.cam[0] !== before[0] || st.cam[1] !== before[1];
+    };
+    // a drag can move the camera by >= 24 px only (slop 20) and lands within ~4 px of the ask (css floor)
+    for (let i = 0; i < 6 && (Math.abs(remX) > 12 || Math.abs(remY) > 12); i += 1) {
+      const sx = Math.abs(remX) > 12 ? clamp(remX, -900, 900) : 0;
+      const sy = Math.abs(remY) > 12 ? clamp(remY, -500, 500) : 0;
+      const dxs = Math.abs(sx) >= 24 || sx === 0 ? sx : Math.sign(sx) * 24;
+      const dys = Math.abs(sy) >= 24 || sy === 0 ? sy : Math.sign(sy) * 24;
+      if (!(await doPanDrag(dxs, dys))) break; // clamped
     }
+    // Two-step nudge for 6..23 px residuals (below the 24 px single-drag slop floor,
+    // above checkExpect's +-6 px tolerance): drag +-40 px inside field bounds, then back.
+    const nudgeAxis = async (axis) => {
+      const rem = axis === 0 ? remX : remY;
+      const cur = st.cam[axis];
+      const max = axis === 0 ? maxX : maxY;
+      if (Math.abs(rem) <= 5 || Math.abs(rem) >= 24) return;
+      if ((rem > 0 && cur >= max) || (rem < 0 && cur <= 0)) return;
+      const aux = (cur + 40 <= max && (cur - 40 < 0 || rem < 0)) ? 40 : (cur - 40 >= 0 ? -40 : 0);
+      if (aux === 0) return;
+      if (!(await doPanDrag(axis === 0 ? aux : 0, axis === 1 ? aux : 0))) return;
+      const r2 = axis === 0 ? remX : remY;
+      if (Math.abs(r2) >= 24) await doPanDrag(axis === 0 ? clamp(r2, -900, 900) : 0, axis === 1 ? clamp(r2, -500, 500) : 0);
+    };
+    await nudgeAxis(0);
+    await nudgeAxis(1);
     return st.cam.slice();
+  }
+
+  /** Wait until any earlier patrolling sprite has a clear cut runway over `(pt.fx, pt.fy)`. */
+  async function waitClearOfPatrol(pt, uid) {
+    const ds0 = await dsOf();
+    const mp = mapOf(ds0);
+    if (!mp) return;
+    const model = await fieldModel(mp.map);
+    if (!model || model.error) return;
+    const live0 = freshLiveUids(ds0, mp.map);
+    if (!live0.size) return;
+    const { patrollers } = inspectEarlierObjects(model, uid, st.castValid ? castOf(ds0) : new Map(), live0);
+    if (!patrollers.length) return;
+    const stats = patrolPointStats(model, patrollers, pt.fx, pt.fy);
+    if (stats.blocked || !stats.active.length) return;
+    const lookahead = Math.min(10, Math.max(4, Math.floor(stats.minMaxRun / 2)));
+    const isClearNow = (luMap) => stats.active.every((p) => {
+      const lu = luMap.get(p.uid);
+      if (!lu) return true;
+      for (let k = 0; k <= lookahead; k += 1) {
+        if (!p.clearFlags[(lu.cut + k) % p.cuts]) return false;
+      }
+      return true;
+    });
+    if (isClearNow(live0)) return;
+    const t0 = Date.now();
+    while (Date.now() - t0 < 7000 * TK_SLOW) {
+      await sleep(30);
+      if (isClearNow(freshLiveUids(await dsOf(), mp.map))) return;
+    }
   }
 
   /** Tap one chosen point and classify what fired (uses the page's chased path). */
   async function fieldTapAt(pt, uid) {
+    await waitClearOfPatrol(pt, uid);
     const mark = await fireSeq();
     const pre = await dsOf();
     const len0 = crossOf(pre).length;
@@ -1615,19 +1870,30 @@ export function createToucher(page, opts = {}) {
   async function hudItemPoint() {
     const ds = await dsOf();
     const hud = parseHits(ds.rop6HudHits);
-    const ib = st.castValid ? hud.find((h) => h.name === '_pnlTItemBut') : null;
-    const box = ib || { x: 0, y: 0, w: 166, h: 86 };
+    const hasHud = hud.some((h) => h.name === '_pnlTMenuBut');
+    const ib = hud.find((h) => h.name === '_pnlTItemBut') || null;
+    if (hasHud && !ib) return { x: 1197, y: 43, owned: false, hidden: true, hud };
+    const box = ib || { x: 1114, y: 0, w: 166, h: 86 };
     const mp = mapOf(ds);
     const model = mp ? await fieldModel(mp.map) : null;
     const cam = st.cam;
-    const cands = [[143, 43], [150, 20], [150, 66], [128, 43], [158, 43], [135, 12], [135, 74]];
+    const cands = [
+      [box.x + (box.w >> 1), box.y + (box.h >> 1)],
+      [box.x + box.w - 23, box.y + 43],
+      [box.x + box.w - 16, box.y + 20],
+      [box.x + box.w - 16, box.y + 66],
+      [box.x + 24, box.y + 43],
+      [box.x + (box.w >> 1), box.y + 12],
+      [box.x + (box.w >> 1), box.y + box.h - 12],
+    ];
+    if (ib) return { x: box.x + (box.w >> 1), y: box.y + (box.h >> 1), owned: false, shown: true, hud };
     for (const [px, py] of cands) {
       if (!inRect(px, py, box)) continue;
       const hit = model && !model.error ? modelHit(model, px + cam[0], py + cam[1]) : null;
-      if (!hit) return { x: px, y: py, owned: false };
+      if (!hit) return { x: px, y: py, owned: false, hud };
     }
     // every ItemBut point is also a field object's point: the caller must know the ItemBut is SHOWN before striking
-    return { x: clamp(143, box.x + 4, box.x + box.w - 4), y: box.y + (box.h >> 1), owned: true };
+    return { x: clamp(box.x + (box.w >> 1), box.x + 4, box.x + box.w - 4), y: box.y + (box.h >> 1), owned: true, hud };
   }
   /** [TXF3] H-SV3-2(f): the inventory an op251 left open (USE or OK type), or null. The page routes
    *  every canvas tap to it while it is up, so callers must reuse it, close it (USE only) or refuse (OK) —
@@ -1657,6 +1923,13 @@ export function createToucher(page, opts = {}) {
     const q = await awaitQuiet();
     if (!q.quiet) throw new Divergence('the inventory opens at a quiet frontier', 'quiet', { waits: q.waits, popup: popupOf(q.ds) });
     let p = await hudItemPoint();
+    if (p.hidden) {
+      throw new Divergence('the ItemBut opens the inventory', 'inven shown', 'closed', {
+        fire: '(no strike: live rop6HudHits shows HUD without _pnlTItemBut)',
+        hud: (p.hud || []).map((h) => h.name),
+        hands: 'ItemBut hidden (empty hands)',
+      });
+    }
     if (p.owned) {
       // Every ItemBut point is also a FIELD object's point (map 6: uid9's trigger spans the top strip). With EMPTY hands the ItemBut is
       // hidden and a strike there is a field tap that fires that object's script (seen: 6090 fired by a hands read). Ask the page first:
@@ -1668,7 +1941,7 @@ export function createToucher(page, opts = {}) {
       const hud = parseHits((dr.ds || await dsOf()).rop6HudHits);
       const ib = hud.find((h) => h.name === '_pnlTItemBut');
       if (!ib) throw new Divergence('the ItemBut opens the inventory', 'inven shown', 'closed', { fire: '(no strike: every ItemBut point is field-owned and the fresh HUD shows no ItemBut)', hud: hud.map((h) => h.name), hands: 'ItemBut hidden (empty hands)' });
-      p = { x: clamp(143, ib.x + 4, ib.x + ib.w - 4), y: ib.y + (ib.h >> 1), owned: true };
+      p = { x: clamp(ib.x + (ib.w >> 1), ib.x + 4, ib.x + ib.w - 4), y: ib.y + (ib.h >> 1), owned: true };
     }
     const mark = await fireSeq();
     await tap(p.x, p.y, { settle: 320 });
@@ -2189,7 +2462,7 @@ export function createToucher(page, opts = {}) {
     const p = st.pendingItem;
     if (!p) return null;
     const q = await awaitQuiet({ budgetMs: (force ? 8000 : 500) * TK_SLOW, quietMs: 250 }); // [TXF] the quiet window doubles at 30 fps: so does its budget
-    if (!q.quiet) return null;
+    if (!q.quiet || (q.ds && q.ds.rop6State && q.ds.rop6State !== 'play')) return null;
     st.pendingItem = null;
     const hands = await readHands();
     if (JSON.stringify(hands) !== JSON.stringify(p.expected)) return { key: 'item', expected: p.expected, got: hands, from: p.step, last: p.last };
@@ -2207,7 +2480,7 @@ export function createToucher(page, opts = {}) {
     const c = st.lastClaim;
     if (!c || (c.readAt !== null && c.readAt >= c.last)) return null;
     const q = await awaitQuiet({ budgetMs: 8000 * TK_SLOW, quietMs: 250 });
-    if (!q.quiet) return { unread: c };
+    if (!q.quiet || (q.ds && q.ds.rop6State && q.ds.rop6State !== 'play')) return { unread: c };
     const hands = await readHands();
     if (JSON.stringify(hands) !== c.json) return { key: 'item', expected: c.expected, got: hands, from: c.from, last: c.last };
     st.verified.push({ step: c.from, last: c.last, readAt: 'end', hands });
@@ -2239,7 +2512,7 @@ export function createToucher(page, opts = {}) {
     const notes = [];
     let last = null;
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      let pt = await choosePoint(uid, { at: step.at });
+      let pt = await choosePoint(uid, { at: attempt === 0 ? step.at : undefined });
       if (!screenOk(pt.sx, pt.sy)) throw new Divergence('tap point is on screen', 'on-screen', `${pt.sx},${pt.sy}`, { uid });
       if (attempt === 0 && await residencyRisk(pt, uid)) {
         // a foreign script lies over the point and uid's sprite set may not be resident: a first tap there would fire

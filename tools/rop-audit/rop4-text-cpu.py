@@ -21,7 +21,8 @@ OUT_DIR = os.path.join(ROOT, 'tests', 'fixtures', 'rop4-parity-text')
 
 
 def corpus():
-    s = json.load(open(os.path.join(ROOT, 'public', 'assets4', 'scenario.json'), encoding='utf8'))
+    with open(os.path.join(ROOT, 'public', 'assets4', 'scenario.json'), encoding='utf8') as _f:
+        s = json.load(_f)
     seen, out = set(), []
     for bank in s['scenes'] + s['systemBanks']:
         for e in bank['strings']['entries']:
@@ -107,7 +108,8 @@ def main_layout(out):
         'eventSample': {str(k): row for k, row in ev[::60]},
     }
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    json.dump(res, open(out, 'w'), separators=(',', ':'))
+    with open(out, 'w') as _f:
+        json.dump(res, _f, separators=(',', ':'))
     print('wrote', out, len(cps))
 
 
@@ -174,7 +176,8 @@ def main_draw(out):
             rows.append({'k': k, 'case': case, 'start': start, 'end': end, 'mode': mode, 'pc': pc, 'variant': variant,
                          'fcol': fcol, 'bcol': bcol, 'rec': [list(r) for r in rec], 'ctl': 1})
     res = {'corpus': {str(k): cps[k].hex() for k in set(r['k'] for r in rows)}, 'rows': rows}
-    json.dump(res, open(out, 'w'), separators=(',', ':'))
+    with open(out, 'w') as _f:
+        json.dump(res, _f, separators=(',', ':'))
     print('wrote', out, len(rows))
 
 
@@ -213,7 +216,8 @@ def main_pixels(out):
             rows.append({'k': k, 'case': case, 'variant': variant, 'mode': mode, 'fcol': fcol, 'bcol': bcol,
                          'sha1': hashlib.sha1(raw).hexdigest(), 'n': sum(1 for i in range(0, len(raw), 2) if raw[i:i + 2] != b'\x41\x08')})
     res = {'bg': 0x0841, 'lcd': list(g.lcd), 'corpus': {str(k): cps[k].hex() for k in set(r['k'] for r in rows)}, 'rows': rows}
-    json.dump(res, open(out, 'w'), separators=(',', ':'))
+    with open(out, 'w') as _f:
+        json.dump(res, _f, separators=(',', ':'))
     print('wrote', out, len(rows))
 
 
@@ -298,7 +302,8 @@ def main_machine(out):
         if len(runs) % 40 == 0:
             print(len(runs), file=sys.stderr)
     res = {'frames': frames_max, 'fields': [n for n, _, _ in EMO] + ['efontPause', 'efontPauseCount'], 'corpus': {str(k): cps[k].hex() for k in set(r['k'] for r in runs)}, 'runs': runs}
-    json.dump(res, open(out, 'w'), separators=(',', ':'))
+    with open(out, 'w') as _f:
+        json.dump(res, _f, separators=(',', ':'))
     print('wrote', out, len(runs))
 
 

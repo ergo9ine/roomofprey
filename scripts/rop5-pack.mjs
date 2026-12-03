@@ -17,18 +17,29 @@
  *
  * Exit: 0 ok / 1 usage or I/O error / 2 corrupt pack (fail closed).
  */
-import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createInflateRaw } from 'node:zlib';
+import {
+  displayZipName,
+  findEocd as findZipEocd,
+  isUtf8CleanZipName,
+  listZipEntries,
+  localDataOffset as zipLocalDataOffset,
+  readAt,
+  readZipEntry,
+  resolveZipSelector,
+} from './lib/zip-reader.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const DEFAULT_PACK = join(ROOT, '.analysis', 'rop5', 'native', 'assets', 'game', 'city1.offline.pack');
 
-const EOCD_SIG = 0x06054b50;
-const CD_SIG = 0x02014b50;
-const LH_SIG = 0x04034b50;
+const ZIP_OPTS = Object.freeze({
+  prefix: 'rop5-pack: corrupt pack',
+  code: 'ROP5_CORRUPT',
+  label: 'rop5-pack',
+});
 
 function failCorrupt(message) {
   const error = new Error(`rop5-pack: corrupt pack: ${message}`);
@@ -36,108 +47,28 @@ function failCorrupt(message) {
   throw error;
 }
 
-/** Read exactly `length` bytes at `position` (fail closed on short reads). */
-function readAt(fd, position, length, what) {
-  const buffer = Buffer.alloc(length);
-  let done = 0;
-  while (done < length) {
-    const n = readSync(fd, buffer, done, length - done, position + done);
-    if (n <= 0) failCorrupt(`short read in ${what} at ${position + done}`);
-    done += n;
-  }
-  return buffer;
-}
-
 /** Locate the end-of-central-directory record; returns its file offset. */
 export function findEocd(fd, size) {
-  const tailLength = Math.min(size, 66000);
-  const tail = readAt(fd, size - tailLength, tailLength, 'eocd scan');
-  for (let i = tail.length - 22; i >= 0; i -= 1) {
-    if (tail.readUInt32LE(i) === EOCD_SIG) {
-      const commentLength = tail.readUInt16LE(i + 20);
-      if (i + 22 + commentLength === tail.length) return size - tailLength + i;
-    }
-  }
-  failCorrupt('end-of-central-directory not found');
+  return findZipEocd(fd, size, ZIP_OPTS);
 }
 
-function inflateRawSync(cdata) {
-  return new Promise((res, rej) => {
-    const chunks = [];
-    const inf = createInflateRaw();
-    inf.on('data', (c) => chunks.push(c));
-    inf.on('end', () => res(Buffer.concat(chunks)));
-    inf.on('error', rej);
-    inf.end(cdata);
-  });
-}
-
-/** Parse the central directory. Names stay raw Buffers (`nameRaw`). */
+/** Parse the central directory. Names stay raw Buffers (`nameRaw`).
+ *  Reads the canonical central-directory CRC-32 at offset +16 via `zip-reader.mjs`. */
 export function readCentralDirectory(packPath = DEFAULT_PACK) {
-  const fd = openSync(packPath, 'r');
-  try {
-    const size = fstatSync(fd).size;
-    const eocd = findEocd(fd, size);
-    const header = readAt(fd, eocd, 22, 'eocd');
-    const count = header.readUInt16LE(10);
-    const cdSize = header.readUInt32LE(12);
-    const cdOff = header.readUInt32LE(16);
-    const cd = readAt(fd, cdOff, cdSize, 'central directory');
-    const entries = [];
-    let o = 0;
-    for (let i = 0; i < count; i += 1) {
-      if (cd.readUInt32LE(o) !== CD_SIG) failCorrupt(`bad central sig at entry ${i}`);
-      const method = cd.readUInt16LE(o + 10);
-      const crc = cd.readUInt32LE(o + 14);
-      const csize = cd.readUInt32LE(o + 20);
-      const usize = cd.readUInt32LE(o + 24);
-      const nl = cd.readUInt16LE(o + 28);
-      const el = cd.readUInt16LE(o + 30);
-      const cl = cd.readUInt16LE(o + 32);
-      const lho = cd.readUInt32LE(o + 42);
-      const nameRaw = Buffer.from(cd.subarray(o + 46, o + 46 + nl));
-      entries.push({ index: i, nameRaw, method, crc, csize, usize, lho });
-      o += 46 + nl + el + cl;
-    }
-    return { packPath, size, count, entries };
-  } finally {
-    closeSync(fd);
-  }
+  return listZipEntries(packPath, ZIP_OPTS);
 }
 
 /** Best-effort display name: UTF-8 text plus a hex fallback marker. */
 export function displayName(entry) {
-  const text = entry.nameRaw.toString('utf8');
-  if (text.includes(String.fromCharCode(0xfffd))) return `hex:${entry.nameRaw.toString('hex')}`;
-  return text;
+  return displayZipName(entry);
 }
 
 export function isUtf8Clean(entry) {
-  return !entry.nameRaw.toString('utf8').includes(String.fromCharCode(0xfffd));
-}
-
-function resolveSelector(entries, selector) {
-  if (selector.startsWith('hex:')) {
-    const want = selector.slice(4).toLowerCase();
-    const found = entries.filter((e) => e.nameRaw.toString('hex') === want);
-    if (found.length !== 1) throw new Error(`rop5-pack: hex selector matches ${found.length} entries`);
-    return found[0];
-  }
-  const want = Buffer.from(selector, 'utf8');
-  const found = entries.filter((e) => e.nameRaw.equals(want));
-  if (found.length !== 1) throw new Error(`rop5-pack: name matches ${found.length} entries: ${selector}`);
-  return found[0];
+  return isUtf8CleanZipName(entry);
 }
 
 function localDataOffset(fd, entry) {
-  const lh = readAt(fd, entry.lho, 30, `local header ${displayName(entry)}`);
-  if (lh.readUInt32LE(0) !== LH_SIG) failCorrupt(`bad local sig for ${displayName(entry)}`);
-  if (lh.readUInt16LE(8) !== entry.method) failCorrupt(`method mismatch for ${displayName(entry)}`);
-  const nl = lh.readUInt16LE(26);
-  const el = lh.readUInt16LE(28);
-  const lname = readAt(fd, entry.lho + 30, nl, `local name ${displayName(entry)}`);
-  if (!lname.equals(entry.nameRaw)) failCorrupt(`name mismatch for entry ${entry.index}`);
-  return entry.lho + 30 + nl + el;
+  return zipLocalDataOffset(fd, entry, ZIP_OPTS);
 }
 
 const REFERENCE_MANIFEST = join(ROOT, 'reference', 'assets', 'rop5', 'manifest.json');
@@ -168,20 +99,10 @@ function extractFromReference(selector) {
 export async function extractEntry(packPath, selector) {
   if (packPath === DEFAULT_PACK && !existsSync(packPath)) return extractFromReference(selector);
   const { entries } = readCentralDirectory(packPath);
-  const entry = resolveSelector(entries, selector);
+  const entry = resolveZipSelector(entries, selector, 'rop5-pack');
   const fd = openSync(packPath, 'r');
   try {
-    const dataOff = localDataOffset(fd, entry);
-    const cdata = readAt(fd, dataOff, entry.csize, `data ${displayName(entry)}`);
-    let out;
-    if (entry.method === 0) {
-      out = cdata;
-    } else if (entry.method === 8) {
-      out = await inflateRawSync(cdata);
-    } else {
-      failCorrupt(`unsupported method ${entry.method} for ${displayName(entry)}`);
-    }
-    if (out.length !== entry.usize) failCorrupt(`size mismatch for ${displayName(entry)}`);
+    const out = readZipEntry(fd, entry, ZIP_OPTS);
     return { entry, data: out };
   } finally {
     closeSync(fd);
@@ -238,7 +159,7 @@ const MPEG_BITRATE = {
   // [version][layer] -> table[bitrateIndex] in kbps (0 = free/bad)
   3: { // MPEG1
     3: [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 0],
-    2: [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 0],
+    2: [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 288, 320, 352, 384, 0],
     1: [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 0],
   },
   2: { // MPEG2/2.5 share the L2/L3 tables; L1 differs
@@ -363,7 +284,7 @@ export async function audioCensus(packPath = DEFAULT_PACK) {
     for (const entry of entries) {
       if (kindOf(entry) !== 'mp3') continue;
       const dataOff = localDataOffset(fd, entry);
-      const head = readAt(fd, dataOff, Math.min(entry.csize, 8192), `mp3 head ${displayName(entry)}`);
+      const head = readAt(fd, dataOff, Math.min(entry.csize, 8192), `mp3 head ${displayName(entry)}`, ZIP_OPTS);
       const inv = inventoryMp3(head, entry.csize);
       files.push({ name: displayName(entry), bytes: entry.csize, ...inv });
     }
@@ -490,7 +411,7 @@ async function main() {
     }
   } catch (error) {
     if (error && error.code === 'ROP5_CORRUPT') {
-      console.error(String(error && error.message || error));
+      console.error(String((error && error.message) || error));
       process.exit(2);
     }
     throw error;

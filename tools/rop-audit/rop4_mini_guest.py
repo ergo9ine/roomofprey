@@ -50,7 +50,8 @@ _sizes_cache = {}
 def gbm_sizes(res_id):
     """[(w, h)] of the staged children of df<res_id>_0 (the GbmMergeData image array)."""
     if res_id not in _sizes_cache:
-        d = json.load(open(os.path.join(IMAGES, f'df{res_id}_0.json')))
+        with open(os.path.join(IMAGES, f'df{res_id}_0.json')) as _f:
+            d = json.load(_f)
         _sizes_cache[res_id] = [(c['w'], c['h']) for c in d['children']]
     return _sizes_cache[res_id]
 
@@ -64,7 +65,8 @@ def sprite_seq_counts(def_id):
     reads `count - 1` of the sequence table)."""
     global _seqs
     if _seqs is None:
-        _seqs = json.load(open(os.path.join(ROOT, 'tests', 'fixtures', 'rop4-parity-minigames', 'sprite-seqs.json')))
+        with open(os.path.join(ROOT, 'tests', 'fixtures', 'rop4-parity-minigames', 'sprite-seqs.json')) as _f:
+            _seqs = json.load(_f)
     return {int(a): subs for a, subs in _seqs[str(def_id)].items()}
 
 

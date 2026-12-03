@@ -90,13 +90,22 @@ def rects(op, idx, comps, steps=40, pre=(), **meta):
     under Unicorn, UICore::getComponentCollision*) is memoised in rop4-notebook-a-rects.json: the geometry is scene data (independent of the
     seeds), and a probe costs ~15 s; delete the file to probe again."""
     key = json.dumps([op, idx, comps if isinstance(comps, list) else sorted(comps.items()), list(pre)], sort_keys=True)
-    cache = json.load(open(RECT_CACHE)) if os.path.exists(RECT_CACHE) else {}
+    if os.path.exists(RECT_CACHE):
+        with open(RECT_CACHE) as _f:
+            cache = json.load(_f)
+    else:
+        cache = {}
     if key in cache:
         return {int(k): [tuple(v) for v in vs] for k, vs in cache[key].items()}
     out = _probe(op, idx, comps, steps, pre, **meta)
-    cache = json.load(open(RECT_CACHE)) if os.path.exists(RECT_CACHE) else {}
+    if os.path.exists(RECT_CACHE):
+        with open(RECT_CACHE) as _f:
+            cache = json.load(_f)
+    else:
+        cache = {}
     cache[key] = {str(k): [list(v) for v in vs] for k, vs in out.items()}
-    json.dump(cache, open(RECT_CACHE, 'w'), indent=0, sort_keys=True)
+    with open(RECT_CACHE, 'w') as _f:
+        json.dump(cache, _f, indent=0, sort_keys=True)
     return out
 
 
@@ -346,8 +355,9 @@ def main():
         script, meta, setup = SCENARIOS[n]()
         trace, o = run_script(script, setup, meta)
         path = os.path.join(OUTDIR, 'frames-%s.json' % n)
-        json.dump({'generator': 'tools/rop-audit/rop4-notebook-a-cpu.py', 'scenario': n, 'meta': meta,
-                   'frameMs': o.frame_ms, 'trace': trace}, open(path, 'w'), separators=(',', ':'))
+        with open(path, 'w') as _f:
+            json.dump({'generator': 'tools/rop-audit/rop4-notebook-a-cpu.py', 'scenario': n, 'meta': meta,
+                       'frameMs': o.frame_ms, 'trace': trace}, _f, separators=(',', ':'))
         print(n, len(trace), 'entries ->', path, os.path.getsize(path), 'bytes')
 
 

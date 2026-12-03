@@ -15,12 +15,14 @@ that reaches the PLT raises.
 Callers stub individual guest functions (return a value or record the call)
 with `Guest.stub(name, fn)`.
 """
+from pathlib import Path as _Path
 import io
 import os
 import struct
 
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
+from uc_session import UcSession
 from unicorn import arm_const as A
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -49,7 +51,7 @@ class Guest:
     STACK, HEAP, RET = 0x10000000, 0x20000000, 0x3FF00000
 
     def __init__(self):
-        raw = open(BIN, 'rb').read()
+        raw = _Path(BIN).read_bytes()
         self.raw = raw
         elf = ELFFile(io.BytesIO(raw))
         self.syms = {}
@@ -58,7 +60,7 @@ class Guest:
                 self.syms.setdefault(s.name, s['st_value'])
         loads = [s for s in elf.iter_segments() if s['p_type'] == 'PT_LOAD']
         top = max(s['p_vaddr'] + s['p_memsz'] for s in loads)
-        self.uc = uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+        self.uc = uc = UcSession(UC_ARCH_ARM, UC_MODE_ARM)
         uc.mem_map(0, (top + 0xFFFF) & ~0xFFF)
         for seg in loads:
             uc.mem_write(seg['p_vaddr'], raw[seg['p_offset']:seg['p_offset'] + seg['p_filesz']])

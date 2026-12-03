@@ -15,7 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadRoP4Scenario, decodeRoP4Function } from '../src/game/rop4/scenario.js';
+import { loadRoP4Scenario, decodeRoP4Function } from '../src/packs/rop4/core/scenario.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const scenario = loadRoP4Scenario(JSON.parse(fs.readFileSync(

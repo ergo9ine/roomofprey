@@ -147,7 +147,7 @@ function collectErrors(page) {
  *  shipped blobs through the same mount the app uses — observation of data,
  *  nothing runs in the page. */
 async function screenRateCells() {
-  const srm = await import(new URL('../../src/ui/rop6/screenrate.js', import.meta.url).href);
+  const srm = await import(new URL('../../src/packs/rop6/ui/screen-rate.js', import.meta.url).href);
   const form = new Uint8Array(fs.readFileSync(path.join(A6, 'blobs', 'gameui.png', '1_30.bin')));
   const info = new Uint8Array(fs.readFileSync(path.join(A6, 'blobs', 'gameui.png', '0.bin')));
   const mount = srm.mountRoP6ScreenRate(form, info, {});
@@ -339,12 +339,25 @@ const rop6EpPart2Start = {
     const s0 = await driveToClearedEpisodeScreen(page, baseUrl, 'touch');
     assert.match(String(s0.ds.rop6EpisodeTabs), /^0\/6:/, 'a fresh save opens on struct 0');
     assert.ok(parseHits(s0.ds.rop6EpisodeHits).some((h) => h.name === 'arrow-left'), 'the arrows show with six structs');
-    // The finger sees what it taps: both arrows carry paint (a lit green
-    // channel over the #14161c screen), the band above the list does not.
-    const pl = await pixelAtDesign(page, 50, 400);
-    const pr = await pixelAtDesign(page, 1230, 400);
-    const bg = await pixelAtDesign(page, 1160, 200);
-    assert.ok(pl[1] > bg[1] + 20 && pr[1] > bg[1] + 20, `the arrows are painted (left ${pl}, right ${pr}, ground ${bg})`);
+    // The finger sees what it taps: both Form-28 arrow sprites (252:0/4) carry real painted contrast.
+    const arrowSpread = async (rx, ry, rw, rh) => page.evaluate(([x, y, w, h]) => {
+      const c = document.getElementById('game');
+      const x0 = Math.max(0, Math.floor((x * c.width) / 1280));
+      const y0 = Math.max(0, Math.floor((y * c.height) / 768));
+      const cw = Math.min(c.width - x0, Math.max(1, Math.ceil((w * c.width) / 1280)));
+      const ch = Math.min(c.height - y0, Math.max(1, Math.ceil((h * c.height) / 768)));
+      const d = c.getContext('2d').getImageData(x0, y0, cw, ch).data;
+      let lo = 255; let hi = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        const l = (d[i] + d[i + 1] + d[i + 2]) / 3;
+        if (l < lo) lo = l;
+        if (l > hi) hi = l;
+      }
+      return Math.round(hi - lo);
+    }, [rx, ry, rw, rh]);
+    const sl = await arrowSpread(0, 304, 100, 118);
+    const sr = await arrowSpread(1180, 304, 100, 118);
+    assert.ok(sl > 40 && sr > 40, `the arrow sprites are painted (left spread ${sl}, right spread ${sr})`);
     await arrow(page, 'touch', 'right', 1);
     await arrow(page, 'touch', 'left', 0);
     await arrow(page, 'touch', 'left', 5); // wraps to count-1
@@ -602,8 +615,8 @@ const rop6EpCloseBack = {
     const close = parseHits(s0.ds.rop6EpisodeHits).find((h) => h.name === 'close');
     assert.ok(close, `the close cell is published (${s0.ds.rop6EpisodeHits})`);
     assert.deepEqual([close.x, close.y, close.w, close.h], [0, 0, 139, 139], 'm_pnlTouch_CloseBtn @0xef0 binder geometry');
-    // The close-only sliver (y 129..139: below both entry twins): back to hub.
-    await tapDesign(page, 69, 134, 'touch');
+    // Close button (0,0,139,139) is anchored at top-left, disjoint from anchored entry twins:
+    await tapDesign(page, 69, 69, 'touch');
     const hub = await poll(page, async () => {
       const s = await oracle(page);
       const ok = s.ds.rop6State === 'mainmenu' && (s.ds.rop6MainmenuScreen || '') === '' && s.ds.rop6Fire === 'tap:episode:close:hub';
@@ -611,21 +624,19 @@ const rop6EpCloseBack = {
     }, 20000, 'the close tap returns to the hub (CheckClose case 0 -> MainMenu)');
     assert.match(String(hub.ds.rop6Mainmenu || ''), /^hub:5:/, 'the hub re-mounts fresh (5 twins; the epi part reads epi-1 from the screenrate decision save)');
     assert.equal(hub.ds.rop6MainmenuCont || '', '', 'fresh hub: no continue line');
-    // Back in: the overlap point (74,20) is inside BOTH twins — the entry
-    // wins (ChildHitTest LAST->FIRST @0x247969: NewStart @0x1030 beats
-    // CloseBtn @0xef0), so New Game starts instead of closing.
+    // Back in: tap the anchored entry-new center (641,361 inside 497,300,289,123) to start New Game.
     await tapDesign(page, 247, 340, 'touch'); // the hub's episode twin again
     await poll(page, async () => {
       const s = await oracle(page);
       const ok = s.ds.rop6State === 'episode' && s.ds.rop6EpisodeReady === 'forms:28,25' && /^(main|side):\d+$/.test(String(s.ds.rop6EpisodePaint || ''));
       return ok ? { ok: true, value: s } : { ok: false, detail: `state=${s.ds.rop6State} ready=${s.ds.rop6EpisodeReady} paint=${s.ds.rop6EpisodePaint}` };
     }, 30000, 'the episode screen re-opens and paints');
-    await tapDesign(page, 74, 20, 'touch');
+    await tapDesign(page, 641, 361, 'touch');
     const st = await poll(page, async () => {
       const s = await oracle(page);
       const ok = s.ds.rop6State === 'play' && s.ds.rop6Block === '21000' && /^tap:episode:entry:new:started$/.test(String(s.ds.rop6Fire || ''));
       return ok ? { ok: true, value: s } : { ok: false, detail: `state=${s.ds.rop6State} block=${s.ds.rop6Block} fire=${s.ds.rop6Fire}` };
-    }, 30000, 'the overlap tap starts the entry (entry-first), not the close');
+    }, 30000, 'the anchored entry-new tap starts New Game');
     assert.deepEqual(errs, [], 'no page errors');
     ctx.record({ case: 'rop6-ep-close-back', close: `${close.x},${close.y},${close.w},${close.h}`, hub: hub.ds.rop6Mainmenu, entry: st.ds.rop6Fire, block: st.ds.rop6Block });
     return { coverage: { maps: [], endings: [], features: ['rop6-ep-close-back'] }, block: 21000 };

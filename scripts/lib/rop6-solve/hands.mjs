@@ -18,7 +18,7 @@
  * read where the engine reads it, not a shortcut around the judge.
  */
 
-import { roP6ScratchDabPoints } from '../../../src/render/rop6/scratch.js'; // [p6-C24] dab counting mirrors the model's subdivision
+import { roP6ScratchDabPoints } from '../../../src/packs/rop6/core/minigames/scratch.js'; // [p6-C24] dab counting mirrors the model's subdivision
 
 const KEYPAD_ID = (c) => (c === '*' ? 10 : c === '#' ? 11 : Number(c));
 
@@ -262,12 +262,15 @@ export function playMinigameWin(loop, opts = {}) {
 }
 
 /** The lose/escape input: the cancel button (pending = lose + outro), ticked
- *  through the outro so the lose script fires. Lockpick has no cancel. */
+ *  through intro (mode===0 gate on keypad/passDecode/dialLock) + outro so the
+ *  lose script fires. Lockpick has no cancel. */
 export function playMinigameCancel(loop) {
   const f = minigameFacts(loop);
   if (!f) return { ok: false, why: 'no-minigame' };
   const kind = minigameDslKind(f.game, f.variant);
   if (f.game === 'lockpick' || f.game === 'jigsaw') return { ok: false, why: `minigame-no-cancel:${f.game}`, kind };
+  const intro = f.game === 'keypad' ? 2 : (f.game === 'passDecode' || f.game === 'dialLock' ? 11 : 0);
+  for (let i = 0; i < intro && loop.verdictState().minigame; i += 1) loop.minigameInput('tick');
   loop.minigameInput('cancel');
   for (let i = 0; i < 90 && loop.verdictState().minigame; i += 1) loop.minigameInput('tick');
   const released = loop.verdictState().minigame === null;
@@ -295,6 +298,32 @@ function currentTabRing(loop) {
   const v = loop.verdictState().qte;
   const kids = v && v.state && Array.isArray(v.state.children) ? v.state.children : [];
   return kids.find((c) => c.name === 'current') ?? null;
+}
+
+/** Wait for PG6-30 appear end (phase === 1) and window, press once, and tick through the 30-frame ResultCommon hold. */
+function playTimingQteWin(loop, tickOnce, tapAt, live) {
+  for (let i = 0; i < 1500; i += 1) {
+    const q = loop.verdictState().qte;
+    if (!q || (q.state.phase === 1 && q.state.inWindow)) break;
+    tickOnce();
+  }
+  const q = loop.verdictState().qte;
+  if (q && q.state.phase === 1 && q.state.inWindow) tapAt(0, 0); // position-free judge (@0x1fbca4); the lift keeps `held` clean
+  for (let i = 0; i < 60 && live(); i += 1) tickOnce(); // tick through the 30-frame ResultCommon hold (PG6-30)
+}
+
+/** Wait for PG6-30 appear end (phase === 1), press outside window (pos 0), and tick through the 30-frame ResultCommon hold. */
+function playTimingQteLose(loop, tickOnce, live) {
+  for (let i = 0; i < 60 && live(); i += 1) {
+    const q = loop.verdictState().qte;
+    if (!q || q.state.phase === 1) break;
+    tickOnce();
+  }
+  if (live()) {
+    loop.qteTouch('press', 0, 0);
+    loop.qteTouch('release', 0, 0);
+  }
+  for (let i = 0; i < 60 && live(); i += 1) tickOnce();
 }
 
 /** Win recipe per kind; `tickOnce` advances the loop one frame (and lets the
@@ -352,16 +381,9 @@ export function playQteWin(loop, tickOnce) {
       for (let i = 0; i < 2500 && live(); i += 1) tickOnce(); // the clock stands while held inside (@0x1f80c8)
       loop.qteTouch('release', widget.x, widget.y); // [p6-INT5] the lift is new: the held point must not leak into the next QTE
       break;
-    case 'timing': {
-      for (let i = 0; i < 1500; i += 1) {
-        tickOnce();
-        const q = loop.verdictState().qte;
-        if (!q || q.state.inWindow) break;
-      }
-      const q = loop.verdictState().qte;
-      if (q && q.state.inWindow) tapAt(0, 0); // position-free judge (@0x1fbca4); the lift keeps `held` clean
+    case 'timing':
+      playTimingQteWin(loop, tickOnce, tapAt, live);
       break;
-    }
     default:
       return { ok: false, why: `qte-unjudged:${kind}`, kind };
   }
@@ -380,9 +402,7 @@ export function playQteLose(loop, tickOnce) {
   if (kind === 'tab' || kind === 'tabRush') {
     for (let i = 0; i < 3000 && live(); i += 1) tickOnce(); // every ring times out = FAIL; a chain loses at its end
   } else if (kind === 'timing') {
-    loop.qteTouch('press', 0, 0);
-    if (live()) loop.qteTouch('press', 0, 0);
-    if (live()) tickOnce();
+    playTimingQteLose(loop, tickOnce, live);
   } else {
     return { ok: false, why: `qte-no-lose-leg:${kind}`, kind };
   }

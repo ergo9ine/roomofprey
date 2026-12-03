@@ -23,52 +23,52 @@ def project(px, py):
 
 
 def menu_keys(owner, x, y):
-    machine = native['load'](native['guest'], native['UC_ARCH_ARM'])
-    regs = [native[f'UC_ARM_REG_R{i}'] for i in range(4)]
-    sp, lr, pc = [native[f'UC_ARM_REG_{name}'] for name in ['SP', 'LR', 'PC']]
-    menu, tx, ty, callback_ptr = 0x40010000, 0x40011000, 0x40012000, 0x40013000
-    callback, stop, stack = 0x400f1000, 0x400f0000, 0x40080000
-    word = lambda at, value: machine.mem_write(at, struct.pack('<I', value & 0xffffffff))
-    # GOT references re-derived at Menu_ProcessTouchListPage 0x51bbc..cc
-    # and Menu_ProcessTouchTable 0x51d68..a4, callback 0x51e84..94.
-    for slot, target in [(0x7cc, tx), (0x52c, ty), (0x1c0, callback_ptr)]:
-        word(0x766b0 + slot, target)
-    word(tx, x)
-    word(ty, y)
-    word(callback_ptr, callback)
-    keys = []
+    with native['load_elf_session'](native['guest'], native['UC_ARCH_ARM'], native['UC_MODE_ARM']) as machine:
+        regs = [native[f'UC_ARM_REG_R{i}'] for i in range(4)]
+        sp, lr, pc = [native[f'UC_ARM_REG_{name}'] for name in ['SP', 'LR', 'PC']]
+        menu, tx, ty, callback_ptr = 0x40010000, 0x40011000, 0x40012000, 0x40013000
+        callback, stop, stack = 0x400f1000, 0x400f0000, 0x40080000
+        word = lambda at, value: machine.mem_write(at, struct.pack('<I', value & 0xffffffff))
+        # GOT references re-derived at Menu_ProcessTouchListPage 0x51bbc..cc
+        # and Menu_ProcessTouchTable 0x51d68..a4, callback 0x51e84..94.
+        for slot, target in [(0x7cc, tx), (0x52c, ty), (0x1c0, callback_ptr)]:
+            word(0x766b0 + slot, target)
+        word(tx, x)
+        word(ty, y)
+        word(callback_ptr, callback)
+        keys = []
 
-    def observe(uc, address, size, user):
-        key = uc.reg_read(regs[0])
-        keys.append(key if key < 0x80000000 else key - 0x100000000)
-        uc.reg_write(pc, uc.reg_read(lr))
+        def observe(uc, address, size, user):
+            key = uc.reg_read(regs[0])
+            keys.append(key if key < 0x80000000 else key - 0x100000000)
+            uc.reg_write(pc, uc.reg_read(lr))
 
-    machine.hook_add(native['UC_HOOK_CODE'], observe, begin=callback, end=callback)
+        machine.hook_add(native['UC_HOOK_CODE'], observe, begin=callback, end=callback)
 
-    def call(address, *args):
-        machine.reg_write(sp, stack)
-        machine.reg_write(lr, stop)
-        for register, value in zip(regs, args):
-            machine.reg_write(register, value)
-        for i, value in enumerate(args[4:]):
-            word(stack + 4 * i, value)
-        machine.emu_start(address, stop, count=10000)
-        assert machine.reg_read(pc) == stop
+        def call(address, *args):
+            machine.reg_write(sp, stack)
+            machine.reg_write(lr, stop)
+            for register, value in zip(regs, args):
+                machine.reg_write(register, value)
+            for i, value in enumerate(args[4:]):
+                word(stack + 4 * i, value)
+            machine.emu_start(address, stop, count=10000)
+            assert machine.reg_read(pc) == stop
 
-    if owner == 'recipient':
-        call(0x5152c, menu, 5, 1, 2)
-        # CharSelMenu_OnMsgOpen 0x2fb04..10 sets width92/height11/step21.
-        # CharMenu_drawBg 0x2f754..60/0x2f918..20 supplies (68, H/2-80).
-        call(0x51554, menu, 92, 11, 21)
-        call(0x51b4c, menu, 68, 120)
-    else:
-        # ItemMenu_init 0x4b2f8..304 sets 3 rows, 5 columns, 15 slots.
-        # OnMsgOpen 0x4b340..350 sets width19/height19/step22;
-        # checkTouchPoint 0x4ac28..44 passes 22 for both table strides.
-        call(0x5152c, menu, 3, 5, 15)
-        call(0x51554, menu, 19, 19, 22)
-        call(0x51d30, menu, 63, 129, 22, 22)
-    return keys
+        if owner == 'recipient':
+            call(0x5152c, menu, 5, 1, 2)
+            # CharSelMenu_OnMsgOpen 0x2fb04..10 sets width92/height11/step21.
+            # CharMenu_drawBg 0x2f754..60/0x2f918..20 supplies (68, H/2-80).
+            call(0x51554, menu, 92, 11, 21)
+            call(0x51b4c, menu, 68, 120)
+        else:
+            # ItemMenu_init 0x4b2f8..304 sets 3 rows, 5 columns, 15 slots.
+            # OnMsgOpen 0x4b340..350 sets width19/height19/step22;
+            # checkTouchPoint 0x4ac28..44 passes 22 for both table strides.
+            call(0x5152c, menu, 3, 5, 15)
+            call(0x51554, menu, 19, 19, 22)
+            call(0x51d30, menu, 63, 129, 22, 22)
+        return keys
 
 
 cases = []

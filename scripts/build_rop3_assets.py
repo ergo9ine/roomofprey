@@ -33,6 +33,10 @@ import json
 import pathlib
 import struct
 import sys
+from typing import Any
+
+_U16_LE = struct.Struct("<H")
+_U16X2_LE = struct.Struct("<HH")
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 SRC = ROOT / ".analysis" / "rop3" / "assets"
@@ -43,27 +47,27 @@ ROP2_RECORDS = ROOT / ".analysis" / "rop2" / "analysis" / "records"
 
 
 class Reader:
-    def __init__(self, data: bytes, pos: int = 0):
+    def __init__(self, data: bytes, pos: int = 0) -> None:
         self.data, self.pos = data, pos
 
-    def take(self, n):
+    def take(self, n: int) -> bytes:
         if self.pos + n > len(self.data):
             raise ValueError(f"short read {n}@{self.pos}")
         v = self.data[self.pos:self.pos + n]
         self.pos += n
         return v
 
-    def u8(self):
+    def u8(self) -> int:
         return self.take(1)[0]
 
-    def u16(self):
-        return struct.unpack("<H", self.take(2))[0]
+    def u16(self) -> int:
+        return _U16_LE.unpack(self.take(2))[0]
 
-    def text8(self):
+    def text8(self) -> bytes:
         return self.take(self.u8())
 
 
-def read_script(reader, width):
+def read_script(reader: Reader, width: int) -> dict[str, Any]:
     start = reader.pos
     count = reader.u8()
     lengths = [(reader.u16() if width > 1 else reader.u8()) for _ in range(count)]
@@ -79,23 +83,23 @@ def read_script(reader, width):
             "length": position, "chunks": chunks}
 
 
-def read_objects(reader, size):
-    objects = []
+def read_objects(reader: Reader, size: int) -> list[dict[str, Any]]:
+    objects: list[dict[str, Any]] = []
     for _ in range(reader.u8()):
         start = reader.pos
         index, x, y = reader.u8(), reader.u16(), reader.u16()
-        item = {"offset": start, "resourceIndex": index, "x": x, "y": y}
+        item: dict[str, Any] = {"offset": start, "resourceIndex": index, "x": x, "y": y}
         if size == 6:
             item["eventId"] = reader.u8() & 127
         objects.append(item)
     return objects
 
 
-def read_map(data: bytes):
+def read_map(data: bytes) -> dict[str, Any]:
     # VERBATIM RoP2 maps2.py room grammar (byte-for-byte proven on RoP3).
     reader = Reader(data)
-    result = {"musicId": reader.u8(), "imageId": reader.u8(),
-              "floor": reader.text8().decode("cp949"), "name": reader.text8().decode("cp949")}
+    result: dict[str, Any] = {"musicId": reader.u8(), "imageId": reader.u8(),
+                              "floor": reader.text8().decode("cp949"), "name": reader.text8().decode("cp949")}
     result["imageResources"] = list(reader.take(reader.u8()))
     result["objects"] = {key: read_objects(reader, 5) for key in ("default", "top", "bottom")}
     result["doors"] = read_objects(reader, 6)
@@ -115,7 +119,7 @@ def read_map(data: bytes):
     return result
 
 
-def read_scene(data: bytes):
+def read_scene(data: bytes) -> dict[str, Any]:
     # RoP3 SCR framing: [wCond][wFunc][d2][room][music][b5][b6] then
     # cond bank, func bank, text bank (NUL stored INSIDE the declared length).
     off = 7
@@ -144,9 +148,9 @@ def read_scene(data: bytes):
             "exactEof": consumed == len(data)}
 
 
-def bank(d):
-    total, count = struct.unpack_from("<HH", d, 0)
-    offs = [struct.unpack_from("<H", d, 4 + i * 2)[0] for i in range(count)]
+def bank(d: bytes) -> dict[str, Any]:
+    total, count = _U16X2_LE.unpack_from(d, 0)
+    offs = [_U16_LE.unpack_from(d, 4 + i * 2)[0] for i in range(count)]
     entries = []
     for i in range(count):
         start = offs[i]
@@ -158,7 +162,7 @@ def bank(d):
     return {"size": total, "count": count, "entries": entries}
 
 
-def main():
+def main() -> int:
     if not (SRC / "manifest.json").exists() or not RECORDS.exists():
         print("build_rop3_assets: extraction dump missing "
               "(run scripts/extract_assets.py on roomofprey3_64bit_v6.apk first)", file=sys.stderr)
@@ -167,7 +171,7 @@ def main():
     apk_sha = man["source"]["apkSha256"]
     by_name = {r["name"]: r for r in man["records"] if r.get("name")}
 
-    def raw(name, rec=None):
+    def raw(name: str, rec: dict[str, Any] | None = None) -> bytes:
         r = rec or by_name[name]
         f = next(RECORDS.glob(f"{r['index']:04d}-*.bin"))
         return f.read_bytes()
@@ -252,7 +256,7 @@ def main():
         r = by_name[name]
         rows, pos = [], 0
         while pos < len(d):
-            size, = struct.unpack_from("<H", d, pos)
+            size, = _U16_LE.unpack_from(d, pos)
             pos += 2
             assert pos + size <= len(d), name
             rows.append({"index": len(rows), "size": size, "hex": d[pos:pos + size].hex()})
@@ -296,7 +300,7 @@ def main():
     }, ensure_ascii=False) + "\n", encoding="utf-8")
 
     # ---- font audit (identity verdicts computed against the RoP2 dump)
-    def rop2_raw(name):
+    def rop2_raw(name: str) -> bytes | None:
         f = ROP2_SRC / "manifest.json"
         if not f.exists():
             return None

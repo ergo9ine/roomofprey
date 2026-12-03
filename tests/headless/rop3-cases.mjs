@@ -15,7 +15,7 @@
  *  touch/codec modules so the expected values come from RoP3's own data.
  */
 import assert from 'node:assert/strict';
-import { rop3MapImageDims } from '../../src/render/rop3/room.js';
+import { rop3MapImageDims } from '../../src/packs/rop3/render/room.js';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -29,28 +29,28 @@ import {
   startNewGameRoP3,
   visibleDomControls, waitRoP3Idle, waitRoP3InGame, waitRoP3Title, waitRoP3Menu,
 } from './rop3-host-play.mjs';
-import { loadRoP3Scenario, spriteName } from '../../src/game/rop3/scenario.js';
-import { RoP3GameSession } from '../../src/game/rop3/vm-rop3.js';
-import { rop3MapViewRect, spriteCollisionRectRoP3 } from '../../src/game/rop3/cursor3.js';
-import { parseSpriteRecord3 } from '../../src/render/rop3/sprite.js';
+import { loadRoP3Scenario, spriteName } from '../../src/packs/rop3/core/scenario.js';
+import { RoP3GameSession } from '../../src/packs/rop3/core/vm.js';
+import { rop3MapViewRect, spriteCollisionRectRoP3 } from '../../src/packs/rop3/core/cursor.js';
+import { parseSpriteRecord3 } from '../../src/packs/rop3/render/sprite.js';
 import {
   encodeProfileSave, encodeRunSave, encodeItemSave, defaultProfileSave,
-} from '../../src/game/rop3/saves3.js';
+} from '../../src/packs/rop3/core/saves.js';
 import { ROP3_PACK } from '../../src/game/registry.js';
-import { ROP3_TERMINAL_WAITS } from '../../src/game/rop3/boot.js';
+import { ROP3_TERMINAL_WAITS } from '../../src/packs/rop3/core/boot.js';
 // Shell-surface proofs (RoP3) — every tap point is read from the decoded td/
 // data bank; the RoP3 MAIN MENU rows are the documented bank exception and come
 // from the committed ROP3_MAINMENU_ROWS geometry (MainMenu_checkTouchPoint
 // @0x70afc hardcodes them).
-import { loadTouchLayouts } from '../../src/resources/rop3/touch-layout.js';
-import { loadShellTexts } from '../../src/resources/rop3/texts.js';
-import { hudZoneMap, ROP3_HUD_ACT_TO_KEY, hudTapKey, hudBandRect, describeHudBandDraw } from '../../src/render/rop3/hud.js';
-import { tabStripHitMap, gameMenuActOutcome } from '../../src/render/rop3/menu.js';
-import { ROP3_SYS_ROWS } from '../../src/render/rop3/secondary.js';
+import { loadTouchLayouts } from '../../src/packs/rop3/resources/touch-layout.js';
+import { loadShellTexts } from '../../src/packs/rop3/resources/texts.js';
+import { hudZoneMap, ROP3_HUD_ACT_TO_KEY, hudTapKey, hudBandRect, describeHudBandDraw } from '../../src/packs/rop3/render/hud.js';
+import { tabStripHitMap, gameMenuActOutcome } from '../../src/packs/rop3/render/menu.js';
+import { ROP3_SYS_ROWS } from '../../src/packs/rop3/render/secondary.js';
 import {
   loadRoP3Catalogs, getCharName, getKeywordSubect, getMissionTitle,
   getTimeLineDsc, getEndTitle, getEndSection, getGoalPanel,
-} from '../../src/resources/rop3/catalogs3.js';
+} from '../../src/packs/rop3/resources/catalogs.js';
 
 const root = new URL('../..', import.meta.url);
 
@@ -274,10 +274,18 @@ async function readRoP3WorldNav(ctx) {
 
 function waitRoP3Softkey(ctx, lx, ly, label) {
   return poll(ctx.page, async () => {
-    const raw = await ctx.page.evaluate(() => document.getElementById('game')?.dataset?.rop3SoftkeyTap ?? '');
-    return raw.startsWith(`${lx},${ly}:world:`) || raw.startsWith(`${lx},${ly}:consume-gated`)
-      ? { ok: true, value: raw }
-      : { ok: false, detail: `softkey ${raw} (want ${lx},${ly})` };
+    const res = await ctx.page.evaluate(() => {
+      const d = document.getElementById('game')?.dataset ?? {};
+      let tap = null;
+      try { tap = d.rop3WorldTap ? JSON.parse(d.rop3WorldTap) : null; } catch { tap = null; }
+      return { raw: d.rop3SoftkeyTap ?? '', tap };
+    });
+    const routed = res.raw.startsWith(`${lx},${ly}:world:`) || res.raw.startsWith(`${lx},${ly}:consume-gated`);
+    if (!routed) return { ok: false, detail: `softkey ${res.raw} (want ${lx},${ly})` };
+    if (res.raw === `${lx},${ly}:world:queued` && (!res.tap || res.tap.type === 'queued')) {
+      return { ok: false, detail: `world tap still queued at (${lx},${ly})` };
+    }
+    return { ok: true, value: res.raw };
   }, { timeoutMs: 8000, intervalMs: 50, describe: `${label}: tap routed` });
 }
 
@@ -712,7 +720,7 @@ function readRoP3SoftkeyMenuState(page) {
     const s = (k) => (typeof d[k] === 'string' && d[k] !== '' ? d[k] : null);
     return {
       menu: s('rop3Menu'), tab: s('rop3MenuTab'), key: s('rop3MenuKey'),
-      ui: s('rop3MenuUi'), paper: s('rop3MenuPaper'),
+      ui: s('rop3MenuUi'), paper: s('rop3MenuPaper'), menuPopup: s('rop3MenuPopup'),
       leaf: s('rop3Leaf'), leafTitle: s('rop3LeafTitle'), leafExtra: s('rop3LeafExtra'),
       softkey: s('rop3SoftkeyTap'), hudKey: s('rop3HudKey'), hudVmKey: s('rop3HudVmKey'),
       state: s('rop3State'), map: s('rop3Map'),
@@ -850,9 +858,14 @@ const mobileSoftkeyMenuSkip = {
     const idle = answered.state;
     assert.equal(idle.map, model.openingIdleMap, `opening drains to map ${model.openingIdleMap} (got ${idle.map})`);
 
-    // (4) IDLE BAND real-pixel probe: rows y370..400 carry lit pixels (room paints
-    // through the band over the black frame) — a correct-looking dataset cannot
-    // pass an unpainted band.
+    // (4) IDLE BAND real-pixel probe: [P3-S21-16] EventMgr_Render returns without
+    // drawing Map/HUD on the exact tick an event completes, so wait for the
+    // following GameFrame_Render frame to paint the band (`band:Nops`) before
+    // sampling rows y370..400 for lit pixels.
+    await poll(page, async () => {
+      const hp = await page.evaluate(() => document.getElementById('game')?.dataset?.rop3HudPaint ?? '');
+      return /^band:[1-9]\d*ops/.test(hp) ? { ok: true, value: hp } : { ok: false, detail: `hudPaint=${hp}` };
+    }, { timeoutMs: 8000, intervalMs: 30, describe: 'rop3-mobile-softkey-menu-skip: GameFrame_Render painted HUD band' });
     const bandPx = await page.evaluate(() => {
       const canvas = document.getElementById('game');
       if (!canvas) return { ok: false, reason: 'no canvas' };
@@ -903,7 +916,7 @@ const mobileSoftkeyMenuSkip = {
     assert.ok((tabbed.ui ?? '').includes('4->'), `tab switch ran the state-4 cursor move (menuUi=${tabbed.ui})`);
     // The menu adapter publishes rop3MenuKey=`tap:lx,ly` AFTER the seam wrote the
     // specific outcome, clobbering it (recorded, not asserted — product defect in
-    // src/ui/rop3/index.js createRoP3MenuAdapter.handlePointer).
+    // src/packs/rop3/ui/index.js createRoP3MenuAdapter.handlePointer).
     ctx.record({ case: 'rop3-mobile-softkey-menu-skip', phase: 'tab', tab: tabbed.tab, ui: tabbed.ui, key: tabbed.key });
 
     // (7) LEAF by tap: tapping the CURRENT tab fires key -5 -> the KeywordMenu leaf.
@@ -1042,6 +1055,10 @@ const saveContinueInventory = {  id: 'rop3-save-continue-inventory',
     await rop3TapFrame(ctx, 216, 387, 'rop3-save-menu-open'); // right softkey -> key -16
     await waitRoP3Menu(ctx, { open: true, label: 'rop3-save-continue-inventory:menu' });
     await rop3TapFrame(ctx, tab4Pt.x, tab4Pt.y, 'rop3-save-tab-4');
+    await poll(page, async () => {
+      const s = await readRoP3SoftkeyMenuState(page);
+      return s.tab === '4' ? { ok: true, value: s } : { ok: false, detail: `tab=${s.tab}` };
+    }, { timeoutMs: 10000, intervalMs: 50, describe: 'rop3-save: strip tap navigates to tab 4' });
     await rop3TapFrame(ctx, tab4Pt.x, tab4Pt.y, 'rop3-save-tab-4-leaf'); // current tab -> -5 -> sys leaf
     await poll(page, async () => {
       const s = await readRoP3SoftkeyMenuState(page);
@@ -1065,12 +1082,15 @@ const saveContinueInventory = {  id: 'rop3-save-continue-inventory',
     // reports the release.
     const released = await poll(page, async () => {
       const s = await readRoP3SoftkeyMenuState(page);
-      if ((s.softkey ?? '').includes('quicksave:ok-close')) return { ok: true, value: s };
+      const deferOk = (s.softkey ?? '').includes('quicksave:ok-defer');
+      if ((s.softkey ?? '').includes('quicksave:ok-close') || (s.menuPopup === 'closed' && deferOk)) {
+        return { ok: true, value: s };
+      }
       const qs = await page.evaluate(() => document.getElementById('game')?.dataset?.rop3Quicksave ?? '');
-      if (qs === 'saved' || qs === 'saving' || qs === 'blocked') {
+      if (s.menuPopup !== 'closed' && !deferOk && (qs === 'saved' || qs === 'saving' || qs === 'blocked')) {
         await rop3TapFrame(ctx, 120, 150, 'rop3-save-done-dismiss');
       }
-      return { ok: false, detail: `softkey=${s.softkey} quicksave=${qs}` };
+      return { ok: false, detail: `softkey=${s.softkey} menuPopup=${s.menuPopup} quicksave=${qs}` };
     }, { timeoutMs: 20000, intervalMs: 250, describe: 'rop3-save: the DONE popup releases on a TAP (@0x52444 injects -5)' });
     ctx.record({ nativeInput: 'rop3-quicksave-dismiss-tap', verdict: released.softkey });
     // The committed saves adapter wrote ONE run envelope (kg_h+dg_u+it_e) and
@@ -1155,12 +1175,17 @@ async function continueSavedRunRoP3(ctx, { label = 'rop3-continue' } = {}) {
   }, { timeoutMs: 15000, intervalMs: 80, describe: `${label}: start menu` });
   await rop3WaitStartReady(ctx.page);
   const sp = rop3StartMenuRowPoint(1); // 불러오기 (continue)
+  const preStart = await readRoP3HostState(page);
   await rop3TapFrame(ctx, sp.x, sp.y, `${label}:start-continue`, { touch: false });
+  if (preStart.titlePhase !== 'confirm') {
+    await page.waitForTimeout(160);
+    await rop3TapFrame(ctx, sp.x, sp.y, `${label}:start-continue-confirm`, { touch: false });
+  }
   const confirmed = await poll(page, async () => {
     const st = await readRoP3HostState(page);
     if (st.titlePhase === 'confirm') return { ok: true, value: st };
-    if (st.map !== null || (st.state !== null && st.state !== 'title')) return { ok: true, value: st };
-    return { ok: false, detail: `titlePhase=${st.titlePhase}` };
+    if (st.state !== null && st.state !== 'title') return { ok: true, value: st };
+    return { ok: false, detail: `titlePhase=${st.titlePhase} state=${st.state}` };
   }, { timeoutMs: 15000, intervalMs: 80, describe: `${label}: continue confirm` });
   if (confirmed.titlePhase === 'confirm') {
     await page.keyboard.press('Enter'); // 예 (keyYesNo OK)
@@ -1445,7 +1470,7 @@ const rop3WorldTapEdgeCross = {
  * input and assert the host/VM-observable effect each surface publishes.
  *
  * Every tap point comes from the decoded td/ data bank
- * (src/resources/rop3/touch-layout.js) EXCEPT the RoP3 MAIN MENU rows: the
+ * (src/packs/rop3/resources/touch-layout.js) EXCEPT the RoP3 MAIN MENU rows: the
  * spec proves those are hardcoded in MainMenu_checkTouchPoint @0x70afc
  * (x=CX-0x26=82,w=76,h=26,y0=140,stride=29) and are the documented bank
  * exception, so they come from the committed ROP3_MAINMENU_ROWS geometry.
@@ -1688,7 +1713,8 @@ const shellCreditsWait = {
     assert.equal(finished, '1', 'the adapter ran the free path to completion (rop3CreditsFinished=1)');
     // …and the VM resumes the staff-roll chunk tail onto scene 131. [P3-C20]
     // after the 30 delay frames the tail PARKS on its first authored box
-    // (scene 131 text 74); the player then walks the rest to room idle.
+    // (scene 131 text 74); walking texts 74..76 finishes with op95 (ending 28)
+    // and op28 (Main Menu lw5:op28).
     const creditsText74 = rope3WorldModel().scenario.byScene.get(131).strings.entries[74].text;
     await poll(ctx.page, async () => {
       const st = await readRoP3HostState(ctx.page);
@@ -1700,13 +1726,21 @@ const shellCreditsWait = {
     const stillHeld = await readRoP3HostState(ctx.page);
     assert.equal(stillHeld.state, 'wait:dialogue', 'the post-roll box still owns the frame after 1.5 s');
     assert.equal(stillHeld.dialogueText, creditsText74, 'the text did not advance without a key');
-    const resumedAnswer = await rop3AnswerWaitsUntil(ctx, { label: 'rop3-shell-credits:resumed-idle', timeoutMs: 60000 });
+    const resumedAnswer = await rop3AnswerWaitsUntil(ctx, {
+      until: (st) => (st.state === 'title' && st.titlePhase === 'menu' && st.mainMenuVia === 'lw5:op28') || rop3IsIdle(st),
+      label: 'rop3-shell-credits:resumed-main-menu',
+      timeoutMs: 60000,
+    });
     const resumed = resumedAnswer.state;
-    assert.equal(resumed.map, 131, `the VM resumed to room idle on scene 131 after release (got ${resumed.map})`);
-    // The room paints again after the roll (home for the retired
-    // shell2-credits paint leg).
-    const lit = await canvasLitPixels(ctx.page);
-    assert.ok(lit.lit > 200, `the room paints after the roll (lit ${lit.lit})`);
+    assert.equal(resumed.map, 131, `scene 131 remained active through the post-credits tail before lw5 (got ${resumed.map})`);
+    assert.equal(resumed.state, 'title', `scene 131 chunk 20 exited via op28(5) to Main Menu (got ${resumed.state})`);
+    assert.equal(resumed.mainMenuVia, 'lw5:op28', `scene 131 post-credits exited via lw5:op28 (got ${resumed.mainMenuVia})`);
+    assert.equal(resumedAnswer.tally.close, 3, `all 3 post-credits scene-131 dialogue boxes (74..76) closed (got ${resumedAnswer.tally.close})`);
+    const lit = await poll(ctx.page, async () => {
+      const px = await canvasLitPixels(ctx.page);
+      return px.lit > 200 ? { ok: true, value: px } : { ok: false, detail: `lit=${px.lit}` };
+    }, { timeoutMs: 8000, intervalMs: 50, describe: 'rop3-shell-credits: post-roll surface paints real pixels' });
+    assert.ok(lit.lit > 200, `the post-roll surface paints after release (lit ${lit.lit})`);
     ctx.record({
       case: 'rop3-shell-credits-wait', nodeStaffRoll: term.staffRoll, nodeWait: term.wait,
       parkFrame: parked.creditsFrame, advancedFrame: advanced.creditsFrame,

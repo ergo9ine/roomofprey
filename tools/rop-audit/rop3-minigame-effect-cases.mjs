@@ -9,7 +9,7 @@
 //   node tools/rop-audit/rop3-minigame-effect-cases.mjs [out.json]
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { createMiniGame, miniFrame, miniKeyPressed, miniKeyReleased, miniTouch } from '../../src/game/rop3/minigames/index.js';
+import { createMiniGame, miniFrame, miniKeyPressed, miniKeyReleased, miniTouch } from '../../src/packs/rop3/core/minigames/index.js';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
 const OUT = process.argv[2] ?? resolve(ROOT, 'tests/fixtures/rop3-parity-minigames/effect-cases.json');

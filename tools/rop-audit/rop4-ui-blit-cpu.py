@@ -155,7 +155,8 @@ def main():
                 sha = hashlib.sha256(G.rb(fb, W * H * 2)).hexdigest()
                 xcases.append({'kind': kind, 'i': i, 'args': args, 'alpha': al, 'seed': seed, 'sha': sha})
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    json.dump({'generator': 'tools/rop-audit/rop4-ui-blit-cpu.py', 'children': info, 'cases': cases, 'leafCases': xcases}, open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump({'generator': 'tools/rop-audit/rop4-ui-blit-cpu.py', 'children': info, 'cases': cases, 'leafCases': xcases}, _f, separators=(',', ':'))
     print(len(cases), 'cases +', len(xcases), 'leaf cases ->', OUT)
 
 

@@ -218,7 +218,8 @@ def main():
     add('6b-edges', 0x6b, 1, [0, 1, 3, 4, 5, 7], edges, 60)
 
     res = {'scenes': S, 'geom': geom, 'frameMs': game.o.frame_ms}
-    json.dump(res, open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump(res, _f, separators=(',', ':'))
     print('wrote', OUT, len(S))
 
 

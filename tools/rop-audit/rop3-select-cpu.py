@@ -178,7 +178,8 @@ def main():
                      'draws': draws, 'touch': grid})
     out = {'source': {'sha256': hashlib.sha256(g.raw).hexdigest(), 'lcd': [LCD_W, LCD_H], 'showY': SHOW_Y}, 'selects': rows}
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    json.dump(out, open(OUT, 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
+    with open(OUT, 'w', encoding='utf8') as _f:
+        json.dump(out, _f, ensure_ascii=False, separators=(',', ':'))
     print('wrote', OUT, len(rows), 'selects')
 
 

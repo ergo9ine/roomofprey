@@ -2,11 +2,11 @@
  *
  * Reads ONLY the framed scenario bytes (`tests/fixtures/rop4-scenario/scenario.json`)
  * through the committed pure parsers plus committed static fixtures as DATA:
- *   - `src/game/rop4/scenario.js` (load + function decoder),
- *   - `src/game/rop4/cond.js` (condition-chunk parser),
- *   - `src/game/rop4/opcode.js` (width tables + cond names),
- *   - `src/game/rop4/events4.js` (evtIdx -> cond-chunk resolution, H1),
- *   - `src/game/rop4/mapfile4.js` (tap trigger byte + no-event sentinel),
+ *   - `src/packs/rop4/core/scenario.js` (load + function decoder),
+ *   - `src/packs/rop4/core/cond.js` (condition-chunk parser),
+ *   - `src/packs/rop4/core/opcode.js` (width tables + cond names),
+ *   - `src/packs/rop4/core/events.js` (evtIdx -> cond-chunk resolution, H1),
+ *   - `src/packs/rop4/core/map-file.js` (tap trigger byte + no-event sentinel),
  *   - DATA: `tests/fixtures/rop4-graph/graph.json` (placement edge inventory),
  *     `tests/fixtures/rop4-reach2/reach2.json` (scene reachability verdict),
  *     `tests/fixtures/rop4-events/tally.json` (placement resolution census).
@@ -30,15 +30,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadRoP4Scenario, decodeRoP4Function } from '../../../src/game/rop4/scenario.js';
-import { parseRoP4ConditionChunk } from '../../../src/game/rop4/cond.js';
+import { loadRoP4Scenario, decodeRoP4Function } from '../../../src/packs/rop4/core/scenario.js';
+import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
 import {
   ROP4_GEOMETRY,
   CONDITION_NAMES_ROP4,
   FUNCTION_WIDTHS_ROP4,
-} from '../../../src/game/rop4/opcode.js';
-import { resolveEvtIdx, TRIGGER_TAP_ROP4 } from '../../../src/game/rop4/events4.js';
-import { TRIGGER_OK_ROP4, NO_EVT_ROP4 } from '../../../src/game/rop4/mapfile4.js';
+} from '../../../src/packs/rop4/core/opcode.js';
+import { resolveEvtIdx, TRIGGER_TAP_ROP4 } from '../../../src/packs/rop4/core/events.js';
+import { TRIGGER_OK_ROP4, NO_EVT_ROP4 } from '../../../src/packs/rop4/core/map-file.js';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const SCENARIO_FILE = path.join(HERE, '..', 'rop4-scenario', 'scenario.json');

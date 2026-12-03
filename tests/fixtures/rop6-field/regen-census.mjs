@@ -1,9 +1,9 @@
 import fs from 'node:fs';
-import { decodeRoP6File } from '../../../src/game/rop6/script.js';
-import { decompressLzmaAlone } from '../../../src/game/rop5/lzma.js';
-import { parseFttContainer, decodeFttEntry, parseImageMappings, parseImageInfos } from '../../../src/render/rop6/ftt.js';
-import { parseRoP6SpriteSet } from '../../../src/render/rop6/sprite.js';
-import { parseRoP6SlmIndex, parseRoP6Field } from '../../../src/render/rop6/field.js';
+import { decodeRoP6File } from '../../../src/packs/rop6/core/script.js';
+import { decompressLzmaAlone } from '../../../src/platform/primitives/lzma.js';
+import { parseFttContainer, decodeFttEntry, parseImageMappings, parseImageInfos } from '../../../src/platform/primitives/ftt-container.js';
+import { parseRoP6SpriteSet } from '../../../src/packs/rop6/render/sprite.js';
+import { parseRoP6SlmIndex, parseRoP6Field } from '../../../src/packs/rop6/render/field.js';
 
 const U8 = (p) => new Uint8Array(fs.readFileSync(p));
 const sortedHist = (m) => Object.fromEntries([...m.entries()].sort((a, b) => Number(a[0]) - Number(b[0])));

@@ -20,7 +20,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { vmHash, vmSourceFiles } from './vm-hash.mjs';
+import { vmHash, vmSourceFiles } from '../lib/vm-hash.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const run = (script) => {
@@ -70,11 +70,11 @@ if (fs.existsSync(path.join(scratch, 'freeze.mjs'))) {
   console.log('mirrored frozen routes + replays into the .analysis working area');
 }
 
-const hash = vmHash();
+const hash = vmHash('rop2');
 fs.writeFileSync(path.join(HERE, 'vm-stamp.json'), JSON.stringify({
   note: 'sha256 fingerprint of the VM source set that produced every replay oracle in this directory. tests/rop2-routes-freshness.test.js fails when the sources drift without `npm run rop2:regen`.',
   hash,
-  files: vmSourceFiles(),
+  files: vmSourceFiles('rop2'),
 }, null, 1) + '\n');
 console.log(`stamped vm-hash ${hash.slice(0, 16)}… into vm-stamp.json + both embed headers`);
 console.log('review the diff per tests/fixtures/rop2-routes/README.md, then run: node --test tests/*.test.js');

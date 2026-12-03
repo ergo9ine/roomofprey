@@ -26,8 +26,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { poll } from './helpers.mjs';
-import { emptyCommonLanes4, set2Bit4, setBit4, encodeCommon4 } from '../../src/game/rop4/common4.js';
-import { saveRoP4Profile, saveRoP4Cash } from '../../src/game/rop4/save4.js';
+import { emptyCommonLanes4, set2Bit4, setBit4, encodeCommon4 } from '../../src/packs/rop4/core/common-record.js';
+import { saveRoP4Profile, saveRoP4Cash } from '../../src/packs/rop4/core/save.js';
 
 const PHONE_LANDSCAPE = Object.freeze({
   viewport: { width: 844, height: 390 },
@@ -142,7 +142,7 @@ async function enterGame(ctx, { seed = null } = {}) {
   const { page } = ctx;
   if (seed) await ctx.context.addInitScript((kv) => { try { if (!localStorage.getItem('__seeded')) { for (const [k, v] of Object.entries(kv)) localStorage.setItem(k, v); localStorage.setItem('__seeded', '1'); } } catch { /* no storage */ } }, seed);
   const base = String(ctx.baseUrl).replace(/\/+$/, '');
-  await page.goto(`${base}/?game=4`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${base}/?game=4&inspect=1`, { waitUntil: 'domcontentloaded' });
   await poll(page, async () => ((await frontOf(page)).phase === 'splash' ? { ok: true, value: 1 } : { ok: false, detail: 'splash not up' }), { timeoutMs: 60000, intervalMs: 100, describe: 'title splash' });
 }
 

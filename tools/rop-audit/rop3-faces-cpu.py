@@ -234,7 +234,8 @@ def main():
         'seqs': out_seqs,
     }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    json.dump(out, open(OUT, 'w', encoding='utf8'), ensure_ascii=False, separators=(',', ':'))
+    with open(OUT, 'w', encoding='utf8') as _f:
+        json.dump(out, _f, ensure_ascii=False, separators=(',', ':'))
     print('wrote', OUT, len(out_seqs))
 
 

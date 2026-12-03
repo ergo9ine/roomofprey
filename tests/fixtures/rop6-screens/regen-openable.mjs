@@ -9,10 +9,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decompressLzmaAlone } from '../../../src/game/rop5/lzma.js';
-import { parseRoP6Tables, getRoP6Text } from '../../../src/game/rop6/tables.js';
-import { parseFttContainer, decodeFttEntry } from '../../../src/render/rop6/ftt.js';
-import { parseRoP6Forms, ROP6_ID_HIDDEN } from '../../../src/ui/rop6/forms.js';
+import { decompressLzmaAlone } from '../../../src/platform/primitives/lzma.js';
+import { parseRoP6Tables, getRoP6Text } from '../../../src/packs/rop6/core/tables.js';
+import { parseFttContainer, decodeFttEntry } from '../../../src/platform/primitives/ftt-container.js';
+import { parseRoP6Forms, ROP6_ID_HIDDEN } from '../../../src/packs/rop6/ui/forms.js';
 import {
   rop6ShownIdWord,
   roP6EpisodeRowsModel,
@@ -20,7 +20,7 @@ import {
   ROP6_EPISODE_RECORD_SIZE,
   ROP6_EPISODE_GOAL_SET,
   ROP6_EPISODE_GOAL_RECORD_SIZE,
-} from '../../../src/ui/rop6/screens.js';
+} from '../../../src/packs/rop6/ui/screens.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(here, '..', '..', '..');

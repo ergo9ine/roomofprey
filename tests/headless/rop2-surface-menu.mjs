@@ -27,9 +27,9 @@ import {
   readRoP2WorldNav, roP2WorldCamera, roP2WorldScene, roP2WorldTapPoint,
   roP2WaitOkDispatch, roP2WaitOkIdle, roP2LastOkSeq,
 } from './rop2-world-tap.mjs';
-import { popupRowAt, slotAt, stripTabAt, topTabAt } from '../../src/ui/rop2/menu.js';
-import { loadRoP2Content } from '../../src/resources/rop2/catalogs2.js';
-import { loadRoP2Scenario } from '../../src/game/rop2/scenario.js';
+import { popupRowAt, slotAt, stripTabAt, topTabAt } from '../../src/packs/rop2/ui/menu.js';
+import { loadRoP2Content } from '../../src/packs/rop2/resources/catalogs.js';
+import { loadRoP2Scenario } from '../../src/packs/rop2/core/scenario.js';
 
 const root = new URL('../..', import.meta.url);
 let contentCache = null;

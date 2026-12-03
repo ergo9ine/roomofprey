@@ -14,7 +14,6 @@ import vm from 'node:vm';
 import { parse } from 'espree';
 import { readReviewedNative } from './rop1-minigame-fast-audit.mjs';
 import { extractHostFunctions } from './rop1-audio-fast-audit.mjs';
-import { extractDomHarness } from './rop1-input-fast-audit.mjs';
 import { loadRoomModules } from './rop1-room-effects-fast-audit.mjs';
 import { readVmCorpus } from './rop1-vm-boundaries-fast-audit.mjs';
 import { stepNpcScene } from './rop1-npc-fast-audit.mjs';
@@ -26,7 +25,6 @@ import { native565RasterCanvas } from '../../src/render/native-presentation.js';
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
 const sha = x => createHash('sha256').update(x).digest('hex');
 const plain = x => JSON.parse(JSON.stringify(x));
-const settle = () => new Promise(r => setImmediate(r));
 export const APK_SHA = 'f59c1a42021bb78f36ab18706e0c29796f748ec5b1a0f70cfc348fc4e63a846a';
 export const DEX_SHA = '0decbbdf1525efd726c209acd914986126024fbfd881625c27d316d00f2fd639';
 export const CANDIDATE_IDS = Object.freeze(['opening-session-orphan-skipless', 'host-status-line-opening-hints',
@@ -149,11 +147,11 @@ export function extractOpeningResourceHost(source) {
     'miniTimerPaintIsCurrent','retainMiniTimerSurface','consumeMiniTimerPaint','handleMiniTimerPaint']);
   const ast=parse(source,{ecmaVersion:'latest',sourceType:'module',range:true});
   const openings=ast.body.filter(n=>n.type==='ImportDeclaration'&&n.source.value==='./game/opening.js');
-  assert.equal(openings.length,1);assert.deepEqual(openings[0].specifiers.map(s=>s.imported.name),['OpeningHaltError']);
+  assert.equal(openings.length,0);
   const names=['mgTimerStripDecoded','mgTimerStripTask'];
   const decls=ast.body.filter(n=>n.type==='VariableDeclaration').flatMap(n=>n.declarations).filter(n=>names.includes(n.id.name));
   assert.equal(decls.length,2);for(const d of decls)assert.equal(d.init.value,null);
-  return {...h,opening_import:source.slice(...openings[0].range),timer_cache_declarations:decls.map(d=>source.slice(...d.range))};
+  return {...h,opening_import:null,timer_cache_declarations:decls.map(d=>source.slice(...d.range))};
 }
 
 export function makeOpeningHost(host,m,route=0) {

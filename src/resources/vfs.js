@@ -1,4 +1,4 @@
-import { BinaryReader } from '../core/binary.js';
+import { BinaryReader } from '../platform/primitives/binary.js';
 
 /** MIDASKernelManager::hash, ARM address 0x6840c. Hashes bytes up to the first NUL. */
 export function resourceHash(name) {

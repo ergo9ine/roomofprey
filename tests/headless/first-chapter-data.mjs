@@ -57,11 +57,13 @@ export const FIRST_CHAPTER_ROUTE = Object.freeze([
   Object.freeze({"n":41,"mapId":5,"action":{"inspect":15},"world":{"x":157.4,"y":78},"eventId":15,"after":5,"inv":[12],"useBefore":[-1,-1,-1],"expUse":[-1,-1,-1],"expInv":[12],"edgeMap":[-1,-1,-1,-1]}),
   Object.freeze({"n":42,"mapId":5,"action":{"use":12,"inspect":16},"world":{"x":198.4,"y":75.3},"eventId":16,"after":5,"inv":[12],"useBefore":[-1,-1,-1],"expUse":[-1,-1,-1],"expInv":[12,17],"edgeMap":[-1,-1,-1,-1]}),
   Object.freeze({"n":43,"mapId":5,"action":{"use":17,"inspect":12},"world":{"x":152.1,"y":46.9},"eventId":12,"after":5,"inv":[12,17],"useBefore":[-1,-1,-1],"expUse":[-1,-1,-1],"expInv":[12,18],"edgeMap":[-1,-1,-1,-1]}),
-  Object.freeze({"n":44,"mapId":5,"action":{"use":18,"inspect":4},"world":{"x":26.700000000000003,"y":61.7},"eventId":4,"after":5,"inv":[12,18],"useBefore":[-1,-1,-1],"expUse":[-1,-1,-1],"expInv":[12,18],"edgeMap":[-1,-1,-1,-1]}),
+  // B342: this armed-key hit reaches zone 4 without overlapping the higher-priority door 2.
+  Object.freeze({"n":44,"mapId":5,"action":{"use":18,"inspect":4},"world":{"x":21.5,"y":56.5},"eventId":4,"after":5,"inv":[12,18],"useBefore":[-1,-1,-1],"expUse":[-1,-1,-1],"expInv":[12,18],"edgeMap":[-1,-1,-1,-1]}),
   Object.freeze({"n":45,"mapId":5,"action":{"inspect":2},"world":{"x":78.80000000000001,"y":66.2},"eventId":2,"after":4,"inv":[12,18],"useBefore":[-1,-1,-1],"expUse":[-1,-1,-1],"expInv":[12,18],"edgeMap":[-1,2,-1,-1]}),
   Object.freeze({"n":46,"mapId":4,"action":{"edge":2},"world":null,"eventId":null,"after":3,"inv":[12,18],"useBefore":[-1,-1,-1],"expUse":[-1,-1,-1],"expInv":[12,18],"edgeMap":[-1,2,-1,-1]}),
   Object.freeze({"n":47,"mapId":3,"action":{"edge":2},"world":null,"eventId":null,"after":2,"inv":[12,18],"useBefore":[-1,-1,-1],"expUse":[-1,-1,-1],"expInv":[12,18],"edgeMap":[-1,-1,2,-1]}),
-  Object.freeze({"n":48,"mapId":2,"action":{"use":18,"inspect":8},"world":{"x":50.3,"y":146},"eventId":8,"after":7,"inv":[12,18],"useBefore":[-1,-1,-1],"expUse":[-1,-1,-1],"expInv":[12],"edgeMap":[-1,2,-1,-1]}),
+  // Center the armed key on the narrow door-8 hotspot with room for coordinate rounding.
+  Object.freeze({"n":48,"mapId":2,"action":{"use":18,"inspect":8},"world":{"x":46.5,"y":140.5},"eventId":8,"after":7,"inv":[12,18],"useBefore":[-1,-1,-1],"expUse":[-1,-1,-1],"expInv":[12],"edgeMap":[-1,2,-1,-1]}),
   Object.freeze({"n":49,"mapId":7,"action":{"inspect":10,"use":12},"world":{"x":262.5,"y":152.6},"eventId":10,"after":7,"inv":[12],"useBefore":[-1,-1,-1],"expUse":[-1,-1,-1],"expInv":[21,22],"edgeMap":[-1,2,-1,-1]}),
   Object.freeze({"n":50,"mapId":7,"action":{"inspect":3},"world":{"x":33.6,"y":156},"eventId":3,"after":8,"inv":[21,22],"useBefore":[-1,-1,-1],"expUse":[-1,-1,-1],"expInv":[21,22],"edgeMap":[-1,2,-1,-1]}),
   Object.freeze({"n":51,"mapId":8,"action":{"inspect":5},"world":{"x":96.6,"y":13},"eventId":5,"after":8,"inv":[21,22],"useBefore":[-1,-1,-1],"expUse":[-1,-1,-1],"expInv":[21,22,19],"edgeMap":[-1,2,-1,-1]}),

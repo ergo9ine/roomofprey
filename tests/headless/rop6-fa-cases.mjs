@@ -23,14 +23,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { parseRoP6SpriteSet } from '../../src/render/rop6/sprite.js';
-import { parseRoP6Field, parseRoP6SlmIndex } from '../../src/render/rop6/field.js'; // [p6-FAN] the f1-probe reads the frame's live paint record now (was: node-side record ops)
-import { createRop6AssetLoader } from '../../src/render/rop6/assets.js';
-import { parseRoP6ScriptFile, parseRoP6Script } from '../../src/game/rop6/script.js';
-import { decompressLzmaAlone } from '../../src/game/rop5/lzma.js';
+import { parseRoP6SpriteSet } from '../../src/packs/rop6/render/sprite.js';
+import { parseRoP6Field, parseRoP6SlmIndex } from '../../src/packs/rop6/render/field.js'; // [p6-FAN] the f1-probe reads the frame's live paint record now (was: node-side record ops)
+import { createRop6AssetLoader } from '../../src/packs/rop6/resources/assets.js';
+import { parseRoP6ScriptFile, parseRoP6Script } from '../../src/packs/rop6/core/script.js';
+import { decompressLzmaAlone } from '../../src/platform/primitives/lzma.js';
 import { cases as PP_CASES } from './rop6-pp-cases.mjs';
-import { ROP6_SAVELOAD_MEMBERS } from '../../src/ui/rop6/saveload.js';
-import { mountRoP6TalkextrasForm, roP6TalkextrasCell } from '../../src/ui/rop6/talkextras.js'; // [p6-KFA8] form-6 banner rect (node-safe: forms only)
+import { ROP6_SAVELOAD_MEMBERS } from '../../src/packs/rop6/ui/save-load.js';
+import { mountRoP6TalkextrasForm, roP6TalkextrasCell } from '../../src/packs/rop6/ui/talk-extras.js'; // [p6-KFA8] form-6 banner rect (node-safe: forms only)
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -116,8 +116,8 @@ async function bootFresh(page, base, query) {
 /** The ScreenRate cells read from the mounted form's own layout (geometry only). */
 async function screenRateCells(page) {
   return page.evaluate(async () => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const srm = await import('/src/ui/rop6/screenrate.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const srm = await import('/src/packs/rop6/ui/screen-rate.js');
     const res = await fetch('/assets6/containers/gameui.png');
     const bytes = new Uint8Array(await res.arrayBuffer());
     const parsed = ftt.parseFttContainer(bytes, { name: 'gameui.png' });
@@ -163,7 +163,7 @@ async function newGameByTouch(page, base, query) {
     return /^(prefetched|ready):/.test(v.ds.rop6Field || '') ? { ok: true, value: v } : { ok: false, detail: `field=${v.ds.rop6Field || '-'}` };
   }, 30000, 'the map-1 record is resident');
   await tapDesign(page, 247, 340, 700); // the hub's episode twin
-  await tapDesign(page, 74, 20, 900); // the episode screen's entry-new twin
+  await tapDesign(page, 641, 361, 900); // the episode screen's anchored entry-new twin
   s = await poll(page, async () => {
     const v = await oracle(page);
     return v.ds.rop6State === 'play' ? { ok: true, value: v } : { ok: false, detail: `state=${v.ds.rop6State}` };

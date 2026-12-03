@@ -13,11 +13,11 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { decompressLzmaAlone } from '../../../src/game/rop5/lzma.js';
-import { parseRoP6ScriptFile, parseRoP6Script, resolveRoP6Text } from '../../../src/game/rop6/script.js';
-import { roP6QteSpec } from '../../../src/render/rop6/qte.js';
-import { roP6TalentStart } from '../../../src/render/rop6/talent.js';
-import { roP6MinigameSpec, createRoP6Minigame } from '../../../src/render/rop6/minigame.js';
+import { decompressLzmaAlone } from '../../../src/platform/primitives/lzma.js';
+import { parseRoP6ScriptFile, parseRoP6Script, resolveRoP6Text } from '../../../src/packs/rop6/core/script.js';
+import { roP6QteSpec } from '../../../src/packs/rop6/core/minigames/qte.js';
+import { roP6TalentStart } from '../../../src/packs/rop6/core/minigames/talent.js';
+import { roP6MinigameSpec, createRoP6Minigame } from '../../../src/packs/rop6/core/minigames/minigame.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const ROOT = path.resolve(here, '..', '..', '..');
@@ -75,8 +75,8 @@ function parseSprite(setNo) {
 // image-info records (the record the getter returns) carry u16 w@+4,h@+6 —
 // same layout the loader parses. Confirm a non-square image exists in the
 // QTE widget set's image set so the axis choice is not moot.
-import { parseImageInfos } from '../../../src/render/rop6/ftt.js';
-import { createRop6AssetLoader } from '../../../src/render/rop6/assets.js';
+import { parseImageInfos } from '../../../src/platform/primitives/ftt-container.js';
+import { createRop6AssetLoader } from '../../../src/packs/rop6/resources/assets.js';
 const loader = createRop6AssetLoader({ fetchBytes: async (rel) => new Uint8Array(fs.readFileSync(path.join(STAGED, rel))) });
 // LoadImgSet(28, idx): the rush/release widget set.
 const widgetImgs = [];

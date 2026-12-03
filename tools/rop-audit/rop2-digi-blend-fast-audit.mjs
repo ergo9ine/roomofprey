@@ -10,7 +10,7 @@ import { dirname, resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { inflateSync } from 'node:zlib';
-import { decodePngRgba, makeSoftwareCanvas } from '../../tests/rop2-pixel-oracle.mjs';
+import { decodePngRgba, makeSoftwareCanvas } from '../../tests/helpers/rop2-pixel-oracle.mjs';
 import { readReviewedRop2Native } from './rop2-minigame-fast-audit.mjs';
 import { nativeBlendEntry, nativeDigiClips, readPrimitiveContract } from './rop2-primitive-fast-audit.mjs';
 
@@ -128,7 +128,7 @@ export async function runDigiBlendAudit(root, { originalRoot = root, measureSour
   if (ROOTS.has(root)) throw new Error('Use a fresh process for the same root; ESM modules are cached');
   ROOTS.add(root);
   const start = performance.now(), before = measureSource ? fingerprint(root) : null;
-  const files = [fileURLToPath(import.meta.url), resolve(HERE, 'rop2-primitive-fast-audit.mjs'), resolve(HERE, 'rop2-minigame-fast-audit.mjs'), resolve(HERE, 'source-fingerprint.mjs'), resolve(HERE, '../../tests/rop2-pixel-oracle.mjs')];
+  const files = [fileURLToPath(import.meta.url), resolve(HERE, 'rop2-primitive-fast-audit.mjs'), resolve(HERE, 'rop2-minigame-fast-audit.mjs'), resolve(HERE, 'source-fingerprint.mjs'), resolve(HERE, '../../tests/helpers/rop2-pixel-oracle.mjs')];
   const toolHashes = files.map((f) => sha(readFileSync(f)));
   const originalPaths = DIGI_ART_PINS.map((p) => resolve(originalRoot, '.analysis/rop2/analysis/records', p.file));
   const originalHashes = originalPaths.map((p) => sha(readFileSync(p)));
@@ -141,7 +141,7 @@ export async function runDigiBlendAudit(root, { originalRoot = root, measureSour
     assert.equal(native.read(va, 4).readUInt32LE(), word, `Reviewed native pixel leaf @${va.toString(16)}`);
   }
   const load = (p) => import(pathToFileURL(resolve(root, p)).href);
-  const [rules, painter] = await Promise.all([load('src/game/rop2/minigames/index.js'), load('src/render/rop2/minigame.js')]);
+  const [rules, painter] = await Promise.all([load('src/packs/rop2/core/minigames/index.js'), load('src/packs/rop2/render/minigame.js')]);
   const manifest = JSON.parse(readFileSync(resolve(root, 'public/assets2/manifest.json'), 'utf8'));
   const byId = new Map(manifest.images.map((im) => [im.id, im])), art = { images: {} }, checks = [], samples = [];
   const row = (id, scope) => { const r = { id, scope, cases: 0, mismatches: 0, differing_pixels: 0, by_backdrop: {} }; checks.push(r); return r; };

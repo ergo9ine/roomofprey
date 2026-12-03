@@ -158,7 +158,7 @@ export function createRop3MiniHost(host, rules, painter, artContract) {
     rop3: { session: { mapId: 0, snapshot: () => ({ wait: 'minigame' }), _hostPumpDeadline: 110 } },
     rop3Session: { minigameAdvanceClock: noop, minigameBankClock: noop }, rop3Shell: { menu: null, leaf: null },
     rop3Host: { audio: { handle: noop }, menu: surface, saves: {}, gameover: surface, credits: surface },
-    syncRoP3SelectMount: noop, drainRoP3Audio: noop, rop3PlaytimeSlice: noop, rop3ConsumeMainMenuHandoff: noop, rop3PublishWorld3Dispatch: noop, rop3MissionPopSlice: noop, rop3GameMenuSlice: noop, rop3FinishWorldDispatchJournal: noop,
+    syncRoP3SelectMount: noop, drainRoP3Audio: noop, rop3PlaytimeSlice: noop, rop3ConsumeMainMenuHandoff: noop, rop3PendingMainMenuHandoff: null, rop3PublishWorld3Dispatch: noop, rop3MissionPopSlice: noop, rop3GameMenuSlice: noop, rop3FinishWorldDispatchJournal: noop,
     publishRoP3MiniState: noop, publishRoP3VmState: noop,
     // keyup also releases the notebook hold-repeat (KeywordMenu_KeyReleased @0x6b7ec /
     // TimeLine_KeyReleased @0x53f2c) before the minigame arm; no notebook leaf is
@@ -204,8 +204,8 @@ export async function runGaugeClockAudit(root, { measureSource = true } = {}) {
   const hashes = files.map((file) => sha(readFileSync(file)));
   const contract = readGaugeContract(readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32')));
   const load = (file) => import(pathToFileURL(resolve(root, file)).href);
-  const [rules, painter, artContract] = await Promise.all([load('src/game/rop3/minigames/index.js'), load('src/render/rop3/minigame.js'), load('src/game/rop3/minigames/contract.js')]);
-  const host = extractGaugeHost(readFileSync(resolve(root, 'src/app.js'), 'utf8')), live = createRop3MiniHost(host, rules, painter, artContract);
+  const [rules, painter, artContract] = await Promise.all([load('src/packs/rop3/core/minigames/index.js'), load('src/packs/rop3/render/minigame.js'), load('src/packs/rop3/core/minigames/contract.js')]);
+  const host = extractGaugeHost(readFileSync(resolve(root, 'src/packs/rop3/index.js'), 'utf8')), live = createRop3MiniHost(host, rules, painter, artContract);
   const open = (slot) => rules.stepMiniGame(rules.createMiniGame(slot, { nowMs: 0 }), -5).state;
   const checks = [], traces = [];
   const check = (id, scope) => {

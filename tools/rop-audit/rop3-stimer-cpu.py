@@ -93,5 +93,6 @@ out = {
     'cases': cases,
 }
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
-json.dump(out, open(OUT, 'w'), separators=(',', ':'))
+with open(OUT, 'w') as _f:
+    json.dump(out, _f, separators=(',', ':'))
 print('wrote', OUT, len(cases), sum(len(c['rows']) for c in cases))

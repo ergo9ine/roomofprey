@@ -212,10 +212,12 @@ def main():
     add('op63-cutin', 0x3f, [0, 255, 5], K(10, 40, 80), 130)
 
     if only and os.path.exists(OUT):  # a partial regeneration updates just those scenarios
-        old = json.load(open(OUT)).get('scenes', {})
+        with open(OUT) as _f:
+            old = json.load(_f).get('scenes', {})
         old.update(S)
         S = old
-    json.dump({'scenes': S}, open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump({'scenes': S}, _f, separators=(',', ':'))
     print('wrote', OUT, len(S), file=sys.stderr)
 
 

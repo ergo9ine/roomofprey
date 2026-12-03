@@ -23,17 +23,18 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { loadRoP2Scenario } from '../../src/game/rop2/scenario.js';
-import { RoP2GameSession } from '../../src/game/rop2/vm-rop2.js';
+import { loadRoP2Scenario } from '../../src/packs/rop2/core/scenario.js';
+import { RoP2GameSession } from '../../src/packs/rop2/core/vm.js';
 import { ROP2_PACK } from '../../src/game/registry.js';
-import { parseSpriteRecord } from '../../src/render/rop2/sprite.js';
-import { spriteResourceNames } from '../../src/render/rop2/room.js';
-import { rop2MapViewRect } from '../../src/game/rop2/cursor2.js';
-import { rop2SelectGeometry } from '../../src/render/rop2/select.js';
-import { popupRowAt, slotAt, stripTabAt } from '../../src/ui/rop2/menu.js';
+import { parseSpriteRecord } from '../../src/packs/rop2/render/sprite.js';
+import { spriteResourceNames } from '../../src/packs/rop2/render/room.js';
+import { rop2MapViewRect } from '../../src/packs/rop2/core/cursor.js';
+import { rop2SelectGeometry } from '../../src/packs/rop2/render/select.js';
+import { popupRowAt, slotAt, stripTabAt } from '../../src/packs/rop2/ui/menu.js';
 import { poll } from './helpers.mjs';
 import { tapCanvasLogical } from './mobile-touch.mjs';
 import { assertNoRoP2HostErrors } from './rop2-host-play.mjs';
+import { deriveRowZones, parseSelectPaint } from './rop2-select-touch.mjs';
 
 const root = new URL('../..', import.meta.url);
 const mapsFile = ['public/assets2/maps.json', '.analysis/rop2/assets/maps.json']
@@ -324,13 +325,38 @@ async function readWaitSignature(page) {
 /** Row-0 zone of the live select box (two-tap rule: row 0 is the default
  *  cursor, so ONE tap confirms; the close fade then needs ~16 event frames
  *  — never re-tap while `wait:select` is still draining or a confirmed
- *  select throws 'already confirmed'). The zones mirror the HOST adapter's
- *  geometry (src/ui/rop2/host/select.js calls rop2SelectGeometryFromTexts
- *  with the default showY 0), not a re-derived one. */
+ *  select throws 'already confirmed'). Reads live rendered row 0 from
+ *  `dataset.rop2SelectPaint` (handling live `showY` and any multi-line
+ *  wrap), falling back to `rop2SelectGeometry` with live `showY` when no
+ *  paint is published. */
 async function tapSelectRow0(ctx, nav, label) {
-  const rowCount = nav.selectOp === '64' ? 3 : 2;
-  const geometry = rop2SelectGeometry({ lineCounts: Array(rowCount).fill(1) });
-  const row = geometry.rows[0];
+  let row = null;
+  const live = await poll(ctx.page, async () => {
+    const st = await ctx.page.evaluate(() => {
+      const d = document.getElementById('game')?.dataset ?? {};
+      return {
+        state: d.rop2State ?? '',
+        select: d.rop2Select ?? '',
+        selectPaint: d.rop2SelectPaint ?? '',
+      };
+    });
+    if (st.state && st.state !== 'wait:select') return { ok: true, value: { closed: true, parsed: null } };
+    if (st.select && st.select !== 'open') return { ok: false, detail: `select ${st.select}` };
+    const p = parseSelectPaint(st.selectPaint);
+    return (p && p.frames.length === 1)
+      ? { ok: true, value: { closed: false, parsed: p } }
+      : { ok: false, detail: 'select paint not published yet' };
+  }, { timeoutMs: 2000, intervalMs: 60, describe: `${label}: select paint` }).catch(() => null);
+  if (live?.closed) return;
+  if (live?.parsed) {
+    const { zones } = deriveRowZones(live.parsed);
+    if (zones.length > 0) row = zones[0];
+  }
+  if (!row) {
+    const rowCount = nav.selectOp === '64' ? 3 : 2;
+    const showY = Number.isInteger(nav.cursor?.showY) ? nav.cursor.showY : 0;
+    row = rop2SelectGeometry({ lineCounts: Array(rowCount).fill(1), showY }).rows[0];
+  }
   await tapCanvasLogical(ctx, row.x + (row.w >> 1), row.y + (row.h >> 1), label);
 }
 
@@ -488,13 +514,21 @@ export async function roP2WalkToScene1(ctx, { label = 'rop2-hub-walk', holdBanne
     // fade: waitAfter 'screenFx', mapAfter still 0) — let the effect run out
     // before reading which map the door landed on.
     let landed = await readRoP2WorldNav(ctx);
-    if (res.dispatch?.waitAfter === 'screenFx') {
+    if (res.dispatch?.waitAfter === 'screenFx' || res.dispatch?.mapAfter === 1) {
       landed = await poll(ctx.page, async () => {
         const n = await readRoP2WorldNav(ctx);
         // Settled = the map loaded, or the chunk handed input back (idle /
         // an input-owned wait the drain below advances); pump-owned waits
         // (the fade itself) keep polling.
-        const settled = n.map === '1' || n.state === 'idle' || n.state === 'wait:dialogue' || n.state === 'wait:popup' || n.state === 'wait:select';
+        const sameOk = n.dispatch?.okSeq === res.dispatch?.okSeq;
+        const liveMapAfter = sameOk ? n.dispatch?.mapAfter : null;
+        const settled = (liveMapAfter === 1 || res.dispatch?.mapAfter === 1)
+          ? n.map === '1'
+          : (n.map === '1'
+            || (n.state === 'idle' && sameOk && n.dispatch?.completed === true)
+            || n.state === 'wait:dialogue'
+            || n.state === 'wait:popup'
+            || n.state === 'wait:select');
         return settled ? { ok: true, value: n } : { ok: false, detail: `${n.state} map ${n.map}` };
       }, { timeoutMs: 15000, intervalMs: 60, describe: `${label}:door${pass}: the door's screen effect finished (map load or idle)` });
     }
@@ -635,7 +669,59 @@ async function openNativeItemMenu(ctx, label) {
   }, { timeoutMs: 10_000, intervalMs: 60, describe: `${label}: item leaf` });
 }
 
-/** Wait for an open ItemPop by the second same-slot tap (native two-tap rule). */
+const PENDING_MENU_SOFTKEY_SUFFIXES = [
+  ':touch-pending',
+  ':defer-menu-first-frame',
+  ':defer-menu-loading',
+];
+
+function isPendingMenuSoftkey(softkey) {
+  return PENDING_MENU_SOFTKEY_SUFFIXES.some((suffix) => softkey.endsWith(suffix));
+}
+
+async function readMenuTapDataset(page) {
+  return page.evaluate(() => {
+    const d = document.getElementById('game')?.dataset ?? {};
+    return {
+      seq: Number(d.rop2TapSeq || 0),
+      softkey: d.rop2SoftkeyTap ?? '',
+      menu: d.rop2Menu ?? '',
+      popup: d.rop2MenuPopup ?? '',
+    };
+  });
+}
+
+/** Wait for any latched/deferred menu touch to finish, then tap `(lx, ly)`
+ *  and wait until the host consumes that tap (or closes the menu), retrying
+ *  up to 3 attempts if the tap was dropped on a busy touch latch. */
+async function tapMenuWaitConsumed(ctx, lx, ly, label) {
+  await poll(ctx.page, async () => {
+    const st = await readMenuTapDataset(ctx.page);
+    return !isPendingMenuSoftkey(st.softkey)
+      ? { ok: true, value: st }
+      : { ok: false, detail: `pending softkey ${st.softkey}` };
+  }, { timeoutMs: 4000, intervalMs: 30, describe: `${label}: menu touch latch clear` });
+
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const { seq: seqBefore } = await readMenuTapDataset(ctx.page);
+    await tapCanvasLogical(ctx, lx, ly, label);
+    const landed = await poll(ctx.page, async () => {
+      const st = await readMenuTapDataset(ctx.page);
+      const consumed = st.seq > seqBefore && !isPendingMenuSoftkey(st.softkey);
+      return (consumed || st.menu === 'closed')
+        ? { ok: true, value: st }
+        : { ok: false, detail: `seq=${st.seq} (before=${seqBefore}) softkey=${st.softkey} menu=${st.menu}` };
+    }, { timeoutMs: 6000, intervalMs: 30, describe: `${label}: menu tap consumed` });
+    if (landed.menu === 'closed' || !landed.softkey.endsWith(':touch-dropped')) return landed;
+    if (attempt < 3) {
+      await ctx.page.waitForTimeout(60);
+      continue;
+    }
+    throw new Error(`${label}: menu tap at (${lx},${ly}) dropped after 3 attempts (${landed.softkey})`);
+  }
+}
+
+/** Wait for ItemPop to reach dataset.rop2MenuPopup === 'open'. */
 async function waitItemPopOpen(ctx, label) {
   await poll(ctx.page, async () => {
     const popup = await ctx.page.evaluate(() => document.getElementById('game')?.dataset?.rop2MenuPopup ?? '');
@@ -643,13 +729,25 @@ async function waitItemPopOpen(ctx, label) {
   }, { timeoutMs: 8000, intervalMs: 60, describe: `${label}: ItemPop open by the second slot tap` });
 }
 
+/** Open `ItemPop` on `slotIndex` using the native two-tap rule (1 tap if the
+ *  cursor is already on `slotIndex`, 2 taps if moving from another slot). */
+async function openItemSlotPopup(ctx, slotIndex, label) {
+  const initial = await readMenuTapDataset(ctx.page);
+  if (initial.popup === 'open') return;
+  const slot = slotPoint(slotIndex);
+  await tapMenuWaitConsumed(ctx, slot.x, slot.y, `${label}:slot-${slotIndex}-a`);
+  const afterFirst = await readMenuTapDataset(ctx.page);
+  if (afterFirst.popup !== 'open') {
+    await tapMenuWaitConsumed(ctx, slot.x, slot.y, `${label}:slot-${slotIndex}-b`);
+  }
+  await waitItemPopOpen(ctx, label);
+}
+
 /** Ack the result notice, then cancel leaf -> overview -> close (touch only). */
 async function closeNativeMenuTouch(ctx, label) {
-  await tapCanvasLogical(ctx, 120, 200, `${label}:notice-ack`);
-  await ctx.page.waitForTimeout(200);
-  await tapCanvasLogical(ctx, 120, 395, `${label}:menu-cancel-1`);
-  await ctx.page.waitForTimeout(240);
-  await tapCanvasLogical(ctx, 120, 395, `${label}:menu-cancel-2`);
+  await tapMenuWaitConsumed(ctx, 120, 200, `${label}:notice-ack`);
+  await tapMenuWaitConsumed(ctx, 120, 395, `${label}:menu-cancel-1`);
+  await tapMenuWaitConsumed(ctx, 120, 395, `${label}:menu-cancel-2`);
   await poll(ctx.page, async () => {
     const st = await readRoP2WorldNav(ctx);
     return st.menu === 'closed' ? { ok: true, value: st } : { ok: false, detail: `menu ${st.menu}` };
@@ -658,22 +756,19 @@ async function closeNativeMenuTouch(ctx, label) {
 }
 
 /** ARM inventory slot `slotIndex` as the use item, touch only: MENU -> item
- *  leaf -> the slot twice (ItemPop opens, cursor row 0) -> row 0 (use:
- *  ItemPop_select case 0 @0x5896c -> selectUseSlot -> Cursor_setItemCursor,
- *  cursorType 1) -> ItemPop tails GameMenu_Close so the menu closes itself.
- *  The world cursor is then armed — exactly what cond-13 `useItemEq(0)` reads
- *  when the coin is used on the gumball. Nothing is fabricated. */
+ *  leaf -> slot `slotIndex` (1 tap when already selected, 2 when moving;
+ *  ItemPop opens at row 0) -> row 0 (use: ItemPop_select case 0 @0x5896c ->
+ *  selectUseSlot -> Cursor_setItemCursor, cursorType 1) -> ItemPop tails
+ *  GameMenu_Close so the menu closes itself. The world cursor is then armed —
+ *  exactly what cond-13 `useItemEq(0)` reads when the coin is used on the
+ *  gumball. Nothing is fabricated. */
 async function armUseItemViaNativeMenu(ctx, slotIndex, label) {
   await openNativeItemMenu(ctx, label);
-  const slot = slotPoint(slotIndex);
-  await tapCanvasLogical(ctx, slot.x, slot.y, `${label}:slot-a`);
-  await ctx.page.waitForTimeout(220);
-  await tapCanvasLogical(ctx, slot.x, slot.y, `${label}:slot-b`); // same slot -> open-popup
-  await waitItemPopOpen(ctx, label);
+  await openItemSlotPopup(ctx, slotIndex, label);
   const use = popupRowPoint(0); // ItemPop row 0 = use (4-row table 0x589f8)
   // The popup opens with popupSel 0, so ONE tap on row 0 confirms (the default
   // cursor already satisfies the native two-tap rule); the menu then closes.
-  await tapCanvasLogical(ctx, use.x, use.y, `${label}:pop-use`);
+  await tapMenuWaitConsumed(ctx, use.x, use.y, `${label}:pop-use`);
   const nav = await poll(ctx.page, async () => {
     const st = await readRoP2WorldNav(ctx);
     return st.menu === 'closed' ? { ok: true, value: st } : { ok: false, detail: `menu ${st.menu}` };
@@ -683,28 +778,20 @@ async function armUseItemViaNativeMenu(ctx, slotIndex, label) {
 }
 
 /** Open the native raster menu and run the REAL combine gesture, touch only:
- *  MENU softkey -> strip tab 1 (item leaf) -> slot 0 twice (open ItemPop)
- *  -> row 1 (조합) twice (arm held=slot0) -> slot 1 twice (combine intent
- *  -> the item leaf's own merge; the result is NOT armed — mode 0)
- *  -> cancel/leaf and cancel/overview close it. A failed combine is a native
+ *  MENU softkey -> strip tab 0 (item leaf) -> open slot 0 ItemPop -> row 1
+ *  (조합) twice (arm held=slot0) -> slot 1 twice (combine intent -> the item
+ *  leaf's own merge; the result is NOT armed — mode 0) -> notice ack ->
+ *  cancel/leaf and cancel/overview close it. A failed combine is a native
  *  no-op and the door below stays locked — the walk then names the gap. */
 async function combineViaNativeMenu(ctx, label) {
   await openNativeItemMenu(ctx, label);
-  const a = slotPoint(0);
-  const b = slotPoint(1);
+  const partner = slotPoint(1);
   const row1 = popupRowPoint(1); // ItemPop row 1 = combine (0x589f8 4-row table)
-  await tapCanvasLogical(ctx, a.x, a.y, `${label}:slot-0a`);
-  await ctx.page.waitForTimeout(220);
-  await tapCanvasLogical(ctx, a.x, a.y, `${label}:slot-0b`); // same slot -> open-popup
-  await waitItemPopOpen(ctx, label);
-  await tapCanvasLogical(ctx, row1.x, row1.y, `${label}:pop-combine-a`);
-  await ctx.page.waitForTimeout(220);
-  await tapCanvasLogical(ctx, row1.x, row1.y, `${label}:pop-combine-b`); // arm held=0
-  await ctx.page.waitForTimeout(220);
-  await tapCanvasLogical(ctx, b.x, b.y, `${label}:slot-1a`);
-  await ctx.page.waitForTimeout(220);
-  await tapCanvasLogical(ctx, b.x, b.y, `${label}:slot-1b`); // partner -> combine intent
-  await ctx.page.waitForTimeout(260);
+  await openItemSlotPopup(ctx, 0, `${label}:slot0`);
+  await tapMenuWaitConsumed(ctx, row1.x, row1.y, `${label}:pop-combine-a`);
+  await tapMenuWaitConsumed(ctx, row1.x, row1.y, `${label}:pop-combine-b`); // arm held=0
+  await tapMenuWaitConsumed(ctx, partner.x, partner.y, `${label}:slot-1a`);
+  await tapMenuWaitConsumed(ctx, partner.x, partner.y, `${label}:slot-1b`); // partner -> combine intent
   const nav = await readRoP2WorldNav(ctx);
   assert.ok(!nav.menuError, `${label}: the menu combine gesture errored: ${nav.menuError}`);
   await closeNativeMenuTouch(ctx, label);

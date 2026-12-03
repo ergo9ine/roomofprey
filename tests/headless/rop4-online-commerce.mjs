@@ -5,8 +5,8 @@
  */
 import assert from 'node:assert/strict';
 import { poll } from './helpers.mjs';
-import { emptyCommonLanes4, encodeCommon4, set2Bit4 } from '../../src/game/rop4/common4.js';
-import { saveRoP4Profile, saveRoP4Cash } from '../../src/game/rop4/save4.js';
+import { emptyCommonLanes4, encodeCommon4, set2Bit4 } from '../../src/packs/rop4/core/common-record.js';
+import { saveRoP4Profile, saveRoP4Cash } from '../../src/packs/rop4/core/save.js';
 
 const view = { viewport: { width: 1000, height: 640 }, deviceScaleFactor: 1 };
 const live = (page) => page.evaluate(() => {
@@ -89,7 +89,7 @@ async function start(ctx, seed = null) {
     for (const [key, val] of Object.entries(kv)) localStorage.setItem(key, val);
     localStorage.setItem('__commerceSeeded', '1');
   }, seed);
-  await ctx.page.goto(`${String(ctx.baseUrl).replace(/\/+$/, '')}/?game=4`, { waitUntil: 'domcontentloaded' });
+  await ctx.page.goto(`${String(ctx.baseUrl).replace(/\/+$/, '')}/?game=4&inspect=1`, { waitUntil: 'domcontentloaded' });
   await until(ctx, (s) => s.phase === 'splash', 'original title splash', 60000);
   await control(ctx, '터치하여 시작');
   await frame(ctx, 'MenuFrame');

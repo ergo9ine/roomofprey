@@ -3,8 +3,8 @@
  * rop6-ui2). Run: node tests/fixtures/rop6-field/regen-binder.mjs */
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { parseRoP6Form } from '../../../src/ui/rop6/forms.js';
-import { parseRoP6Field } from '../../../src/render/rop6/field.js';
+import { parseRoP6Form } from '../../../src/packs/rop6/ui/forms.js';
+import { parseRoP6Field } from '../../../src/packs/rop6/render/field.js';
 
 const BIN = '.analysis/rop6/native/assets/guest/libmyst2.original.4a6c17d3.arm32';
 const D = fs.readFileSync(BIN);

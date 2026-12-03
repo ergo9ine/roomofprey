@@ -8,7 +8,8 @@ import json, pathlib, collections
 HERE = pathlib.Path(__file__).resolve().parents[4] / ".analysis" / "rop4" / "spec-endings"
 ROOT = HERE.parent
 RD = ROOT / "analysis" / "records"
-MAN = json.load(open(ROOT / "assets" / "manifest.json", encoding="utf-8"))
+with open(ROOT / "assets" / "manifest.json", encoding="utf-8") as _f:
+    MAN = json.load(_f)
 BYNAME = {r["name"]: r for r in MAN["records"]}
 
 import importlib
@@ -59,9 +60,11 @@ def walk_cond(ch, fn_count):
 
 
 def main():
-    cat0 = json.load(open(HERE / "_catalog_raw.json", encoding="utf-8"))
+    with open(HERE / "_catalog_raw.json", encoding="utf-8") as _f:
+        cat0 = json.load(_f)
     catalog = cat0["rows"] if isinstance(cat0, dict) else cat0
-    rooms = json.load(open(HERE / "_rooms_raw.json", encoding="utf-8"))
+    with open(HERE / "_rooms_raw.json", encoding="utf-8") as _f:
+        rooms = json.load(_f)
     assets = {}
     unlock = collections.defaultdict(list)
     gameover = collections.defaultdict(list)
@@ -180,7 +183,8 @@ def main():
         },
         "endings": rows,
     }
-    json.dump(out, open(HERE / "endings.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    with open(HERE / "endings.json", "w", encoding="utf-8") as _f:
+        json.dump(out, _f, ensure_ascii=False, indent=1)
     print("func walk exact", nchunks)
     placed = [r for r in rows if r["siteCount"]]
     print("placed", len(placed), "sites total", sum(r["siteCount"] for r in rows))

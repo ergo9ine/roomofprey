@@ -26,14 +26,16 @@ bytes with REAL_WIDTH_HAN 10 / HEIGHT_HAN 11 / the t/CTT escapes.
 Also writes: DM_ChangeHSB over all 65,536 565 words for the (h,s,b) the
 minigames pass, and MiniGame_Ana_CreateNumber @0x7a194 rand logs.
 """
+from pathlib import Path as _Path
 import struct, json, sys, random, os, io, bisect, hashlib
 from unicorn import *
+from uc_session import UcSession
 from unicorn.arm_const import *
 from elftools.elf.elffile import ELFFile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 P = os.path.join(ROOT, '.analysis', 'rop3', 'native', 'guest3.arm32')
-data = open(P, 'rb').read()
+data = _Path(P).read_bytes()
 elf = ELFFile(io.BytesIO(data))
 byname = {}
 for sec in elf.iter_sections():
@@ -76,14 +78,15 @@ TEXTS = None
 def load_texts():
     global TEXTS
     if TEXTS is None:
-        j = json.load(open(os.path.join(ROOT, 'public', 'assets3', 'linked-text.json')))
+        with open(os.path.join(ROOT, 'public', 'assets3', 'linked-text.json')) as _f:
+            j = json.load(_f)
         TEXTS = {b: [e['text'] for e in j['banks'][n]['entries']] for b, n in ((4, 't/T_MINI'), (0xb, 't/T_TOUCH_MINI'))}
     return TEXTS
 
 class Native:
     def __init__(self, slot, rands, back=-1, touch=1, dpy=45, showy=0, analog=None, now0=1000):
         self.slot = slot
-        self.mu = mu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+        self.mu = mu = UcSession(UC_ARCH_ARM, UC_MODE_ARM)
         for s in elf.iter_segments():
             if s['p_type'] != 'PT_LOAD': continue
             va = s['p_vaddr'] & ~0xfff; end = (s['p_vaddr'] + s['p_memsz'] + 0xfff) & ~0xfff
@@ -422,7 +425,7 @@ def frame_digest(f):
             'mouse': 1 if f['mouse'] else 0, 'sfx': len(f['sfx']), 'sw': f['switches']}
 
 def hsb_vectors():
-    mu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+    mu = UcSession(UC_ARCH_ARM, UC_MODE_ARM)
     for s in elf.iter_segments():
         if s['p_type'] != 'PT_LOAD': continue
         va = s['p_vaddr'] & ~0xfff; end = (s['p_vaddr'] + s['p_memsz'] + 0xfff) & ~0xfff
@@ -461,13 +464,14 @@ def ana_vectors(n=600):
 def double_vectors():
     """GM_LoadDoubleImageResID @0x5c0b4 (Map_loadMapImage @0x76f78 rooms 3/0xd/0x30)
     over the three staged room records: the decoded index buffer it builds."""
-    man = json.load(open(os.path.join(ROOT, 'public', 'assets3', 'manifest.json')))
+    with open(os.path.join(ROOT, 'public', 'assets3', 'manifest.json')) as _f:
+        man = json.load(_f)
     out = []
     for name in ('mt/IMG_M_03', 'mt/IMG_M_13', 'mt/IMG_M_48'):
         r = next(x for x in man['records'] if x['name'] == name)
         fn = '%04d-%s.bin' % (r['index'], r['hash'])
-        rec = open(os.path.join(ROOT, '.analysis', 'rop3', 'analysis', 'records', fn), 'rb').read()
-        mu = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+        rec = _Path(os.path.join(ROOT, '.analysis', 'rop3', 'analysis', 'records', fn)).read_bytes()
+        mu = UcSession(UC_ARCH_ARM, UC_MODE_ARM)
         for sg in elf.iter_segments():
             if sg['p_type'] != 'PT_LOAD': continue
             va = sg['p_vaddr'] & ~0xfff; end = (sg['p_vaddr'] + sg['p_memsz'] + 0xfff) & ~0xfff
@@ -500,9 +504,10 @@ def double_vectors():
     return out
 
 def _record_children(name):
-    man = json.load(open(os.path.join(ROOT, 'public', 'assets3', 'manifest.json')))
+    with open(os.path.join(ROOT, 'public', 'assets3', 'manifest.json')) as _f:
+        man = json.load(_f)
     r = next(x for x in man['records'] if x['name'] == name)
-    raw = open(os.path.join(ROOT, '.analysis', 'rop3', 'analysis', 'records', '%04d-%s.bin' % (r['index'], r['hash'])), 'rb').read()
+    raw = _Path(os.path.join(ROOT, '.analysis', 'rop3', 'analysis', 'records', '%04d-%s.bin' % (r['index'], r['hash']))).read_bytes()
     if len(r['imageIds']) == 1 and raw[0] in (4, 8, 0x14, 0x18) and 6 + 2 * raw[1] <= len(raw) and name.startswith('i/IMG'):
         return [raw]
     out, pos = [], 4
@@ -623,7 +628,7 @@ def sprite_vectors(cases):
 
 def _png_rgba(path):
     import zlib
-    raw = open(path, 'rb').read(); assert raw[:8] == b'\x89PNG\r\n\x1a\n'
+    raw = _Path(path).read_bytes(); assert raw[:8] == b'\x89PNG\r\n\x1a\n'
     w, h = struct.unpack('>II', raw[16:24]); assert raw[24] == 8 and raw[25] == 6, path
     idat, o = b'', 8
     while o < len(raw):
@@ -656,7 +661,8 @@ def image_vectors(limit=None):
     g.stub('MC_grpGetPixelFromRGB', lambda mu: g.ret((((g.reg(0) & 0xff) >> 3) << 11) | (((g.reg(1) & 0xff) >> 2) << 5) | ((g.reg(2) & 0xff) >> 3)))
     g.dm_init(W=400, H=400)
     lcd = g.syms['_lcdG']; dst = g.r32(lcd)
-    man = json.load(open(os.path.join(ROOT, 'public', 'assets3', 'manifest.json')))
+    with open(os.path.join(ROOT, 'public', 'assets3', 'manifest.json')) as _f:
+        man = json.load(_f)
     recs = {r['name']: r for r in man['records']}
     W = H = 400; seedw, x = [], 0x3e
     for _ in range(W * H):
@@ -669,7 +675,7 @@ def image_vectors(limit=None):
     for im in imgs:
         oc = im['occurrences'][0]; r = recs[oc['recordName']]
         fn = '%04d-%s.bin' % (r['index'], r['hash'])
-        if fn not in rawcache: rawcache = {fn: open(os.path.join(ROOT, '.analysis', 'rop3', 'analysis', 'records', fn), 'rb').read()}
+        if fn not in rawcache: rawcache = {fn: _Path(os.path.join(ROOT, '.analysis', 'rop3', 'analysis', 'records', fn)).read_bytes()}
         packed = rawcache[fn][oc['offset']:oc['offset'] + oc['size']]
         g.brk = mark
         res = g.alloc(len(packed)); g.uc.mem_write(res, packed)
@@ -695,32 +701,40 @@ def main():
         res = image_vectors(lim)
         bad = [r for r in res if r['mismatch']]
         fx = os.path.join(ROOT, 'tests', 'fixtures', 'rop3-parity-minigames', 'image-native.json')
-        json.dump({'binary_sha256': hashlib.sha256(data).hexdigest(), 'checked': len(res), 'pixels': sum(r['w'] * r['h'] for r in res),
-                   'imagesSha256': hashlib.sha256(''.join(r['id'] for r in res).encode()).hexdigest(),
-                   'drawn': sum(r['drawn'] for r in res), 'none_drawn': [r['id'] for r in res if not r['drawn']],
-                   'mismatching_images': bad}, open(fx, 'w'), indent=0)
+        with open(fx, 'w') as _f:
+            json.dump({'binary_sha256': hashlib.sha256(data).hexdigest(), 'checked': len(res), 'pixels': sum(r['w'] * r['h'] for r in res),
+                       'imagesSha256': hashlib.sha256(''.join(r['id'] for r in res).encode()).hexdigest(),
+                       'drawn': sum(r['drawn'] for r in res), 'none_drawn': [r['id'] for r in res if not r['drawn']],
+                       'mismatching_images': bad}, _f, indent=0)
         print('images', len(res), 'mismatching', len(bad), bad[:5]); return
     if len(sys.argv) > 1 and sys.argv[1] == '--sprites':
         fx = os.path.join(ROOT, 'tests', 'fixtures', 'rop3-parity-minigames')
-        cases = json.load(open(os.path.join(fx, 'effect-cases.json')))['sprites']
+        with open(os.path.join(fx, 'effect-cases.json')) as _f:
+            cases = json.load(_f)['sprites']
         res = sprite_vectors(cases)
-        json.dump({'binary_sha256': hashlib.sha256(data).hexdigest(), 'seed': 0x3e, 'results': res}, open(os.path.join(fx, 'sprite-native.json'), 'w'), indent=0)
+        with open(os.path.join(fx, 'sprite-native.json'), 'w') as _f:
+            json.dump({'binary_sha256': hashlib.sha256(data).hexdigest(), 'seed': 0x3e, 'results': res}, _f, indent=0)
         print('sprites', len(res), [(r['ret'], r['changed']) for r in res]); return
     if len(sys.argv) > 1 and sys.argv[1] == '--text':
         fx = os.path.join(ROOT, 'tests', 'fixtures', 'rop3-parity-minigames')
-        cases = json.load(open(os.path.join(fx, 'effect-cases.json')))['texts']
+        with open(os.path.join(fx, 'effect-cases.json')) as _f:
+            cases = json.load(_f)['texts']
         res = text_vectors(cases)
-        json.dump({'binary_sha256': hashlib.sha256(data).hexdigest(), 'seed': 0x3e, 'results': res}, open(os.path.join(fx, 'text-native.json'), 'w'), indent=0)
+        with open(os.path.join(fx, 'text-native.json'), 'w') as _f:
+            json.dump({'binary_sha256': hashlib.sha256(data).hexdigest(), 'seed': 0x3e, 'results': res}, _f, indent=0)
         print('texts', len(res), 'changed', [r['changed'] for r in res][:12]); return
     if len(sys.argv) > 1 and sys.argv[1] == '--effects':
         fx = os.path.join(ROOT, 'tests', 'fixtures', 'rop3-parity-minigames')
-        cases = json.load(open(os.path.join(fx, 'effect-cases.json')))['cases']
+        with open(os.path.join(fx, 'effect-cases.json')) as _f:
+            cases = json.load(_f)['cases']
         res = effect_vectors(cases)
-        json.dump({'binary_sha256': hashlib.sha256(data).hexdigest(), **res}, open(os.path.join(fx, 'effect-native.json'), 'w'), indent=0)
+        with open(os.path.join(fx, 'effect-native.json'), 'w') as _f:
+            json.dump({'binary_sha256': hashlib.sha256(data).hexdigest(), **res}, _f, indent=0)
         print('effects', len(res['results']), 'changed', sum(r['changed'] for r in res['results'])); return
     if len(sys.argv) > 1 and sys.argv[1] == '--double':
         outp = os.path.join(ROOT, 'tests', 'fixtures', 'rop3-parity-minigames', 'double-image.json')
-        json.dump({'binary_sha256': hashlib.sha256(data).hexdigest(), 'double': double_vectors()}, open(outp, 'w'), indent=1)
+        with open(outp, 'w') as _f:
+            json.dump({'binary_sha256': hashlib.sha256(data).hexdigest(), 'double': double_vectors()}, _f, indent=1)
         print('double ->', outp); return
     outp = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'tests', 'fixtures', 'rop3-parity-minigames', 'native-traces.json')
     traces = []
@@ -734,7 +748,8 @@ def main():
                            'rands': t['frames'][-1]['rands'] if t['frames'] else t['randInit'], 'frames': frames})
     out = {'binary_sha256': hashlib.sha256(data).hexdigest(), 'traces': traces, 'hsb': hsb_vectors(), 'anaKey': ana_vectors()}
     os.makedirs(os.path.dirname(outp), exist_ok=True)
-    json.dump(out, open(outp, 'w'), separators=(',', ':'))
+    with open(outp, 'w') as _f:
+        json.dump(out, _f, separators=(',', ':'))
     print('traces', len(traces), 'frames', sum(len(t['frames']) for t in traces), '->', outp)
 
 if __name__ == '__main__':

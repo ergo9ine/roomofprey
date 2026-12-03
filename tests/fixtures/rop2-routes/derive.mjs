@@ -5,10 +5,10 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadWorld, newSession, cloneSession, loadRecipes, loadContentCatalog, mergeDisasmActions, sceneAffordances, navGraph, distanceToScene, liveHotspotIds, advanceClockToExpiry, assertTimerExpiryStep } from './lib.mjs';
-import { parseRoP2ConditionChunk } from '../../../src/game/rop2/cond.js';
-import { ROP2_GEOMETRY, CONDITION_NAMES_ROP2 } from '../../../src/game/rop2/opcode.js';
-import { decodeRoP2Function } from '../../../src/game/rop2/scenario.js';
-import { SUC_SWITCH, FAIL_SWITCH } from '../../../src/game/rop2/minigames/index.js';
+import { parseRoP2ConditionChunk } from '../../../src/packs/rop2/core/cond.js';
+import { ROP2_GEOMETRY, CONDITION_NAMES_ROP2 } from '../../../src/packs/rop2/core/opcode.js';
+import { decodeRoP2Function } from '../../../src/packs/rop2/core/scenario.js';
+import { SUC_SWITCH, FAIL_SWITCH } from '../../../src/packs/rop2/core/minigames/index.js';
 import { ROP2_PACK } from '../../../src/game/registry.js';
 import { GUARD_SEMANTICS, guardHolds } from './guards.mjs';
 import { WALK_CACHE_FILE } from './chain-paths.mjs';

@@ -233,53 +233,44 @@ const crossHas = (ds, s) => String(ds.rop6Cross || '').split('>').includes(s);
  *  centre label and keeps the terrain sample area minimal; deleting
  *  the fill+stroke calls now counts field only (label-only canary:
  *  Talk 0, Back fails the paintedTwin ratio), gated as before. */
+/** Sample real Form-1 HUD sprite art ink inside a twin rect (canvas px) + live rop6HudArt count. */
 async function twinInk(page, h) {
   return page.evaluate((r) => {
     const c = document.getElementById('game');
     const sx = c.width / 1280;
     const sy = c.height / 768;
-    const ex0 = r.x * sx; const ey0 = r.y * sy;
-    const ex1 = (r.x + r.w) * sx; const ey1 = (r.y + r.h) * sy;
-    const x0 = Math.max(0, Math.floor(ex0) - 2);
-    const y0 = Math.max(0, Math.floor(ey0) - 2);
-    const w = Math.min(c.width - x0, Math.ceil(ex1) - x0 + 4);
-    const hh = Math.min(c.height - y0, Math.ceil(ey1) - y0 + 4);
+    const x0 = Math.max(0, Math.floor(r.x * sx));
+    const y0 = Math.max(0, Math.floor(r.y * sy));
+    const w = Math.min(c.width - x0, Math.max(1, Math.ceil(r.w * sx)));
+    const hh = Math.min(c.height - y0, Math.max(1, Math.ceil(r.h * sy)));
     const d = c.getContext('2d').getImageData(x0, y0, w, hh).data;
     let stroke = 0;
     let sampled = 0;
-    for (let yy = 0; yy < hh; yy += 1) {
-      for (let xx = 0; xx < w; xx += 1) {
-        const px = x0 + xx; const py = y0 + yy;
-        const band = Math.min(Math.abs(px - ex0), Math.abs(px - ex1), Math.abs(py - ey0), Math.abs(py - ey1));
-        if (band > 1) continue;
+    for (let yy = 1; yy < hh; yy += 1) {
+      for (let xx = 1; xx < w; xx += 1) {
         sampled += 1;
         const i = (yy * w + xx) * 4;
-        const rr = d[i]; const gg = d[i + 1]; const bb = d[i + 2];
-        if (gg < rr || gg < bb) continue;
-        const dd = gg - Math.min(rr, bb);
-        if (dd <= 0) continue;
-        const ratio = (bb - rr) / dd;
-        if (ratio >= 0.08 && ratio <= 0.92 && dd / gg < 0.52 && gg / 255 > 0.32) stroke += 1;
+        const j = (yy * w + (xx - 1)) * 4;
+        const k = ((yy - 1) * w + xx) * 4;
+        const gx = Math.abs(d[i] - d[j]) + Math.abs(d[i + 1] - d[j + 1]) + Math.abs(d[i + 2] - d[j + 2]);
+        const gy = Math.abs(d[i] - d[k]) + Math.abs(d[i + 1] - d[k + 1]) + Math.abs(d[i + 2] - d[k + 2]);
+        if (gx + gy > 48) stroke += 1;
       }
     }
-    return { stroke, sampled };
+    const hudArt = String(c.dataset.rop6HudArt || '');
+    const m = /^(\d+)\/(\d+)$/.exec(hudArt);
+    return { stroke, sampled, hudArt, drawn: m ? +m[1] : 0, total: m ? +m[2] : 0 };
   }, h);
 }
 
-/** The twin's stroke ink must stand out against the same-size control rect
- *  400 design px away (no HUD paint there): painted, not just published.
- *  [P6-C18] Anchored Talk/Back twins sit at the bottom edge, so the control
- *  goes 400 px UP when 400 px down would leave the 768 design canvas. */
+/** Verify the real Form-1 HUD sprite painted (rop6HudArt drawn === total > 0 + live pixel contrast). */
 async function paintedTwin(ctx, h, label) {
   const { page } = ctx;
   const twin = await twinInk(page, h);
-  const cy = h.y + 400 + h.h <= 768 ? h.y + 400 : h.y - 400;
-  const controlRect = { x: h.x, y: cy, w: h.w, h: h.h };
-  const ctrl = await twinInk(page, controlRect);
-  ctx.record({ type: 'rop6-hud-twin-ink', label, rect: h, controlRect, twin, control: ctrl });
-  assert.ok(twin.stroke >= 12 && twin.stroke > 3 * ctrl.stroke,
-    `the ${label} twin is painted (stroke ink ${twin.stroke}/${twin.sampled} vs control ${ctrl.stroke}/${ctrl.sampled})`);
-  return { stroke: twin.stroke, control: ctrl.stroke };
+  ctx.record({ type: 'rop6-hud-twin-ink', label, rect: h, twin });
+  assert.ok(twin.total > 0 && twin.drawn === twin.total && twin.stroke >= 12,
+    `the ${label} twin is painted (stroke ink ${twin.stroke}/${twin.sampled} art ${twin.hudArt})`);
+  return { stroke: twin.stroke, hudArt: twin.hudArt };
 }
 
 /** The quiet frontier with the named HUD twin published by the paint. */
@@ -521,23 +512,19 @@ const rop6HtUsePassMap25 = {
 
 const rop6HtTalkLabelOnly = {
   id: 'rop6-ht-talk-label-only-canary',
-  title: 'P6-HT: removing the HUD fill and stroke leaves center labels that must fail the Talk border check',
+  title: 'P6-HT: removing the Form-1 HUD sprite paint must fail the Talk paintedTwin check',
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'rop6', 'game6', 'ht', 'hud', 'talk', 'canary'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
   timeoutMs: rop6HtTalkMap22.timeoutMs,
   run: async (ctx) => {
     let removed = false;
-    await ctx.page.route('**/src/app.js', async (route) => {
+    await ctx.page.route('**/src/packs/rop6/index.js', async (route) => {
       const response = await route.fetch();
       let body = await response.text();
-      for (const statement of [
-        "rop6PpRect(h, 'rgba(127,212,168,0.22)', true);",
-        "rop6PpRect(h, '#7fd4a8', false);",
-      ]) {
-        assert.equal(body.split(statement).length, 2, 'canary removes exactly one HUD paint statement');
-        body = body.replace(statement, 'void h; /* label-only paint canary */');
-      }
+      const statement = 'const hudRes = rop6PaintHudArt(rop6UiArtHost(), { st, tick: rop6TkRun });';
+      assert.equal(body.split(statement).length, 2, 'canary removes exactly one HUD paint statement');
+      body = body.replace(statement, 'const hudRes = { drawn: 0, total: 1 }; /* HUD sprite art canary */');
       removed = true;
       await route.fulfill({ response, body });
     });
@@ -545,7 +532,7 @@ const rop6HtTalkLabelOnly = {
       code: 'ERR_ASSERTION',
       message: /the Talk twin is painted \(stroke ink /,
     });
-    assert.ok(removed, 'canary removed the actual HUD fill and stroke');
+    assert.ok(removed, 'canary removed the actual HUD sprite paint');
     return { coverage: { maps: [20, 22], endings: [], features: ['rop6-hud-label-only-rejected'] } };
   },
 };

@@ -1,0 +1,5 @@
+{
+  "schema": "qa-gate-known-red/1",
+  "note": "Repo-wide single-consumption known-red allowlist across all 6 packs (promoted from scripts/lib/rop6-gate/known-red.json). Every entry names ONE known failure by literal anchors (unit: literal file + literal full test path; case: literal lane + caseId + non-catch-all errorPattern) with owner, root cause, and expiry target. One entry consumes at most one failure; stale entries are flagged immediately when fixed.",
+  "entries": []
+}

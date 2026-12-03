@@ -34,7 +34,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { poll } from './helpers.mjs';
-import { ROP6_OPTION_SOUND_ROWS, ROP6_OPTION_TABS } from '../../src/ui/rop6/options.js';
+import { ROP6_OPTION_SOUND_ROWS, ROP6_OPTION_TABS } from '../../src/packs/rop6/ui/options.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const ASSETS6 = path.join(ROOT, 'public', 'assets6');
@@ -393,7 +393,7 @@ export const cases = [
         const idx = await get('blobs/slm.png/0.bin');
         // [p6-ID] the record FILE for map id m through the ONE resolver (child
         // index != map id from 312); the DESC walk below stays independent.
-        const { createRoP6SlmResolver } = await import('/src/render/rop6/field.js');
+        const { createRoP6SlmResolver } = await import('/src/packs/rop6/render/field.js');
         const file = createRoP6SlmResolver(idx).fileOf(m);
         if (file.refusal) throw new Error(`map ${m}: ${file.refusal}`);
         const rec = await get(file.path);

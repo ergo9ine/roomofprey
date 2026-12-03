@@ -5,8 +5,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { createRoP4Boot } from '../../src/game/rop4/boot.js';
-import { saveRoP4Slot } from '../../src/game/rop4/save4.js';
+import { createRoP4Boot } from '../../src/packs/rop4/core/boot.js';
+import { saveRoP4Slot } from '../../src/packs/rop4/core/save.js';
 
 const A4 = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public', 'assets4');
 

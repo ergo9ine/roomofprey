@@ -1,8 +1,7 @@
 /** RoP4 (game pack 4) honest playthrough attempt: title screen -> ending 12.
  *
  *  STATUS: NOT REGISTERED and stale - written against the retired page surfaces (rop4Route / rop4ItemPopup datasets, legacy `dialogue:*`
- *  dispatch words, page-side QTE / battle / inventory verbs); it fails at its first stage on the native frames. Re-basing it is tracked in
- *  docs/rop4-frontend-adaptations.md ("Known gaps").
+ *  dispatch words, page-side QTE / battle / inventory verbs); it fails at its first stage on the native frames. Re-basing on the native frame presenter remains tracked separately.
  *
  *  Lane-owned isolated case module (RoP4 playthrough job). Load with:
  *    QA_HEADLESS_CASES=tests/headless/rop4-playthrough.mjs
@@ -76,7 +75,7 @@
 import assert from 'node:assert/strict';
 import { tapFrontControl } from './rop4-front.mjs';
 
-import { resolveRoP4SelectSlot } from '../../src/render/rop4/dialogue.js';
+import { resolveRoP4SelectSlot } from '../../src/packs/rop4/render/dialogue.js';
 
 import {
   checkpointShot,

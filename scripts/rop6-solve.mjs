@@ -35,7 +35,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 
-import { installRoP6Save } from '../src/game/rop6/save.js';
+import { installRoP6Save } from '../src/packs/rop6/core/save.js';
 import { createSolveEnv } from './lib/rop6-solve/env.mjs';
 import { solveSearch, makeRoot } from './lib/rop6-solve/search.mjs';
 import { buildPlan, executePlan, describeStart, narrate, DSL_VERSION } from './lib/rop6-solve/plan.mjs';
@@ -415,10 +415,104 @@ async function sweepLadderRow(env, row, ms, maxMaps, evals = 0, rows = false) {
 
 if (!isMainThread && workerData?.kind === 'rop6-solve-sweep') {
   const env = await createSolveEnv();
-  const rows = [];
-  if (workerData.ladder) for (const r of workerData.maps) rows.push(await sweepLadderRow(env, r, workerData.ms, workerData.maxMaps ?? 6, workerData.evals ?? 0, !!workerData.rows));
-  else for (const m of workerData.maps) rows.push(await sweepRow(env, m, workerData.ms, !!workerData.fast, workerData.evals ?? 0, !!workerData.rows));
-  parentPort.postMessage(rows);
+  parentPort.on('message', async (msg) => {
+    if (!msg || msg.type === 'stop') {
+      parentPort.close();
+      return;
+    }
+    if (msg.type === 'task') {
+      try {
+        const row = workerData.ladder
+          ? await sweepLadderRow(env, msg.item, workerData.ms, workerData.maxMaps ?? 6, workerData.evals ?? 0, !!workerData.rows)
+          : await sweepRow(env, msg.item, workerData.ms, !!workerData.fast, workerData.evals ?? 0, !!workerData.rows);
+        parentPort.postMessage({ type: 'result', row });
+      } catch (err) {
+        parentPort.postMessage({ type: 'error', message: String(err?.stack ?? err) });
+      }
+    }
+  });
+  parentPort.postMessage({ type: 'ready' });
+}
+
+/** Dynamic work-stealing worker pool with `'exit'` fail-fast detection and
+ *  full sibling worker termination on error/completion (PR-04 / WK-03). */
+export async function runWorkStealingPool({ items, workers = 1, createWorker, onResult = null }) {
+  const count = Math.min(Math.max(1, workers | 0), items.length);
+  if (items.length === 0) return { workers: 0, results: [] };
+  let nextIndex = 0;
+  const results = [];
+  const live = new Set();
+  const stopping = new Set();
+  let failed = false;
+
+  const terminateAll = () => {
+    for (const w of [...live]) {
+      stopping.add(w);
+      try {
+        const p = w.terminate?.();
+        if (p && typeof p.catch === 'function') p.catch(() => { /* expected: worker already terminated */ });
+      } catch {
+        /* expected: termination call on already-exited worker */
+      }
+    }
+    live.clear();
+  };
+
+  return new Promise((resolvePool, rejectPool) => {
+    let finishedWorkers = 0;
+    const fail = (err) => {
+      if (failed) return;
+      failed = true;
+      terminateAll();
+      rejectPool(err);
+    };
+
+    const dispatchNext = (w) => {
+      if (failed) return;
+      if (nextIndex < items.length) {
+        const item = items[nextIndex];
+        nextIndex += 1;
+        w.postMessage({ type: 'task', item });
+      } else {
+        stopping.add(w);
+        w.postMessage({ type: 'stop' });
+      }
+    };
+
+    for (let i = 0; i < count; i += 1) {
+      const w = createWorker(i);
+      live.add(w);
+      w.on('message', (msg) => {
+        if (failed) return;
+        if (msg?.type === 'ready') {
+          dispatchNext(w);
+        } else if (msg?.type === 'result') {
+          results.push(msg.row);
+          if (onResult) onResult(msg.row);
+          dispatchNext(w);
+        } else if (msg?.type === 'error') {
+          fail(new Error(msg.message || 'rop6-solve worker failed'));
+        }
+      });
+      w.on('error', (err) => fail(err));
+      w.on('exit', (code) => {
+        live.delete(w);
+        if (failed) return;
+        if (!stopping.has(w)) {
+          fail(new Error(`rop6-solve worker exited unexpectedly (code ${code})`));
+          return;
+        }
+        if (code !== 0) {
+          fail(new Error(`rop6-solve worker exited with code ${code}`));
+          return;
+        }
+        finishedWorkers += 1;
+        if (finishedWorkers === count) {
+          resolvePool({ workers: count, results });
+        }
+      });
+    }
+  });
 }
 
 export async function sweep({ lo = 0, hi = 542, maps: list = null, ms = 10000, evals = 0, ladder = false, maxMaps = 6, fast = false, rows = false, workers = Math.max(1, Math.min(4, Math.floor(os.cpus().length / 3))), onRows = null } = {}) {
@@ -428,15 +522,18 @@ export async function sweep({ lo = 0, hi = 542, maps: list = null, ms = 10000, e
     const rowsOk = new Set((await getSolveEnv()).ladder().map((r) => r.goalIdx));
     for (let i = maps.length - 1; i >= 0; i -= 1) if (!rowsOk.has(maps[i])) maps.splice(i, 1);
   }
-  const shards = Array.from({ length: Math.min(workers, maps.length) }, () => []);
-  maps.forEach((m, i) => shards[i % shards.length].push(m));
   const t0 = Date.now();
-  const found = (await Promise.all(shards.map((shard) => new Promise((resolve, reject) => {
-    const w = new Worker(fileURLToPath(import.meta.url), { workerData: { kind: 'rop6-solve-sweep', maps: shard, ms, evals, ladder, maxMaps, fast, rows } });
-    w.once('message', (r) => { if (onRows) onRows(r); resolve(r); w.terminate(); });
-    w.once('error', reject);
-  })))).flat().sort((a, b) => (a.map ?? a.row) - (b.map ?? b.row));
-  return { wallSeconds: (Date.now() - t0) / 1000, workers: shards.length, rows: found };
+  const workerScript = fileURLToPath(import.meta.url);
+  const { workers: usedWorkers, results } = await runWorkStealingPool({
+    items: maps,
+    workers,
+    createWorker: () => new Worker(workerScript, {
+      workerData: { kind: 'rop6-solve-sweep', ms, evals, ladder, maxMaps, fast, rows },
+    }),
+    onResult: onRows ? (row) => onRows([row]) : null,
+  });
+  const found = results.sort((a, b) => (a.map ?? a.row) - (b.map ?? b.row));
+  return { wallSeconds: (Date.now() - t0) / 1000, workers: usedWorkers, rows: found };
 }
 
 // ---- CLI -------------------------------------------------------------------

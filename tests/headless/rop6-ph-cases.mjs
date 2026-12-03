@@ -108,8 +108,8 @@ async function tapDesign(page, dx, dy, settleMs = 300) {
 /** ScreenRate cells read from the SHIPPED form 31 (gameui.png /1/30 + /0) in the page (PP's method). */
 async function screenRateCells(page) {
   return page.evaluate(async () => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const srm = await import('/src/ui/rop6/screenrate.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const srm = await import('/src/packs/rop6/ui/screen-rate.js');
     const bytes = new Uint8Array(await (await fetch('/assets6/containers/gameui.png')).arrayBuffer());
     const parsed = ftt.parseFttContainer(bytes, { name: 'gameui.png' });
     const kids = [];
@@ -137,7 +137,7 @@ async function screenRateCells(page) {
  *  reads at mount. */
 async function seedContinueMap20(page) {
   await page.evaluate(async () => {
-    const save = await import('/src/game/rop6/save.js');
+    const save = await import('/src/packs/rop6/core/save.js');
     const gs = save.createRoP6GameSwitch({});
     gs.setCurEpisodeIdx(0);
     const vm = new TextEncoder().encode(JSON.stringify({ block: 20000, frame: 0, clear: [0, 0, 0] }));
@@ -168,7 +168,7 @@ async function titleToHub(page) {
  *  stored save's map (RS), which a post-boot seed cannot use. [p6-INT4] INT4b. */
 async function preloadMapRecord(page, id) {
   const r = await page.evaluate(async (mapId) => {
-    const field = await import('/src/render/rop6/field.js');
+    const field = await import('/src/packs/rop6/render/field.js');
     const idx = new Uint8Array(await (await fetch('/assets6/blobs/slm.png/0.bin')).arrayBuffer());
     const f = field.createRoP6SlmResolver(idx).fileOf(mapId);
     if (f.refusal) return { refusal: f.refusal };
@@ -192,13 +192,12 @@ async function hubToEpisode(page) {
   return ep;
 }
 
-/** The episode entry-continue twin (m_pnlTouch_ContinueBtn @0x1050:
- *  x -146..154, y 34..129 — (74,80) is on-screen and outside the entry-new
- *  rect) by touch -> play. [p6-INT4] INT4b. */
+/** The anchored episode entry-continue twin (m_pnlTouch_ContinueBtn @0x1050:
+ *  493,418,299,95 -> centre 642,465) by touch -> play. [p6-INT4] INT4b. */
 async function episodeContinue(page) {
   let pl = null;
   for (let i = 0; i < 6 && !pl; i += 1) {
-    await tapDesign(page, 74, 80, 0);
+    await tapDesign(page, 642, 465, 0);
     try { pl = await poll(page, (x) => x.ds.rop6State === 'play', 8000, 'episode continue enters play', 100); } catch { pl = null; }
   }
   assert.ok(pl, 'Continue enters play by touch');
@@ -243,7 +242,7 @@ async function titleToFirstText(page) {
   assert.ok(ep, 'the episode twin opens the episode screen by touch');
   let pl = null;
   for (let i = 0; i < 120 && !pl; i += 1) {
-    await tapDesign(page, 74, 20, 0);
+    await tapDesign(page, 641, 361, 0);
     try { pl = await poll(page, (x) => x.ds.rop6State === 'play' && /text/.test(x.ds.rop6Waits || ''), 2000, 'first text', 100); } catch { pl = null; }
   }
   assert.ok(pl, 'entry-new starts New Game by touch and its first line waits for a tap');
@@ -369,7 +368,7 @@ const rop6PhStorageDeniedPlay = {
     });
     assert.equal(notice.pe, 'none', 'the notice never eats a touch');
     assert.equal(notice.underTop, 'game', 'a touch ON the notice still reaches the canvas');
-    assert.ok(/저장/.test(notice.text) && notice.h > 0, `the notice says it in Korean (${notice.text})`);
+    assert.ok(notice.text.includes('이번 접속 동안만 저장됩니다') && notice.h > 0, `PG6-23: the notice shows unified Korean copy (${notice.text})`);
     const { play } = await titleToFirstText(page);
     assert.equal(play.ds.rop6State, 'play');
     // the scene plays by touch: tap the text on until the block or the line changes
@@ -587,7 +586,7 @@ const rop6PhLongtaskFirstMap = {
         const row = { mode, boot: win(0, b.titleMs), firstMap: win(tapAt, endAt), firstBlock: play.ds.rop6Block, titleMs: b.titleMs };
         if (mode === 'ph2') {
           const w = await fp.page.evaluate(async () => {
-            const m = await import('/src/render/rop6/decode-client.js');
+            const m = await import('/src/packs/rop6/resources/decode-client.js');
             const dc = m.rop6Ph2PageDecoder();
             const st = await dc.remoteStats();
             return { describe: dc.describe(), child: st.child, image: st.image, alone: st.alone, decodeMs: Math.round(st.decodeMs) };

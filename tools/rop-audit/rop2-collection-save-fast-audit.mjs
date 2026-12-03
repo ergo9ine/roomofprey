@@ -153,9 +153,9 @@ export async function runEndSaveAudit(root, { measureSource = true } = {}) {
   const started = performance.now(), before = measureSource ? fingerprint(root) : null;
   const files = [fileURLToPath(import.meta.url), ...['rop2-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map(f => resolve(HERE, f))];
   const hashes = files.map(f => sha(readFileSync(f))), native = readEndSaveContract(readFileSync(resolve(root, '.analysis/rop2/native/assets/guest/libroomofprey2.arm32')));
-  const [core, registry, saves, gameover, codec] = await Promise.all(['src/game/rop2/vm-rop2.js', 'src/game/registry.js',
-    'src/ui/rop2/host/saves.js', 'src/ui/rop2/host/gameover.js', 'src/game/rop2/saves.js'].map(f => import(pathToFileURL(resolve(root, f)).href)));
-  const extracted = extractEndSaveHost(readFileSync(resolve(root, 'src/app.js'), 'utf8')), modules = { core, registry, saves, gameover, codec };
+  const [core, registry, saves, gameover, codec] = await Promise.all(['src/packs/rop2/core/vm.js', 'src/game/registry.js',
+    'src/packs/rop2/ui/host/saves.js', 'src/packs/rop2/ui/host/gameover.js', 'src/packs/rop2/core/saves.js'].map(f => import(pathToFileURL(resolve(root, f)).href)));
+  const extracted = extractEndSaveHost(readFileSync(resolve(root, 'src', 'packs', 'rop2', 'index.js'), 'utf8')), modules = { core, registry, saves, gameover, codec };
   const checks = [], routes = [], addCheck = (id, scope) => { const row = { id, scope, cases: 0, mismatches: 0, examples: [] }; checks.push(row);
     return (expected, actual, context) => { row.cases++; if (JSON.stringify(expected) !== JSON.stringify(actual)) { row.mismatches++;
       if (row.examples.length < 5) row.examples.push({ context, expected, actual }); } }; };

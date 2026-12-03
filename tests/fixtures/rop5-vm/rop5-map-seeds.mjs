@@ -110,7 +110,7 @@ if (process.argv[1] && path.resolve(process.argv[1]).endsWith('rop5-map-seeds.mj
   void createRequire;
   const here = path.dirname(fileURLToPath(import.meta.url));
   const root = path.resolve(here, '../../..');
-  const { createRoP5MapEdgeTable } = await import('../../../src/render/rop5/field.js');
+  const { createRoP5MapEdgeTable } = await import('../../../src/packs/rop5/render/field.js');
   const slm = (rel) => new Uint8Array(fs.default.readFileSync(path.join(root, 'public', 'assets5', 'blobs', 'slm.png', rel)));
   const edge = createRoP5MapEdgeTable({ index: slm('0.bin'), readRecord: (s) => slm(`1_${s}.bin`) });
   const { bandFor } = createMapSeeds(edge);

@@ -710,7 +710,8 @@ def main():
         doc = in_child(fn, boot=n not in ('gd-dgame-costume', 'gd-cash-costume', 'gd-init'))
         doc['generator'] = 'tools/rop-audit/rop4-notebook-c-cpu.py'
         path = os.path.join(OUTDIR, '%s.json' % n)
-        json.dump(doc, open(path, 'w'), separators=(',', ':'))
+        with open(path, 'w') as _f:
+            json.dump(doc, _f, separators=(',', ':'))
         print(n, os.path.getsize(path), 'bytes ->', path)
     for d in SCENARIO_DEFS:
         d()
@@ -722,8 +723,9 @@ def main():
         def job(script=script, meta=meta, setup=setup, n=n):
             trace, o = run_script_c(script, setup, meta)
             path = os.path.join(OUTDIR, 'frames-%s.json' % n)
-            json.dump({'generator': 'tools/rop-audit/rop4-notebook-c-cpu.py', 'scenario': n, 'meta': meta,
-                       'frameMs': o.frame_ms, 'trace': trace}, open(path, 'w'), separators=(',', ':'))
+            with open(path, 'w') as _f:
+                json.dump({'generator': 'tools/rop-audit/rop4-notebook-c-cpu.py', 'scenario': n, 'meta': meta,
+                           'frameMs': o.frame_ms, 'trace': trace}, _f, separators=(',', ':'))
             return [len(trace), path, os.path.getsize(path)]
         k, path, size = in_child(job)
         print(n, k, 'entries ->', path, size, 'bytes', flush=True)

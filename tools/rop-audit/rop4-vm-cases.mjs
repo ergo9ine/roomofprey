@@ -25,9 +25,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadRoP4Scenario, decodeRoP4Function, decodeRoP4Condition } from '../../src/game/rop4/scenario.js';
-import { FUNCTION_WIDTHS_ROP4 } from '../../src/game/rop4/opcode.js';
-import { ROP4_EVENT_SWITCH_GUARD, ROP4_EVENT_BANK_BYTES, ROP4_ENDING_LAYOUT } from '../../src/game/rop4/state4.js';
+import { loadRoP4Scenario, decodeRoP4Function, decodeRoP4Condition } from '../../src/packs/rop4/core/scenario.js';
+import { FUNCTION_WIDTHS_ROP4 } from '../../src/packs/rop4/core/opcode.js';
+import { ROP4_EVENT_SWITCH_GUARD, ROP4_EVENT_BANK_BYTES, ROP4_ENDING_LAYOUT } from '../../src/packs/rop4/core/state.js';
 
 /** cond 3 reads `GetBitSwitch(gd+0x5d, id)` unguarded (OnCondDefaultSw @0x88d4c -> GetSwitchEvent @0x90428): ids past
  *  the 0xa3-byte event bank read the ending bank gd+0x100 raw, which only `SetSwitchEnd @0x92f7c` writes. */

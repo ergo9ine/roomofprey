@@ -195,16 +195,21 @@ def main():
         dig = hashlib.sha256(json.dumps(t, separators=(',', ':')).encode()).hexdigest()[:16]
         out.append({**c, 'digest': dig, 'steps': len(t)})
         if os.environ.get('MAPIMG_DUMP') and len(out) <= int(os.environ['MAPIMG_DUMP']):
-            json.dump(t, open(f'/tmp/mapimg-{len(out) - 1}.json', 'w'))
+            import tempfile
+            with open(os.path.join(tempfile.gettempdir(), f'mapimg-{len(out) - 1}.json'), 'w') as _f:
+                json.dump(t, _f)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    json.dump({
-        'source': {
-            'binary': '.analysis/rop3/native/guest3.arm32',
-            'sha256': hashlib.sha256(open(BIN, 'rb').read()).hexdigest(),
-            'generator': 'tools/rop-audit/rop3-mapimg-cpu.py',
-        },
-        'cases': out,
-    }, open(OUT, 'w'), separators=(',', ':'))
+    with open(BIN, 'rb') as _f:
+        bin_sha = hashlib.sha256(_f.read()).hexdigest()
+    with open(OUT, 'w') as _f:
+        json.dump({
+            'source': {
+                'binary': '.analysis/rop3/native/guest3.arm32',
+                'sha256': bin_sha,
+                'generator': 'tools/rop-audit/rop3-mapimg-cpu.py',
+            },
+            'cases': out,
+        }, _f, separators=(',', ':'))
     print(f'{len(out)} cases -> {OUT}')
 
 

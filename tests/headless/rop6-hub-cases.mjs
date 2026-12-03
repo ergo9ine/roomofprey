@@ -98,7 +98,7 @@ function collectErrors(page) {
 /** The first-run ScreenRate cells (form 31), read NODE-side from the staged
  *  shipped blobs through the same mount the app uses. */
 async function screenRateCells() {
-  const srm = await import(new URL('../../src/ui/rop6/screenrate.js', import.meta.url).href);
+  const srm = await import(new URL('../../src/packs/rop6/ui/screen-rate.js', import.meta.url).href);
   const form = new Uint8Array(fs.readFileSync(path.join(A6, 'blobs', 'gameui.png', '1_30.bin')));
   const info = new Uint8Array(fs.readFileSync(path.join(A6, 'blobs', 'gameui.png', '0.bin')));
   const mount = srm.mountRoP6ScreenRate(form, info, {});
@@ -112,7 +112,7 @@ async function screenRateCells() {
  *  NODE-side through the screen's own mount (both mount shapes: byName Map
  *  and elements array — the shop mount exposes elements). */
 async function formCells(formId, modFile, mountFn) {
-  const mod = await import(new URL(`../../src/ui/rop6/${modFile}`, import.meta.url).href);
+  const mod = await import(new URL(`../../src/packs/rop6/ui/${modFile}`, import.meta.url).href);
   const bytes = new Uint8Array(fs.readFileSync(path.join(A6, 'blobs', 'gameui.png', `1_${formId - 1}.bin`)));
   const info = new Uint8Array(fs.readFileSync(path.join(A6, 'blobs', 'gameui.png', '0.bin')));
   const mount = mod[mountFn](bytes, info, {});
@@ -329,7 +329,7 @@ const rop6HubUnlockWalk = {
       const ok = s.ds.rop6State === 'episode' && s.ds.rop6EpisodeReady === 'forms:28,25' && /^(main|side):\d+$/.test(String(s.ds.rop6EpisodePaint || ''));
       return ok ? { ok: true, value: s } : { ok: false, detail: `state=${s.ds.rop6State} ready=${s.ds.rop6EpisodeReady} paint=${s.ds.rop6EpisodePaint}` };
     }, 30000, 'the episode screen is up and painting');
-    await tapDesign(page, 74, 20, 'touch'); // entry-new (inside the close twin too: entry-first)
+    await tapDesign(page, 641, 361, 'touch'); // anchored entry-new twin
     await poll(page, async () => {
       const s = await oracle(page);
       return (s.ds.rop6State === 'play' && s.ds.rop6Block === '21000') ? { ok: true, value: s } : { ok: false, detail: `state=${s.ds.rop6State} block=${s.ds.rop6Block}` };

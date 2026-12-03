@@ -36,12 +36,13 @@ import json
 import sys
 import zipfile
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import extract_assets as assets
 
 
-APK_DEFAULT = Path(r"C:/Users/ergo9/Downloads/roomofprey1_64bit_v6.apk")
+APK_DEFAULT = Path(__file__).resolve().parents[1] / "roomofprey1_64bit_v6.apk"
 COLLISION_SENTINEL = 0x7F
 
 # Candidate definition records; image containers are filtered by content.
@@ -70,7 +71,7 @@ def s8(value: int) -> int:
 class Cursor:
     """Bounds-checked forward cursor reporting exact failing offsets."""
 
-    def __init__(self, data: bytes):
+    def __init__(self, data: bytes) -> None:
         self.data = data
         self.pos = 0
 
@@ -95,7 +96,7 @@ class Cursor:
         return chunk
 
 
-def parse_header(cursor: Cursor) -> dict:
+def parse_header(cursor: Cursor) -> dict[str, Any]:
     """Parse the shared SS_LoadSpriteData header; return preamble metadata."""
     count = s8(cursor.u8("header count"))
     if count < 0:
@@ -118,7 +119,7 @@ def parse_header(cursor: Cursor) -> dict:
             "sequenceStart": cursor.pos}
 
 
-def parse_parts(cursor: Cursor, what: str) -> list[dict]:
+def parse_parts(cursor: Cursor, what: str) -> list[dict[str, Any]]:
     count = cursor.u8(f"{what} part count")
     parts = []
     for i in range(count):
@@ -128,7 +129,7 @@ def parse_parts(cursor: Cursor, what: str) -> list[dict]:
     return parts
 
 
-def parse_collision_box(cursor: Cursor, what: str):
+def parse_collision_box(cursor: Cursor, what: str) -> dict[str, Any]:
     offset = cursor.pos
     first = cursor.u8(f"{what} collision byte")
     if first == COLLISION_SENTINEL:
@@ -140,13 +141,13 @@ def parse_collision_box(cursor: Cursor, what: str):
             "width": raw[2] + 1, "height": raw[3] + 1}
 
 
-def parse_plain_direction(cursor: Cursor, what: str) -> dict:
+def parse_plain_direction(cursor: Cursor, what: str) -> dict[str, Any]:
     offset = cursor.pos
     parts = parse_parts(cursor, what)
     return {"offset": offset, "parts": parts}
 
 
-def parse_collision_direction(cursor: Cursor, what: str) -> dict:
+def parse_collision_direction(cursor: Cursor, what: str) -> dict[str, Any]:
     offset = cursor.pos
     box_a = parse_collision_box(cursor, f"{what} A")
     box_b = parse_collision_box(cursor, f"{what} B")
@@ -155,7 +156,7 @@ def parse_collision_direction(cursor: Cursor, what: str) -> dict:
             "collisionB": box_b, "parts": parts}
 
 
-def parse_body(cursor: Cursor, seq_count: int, seq_start: int, collision: bool) -> list[dict]:
+def parse_body(cursor: Cursor, seq_count: int, seq_start: int, collision: bool) -> list[dict[str, Any]]:
     sequences = []
     for s in range(seq_count):
         seq_offset = cursor.pos - seq_start
@@ -175,7 +176,7 @@ def parse_body(cursor: Cursor, seq_count: int, seq_start: int, collision: bool) 
     return sequences
 
 
-def parse_sprite(data: bytes, collision: bool) -> dict:
+def parse_sprite(data: bytes, collision: bool) -> dict[str, Any]:
     cursor = Cursor(data)
     header = parse_header(cursor)
     sequences = parse_body(cursor, header["sequenceCount"],
@@ -186,8 +187,8 @@ def parse_sprite(data: bytes, collision: bool) -> dict:
     return header
 
 
-def audit_sprite(name: str, payload: bytes, index: int, record_hash: str) -> dict:
-    entry: dict = {
+def audit_sprite(name: str, payload: bytes, index: int, record_hash: str) -> dict[str, Any]:
+    entry: dict[str, Any] = {
         "name": name,
         "recordIndex": index,
         "recordHash": record_hash,

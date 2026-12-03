@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { loadWorld, newSession, liveHotspotIds, assertTimerExpiryStep } from './lib.mjs';
-import { decodeRoP2Function } from '../../../src/game/rop2/scenario.js';
+import { decodeRoP2Function } from '../../../src/packs/rop2/core/scenario.js';
 import { getSwitchEnd } from '../../../src/game/profile.js';
 import { ROP2_PACK } from '../../../src/game/registry.js';
 

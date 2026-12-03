@@ -138,7 +138,7 @@ const centre = (h) => ({ x: h.x + (h.w >> 1), y: h.y + (h.h >> 1) });
 
 /** Node-side mount of a shipped gameui form blob (observation of data, like EP's screenRateCells). */
 async function formCells(formId, modPath, mountFn) {
-  const mod = await import(new URL(`../../src/ui/rop6/${modPath}`, import.meta.url).href);
+  const mod = await import(new URL(`../../src/packs/rop6/ui/${modPath}`, import.meta.url).href);
   const form = new Uint8Array(fs.readFileSync(path.join(A6, 'blobs', 'gameui.png', `1_${formId - 1}.bin`)));
   const info = new Uint8Array(fs.readFileSync(path.join(A6, 'blobs', 'gameui.png', '0.bin')));
   const mount = mod[mountFn](form, info, {});
@@ -159,7 +159,7 @@ async function driveToHub(page, base, input) {
   await tapDesign(page, 640, 384, input, 700);
   const s = await oracle(page);
   if (s.ds.rop6State === 'screenrate') {
-    const byName = await formCells(31, 'screenrate.js', 'mountRoP6ScreenRate');
+    const byName = await formCells(31, 'screen-rate.js', 'mountRoP6ScreenRate');
     const t1 = byName.m_pnlTouch_ScreenTypeBtn1;
     const td = byName.m_pnlTouch_DecisionBtn;
     await tapDesign(page, t1.x + (t1.w >> 1), t1.y + (t1.h >> 1), input, 500);
@@ -540,11 +540,11 @@ const rop6ThmListsRefuse = {
     if (thmScreen(s.ds).intent === 'theater-board') stHit += 1;
     s = await tapCell(page, input, 'm_pnlTouch_DownloadStoryBtn');
     const dlRefused = String(s.ds.rop6TheaterRefused || '');
-    if (thmScreen(s.ds).intent === 'theater-download') stHit += 1;
+    if (thmScreen(s.ds).intent === 'theater-import-request') stHit += 1;
     assert.equal(stHit, 2, 'both storage toggles answer');
     assert.equal((await thmRows(page)).length, 0, 'storage rows stay empty (bridge static)');
     const ink45 = await inkInDesignRect(page, 0, 0, 1280, 768);
-    say(`THM 45 storage: reach=y open=y ctrls=${stHit}/2 back=- ink=${ink45} | mystory=board download=download:${dlRefused || '-'} rows=0 (item twins = TM handoff H3)`);
+    say(`THM 45 storage: reach=y open=y ctrls=${stHit}/2 back=- ink=${ink45} | mystory=board download=import-request:${dlRefused || '-'} rows=0 (item twins = TM handoff H3)`);
     // Upload (51): back to 43, author-or-reuse a story, Upload twin by touch.
     await tapCell(page, input, 'm_pnlBottomBar_Touch_StartBtn');
     let rows = await thmRows(page);
@@ -602,8 +602,8 @@ const rop6ThmScroll = {
     const { lines, say } = makeLines(ctx);
     // Seed ten scenes into the theater dat store (the device's saved build).
     // The production server is constructed from this state at theater entry.
-    const { createRoP6TheaterState, serializeRoP6TheaterDat } = await import('../../src/game/rop6/theater-state.js');
-    const { createRoP6TheaterServer } = await import('../../src/game/rop6/theater-server.js');
+    const { createRoP6TheaterState, serializeRoP6TheaterDat } = await import('../../src/packs/rop6/core/theater-state.js');
+    const { createRoP6TheaterServer } = await import('../../src/packs/rop6/core/theater-server.js');
     const seedState = createRoP6TheaterState();
     const seedServer = createRoP6TheaterServer(seedState);
     for (let i = 0; i < 10; i += 1) seedServer.request('/theater/createscene', { st: `thm scroll ${i}` });

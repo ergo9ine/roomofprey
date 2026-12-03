@@ -122,8 +122,8 @@ function collectErrors(page) {
  *  episode-5 mission order (SET_16 type-0 rows with epi s32@+0xc == 5, sorted
  *  by MainMissionCompare's key s16@+0x10 @0x18681c) for the Start-twin slot. */
 async function mintPart6Save() {
-  const bootMod = await import('../../src/game/rop6/boot.js');
-  const saveMod = await import('../../src/game/rop6/save.js');
+  const bootMod = await import('../../src/packs/rop6/core/boot.js');
+  const saveMod = await import('../../src/packs/rop6/core/save.js');
   const fetchJson = async (rel) => JSON.parse(fs.readFileSync(path.join(A6, rel), 'utf8'));
   const fetchBytes = async (rel) => new Uint8Array(fs.readFileSync(path.join(A6, rel)));
   const surface = { width: 1280, height: 768 };
@@ -146,8 +146,8 @@ async function mintPart6Save() {
 
 async function screenRateCells(page) {
   return page.evaluate(async () => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const srm = await import('/src/ui/rop6/screenrate.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const srm = await import('/src/packs/rop6/ui/screen-rate.js');
     const res = await fetch('/assets6/containers/gameui.png');
     const bytes = new Uint8Array(await res.arrayBuffer());
     const parsed = ftt.parseFttContainer(bytes, { name: 'gameui.png' });
@@ -168,7 +168,7 @@ async function screenRateCells(page) {
  *  (screens.js — GetDrawItemIndex @0x19cd58 + the blob twin offsets). */
 async function startTwin(page, slot, n) {
   return page.evaluate(async ([s, count]) => {
-    const scr = await import('/src/ui/rop6/screens.js');
+    const scr = await import('/src/packs/rop6/ui/screens.js');
     const sc = scr.rop6MissionScroll(count, 0);
     return scr.rop6MissionTwinRect(scr.rop6MissionRowRect(s, sc), 'start');
   }, [slot, n]);

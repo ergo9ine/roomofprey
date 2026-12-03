@@ -29,6 +29,7 @@ whole 0x26-byte cursor block, _iCameraState, _iCameraMoveType, both
 _sprCursor frames, _isDoubleClick, _lMouseCTime, _isFastMotionSet,
 _iPlayMotCnt, _isCursorAllert, _bCursorCheckPoint and the callee log.
 """
+from pathlib import Path as _Path
 import hashlib
 import json
 import os
@@ -450,16 +451,18 @@ def main():
         if DUMP:
             dump.append(t)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    json.dump({
-        'source': {
-            'binary': '.analysis/rop3/native/guest3.arm32',
-            'sha256': hashlib.sha256(open(BIN, 'rb').read()).hexdigest(),
-            'generator': 'tools/rop-audit/rop3-world-cpu.py',
-        },
-        'cases': out,
-    }, open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump({
+            'source': {
+                'binary': '.analysis/rop3/native/guest3.arm32',
+                'sha256': hashlib.sha256(_Path(BIN).read_bytes()).hexdigest(),
+                'generator': 'tools/rop-audit/rop3-world-cpu.py',
+            },
+            'cases': out,
+        }, _f, separators=(',', ':'))
     if DUMP:
-        json.dump(dump, open(DUMP, 'w'), separators=(',', ':'))
+        with open(DUMP, 'w') as _f:
+            json.dump(dump, _f, separators=(',', ':'))
     print(f'{len(out)} cases -> {OUT}')
 
 

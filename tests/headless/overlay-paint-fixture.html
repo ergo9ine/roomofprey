@@ -85,11 +85,11 @@ try {
   // The pack's OWN modules: scenario, planner and resolver. Pack 2 resolves
   // iao/IMG_AO_*, pack 3 iao/MGR_AO_* — never interchanged.
   const scenarioMod = pack === 2
-    ? await import('/src/game/rop2/scenario.js')
-    : await import('/src/game/rop3/scenario.js');
+    ? await import('/src/packs/rop2/core/scenario.js')
+    : await import('/src/packs/rop3/core/scenario.js');
   const roomMod = pack === 2
-    ? await import('/src/render/rop2/room.js')
-    : await import('/src/render/rop3/room.js');
+    ? await import('/src/packs/rop2/render/room.js')
+    : await import('/src/packs/rop3/render/room.js');
   const loadScenario = pack === 2 ? scenarioMod.loadRoP2Scenario : scenarioMod.loadRoP3Scenario;
   const planRoom = pack === 2 ? roomMod.planRoomSprites : roomMod.planRoomSprites3;
   const overlayNames = pack === 2 ? roomMod.overlayResourceNames : roomMod.overlayResourceNames3;

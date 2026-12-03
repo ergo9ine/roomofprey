@@ -19,8 +19,8 @@
  *        vowel    4400 + 22*(jung + 22*V[row])   row: no-final 0; jong<=7 or
  *                 >=28 -> 1; else G4[jong-8] (20-entry int32 table at the
  *                 GOT-0x68e0 area +0xa0/+0xf0/+0x140 = 0xa00c0/0xa0110/0xa0160,
- *                 read statically from guest3.arm32: [2,1,2,2,2,2,2,2,2,1,2,1,1,1,1,1,
- *                 2,1,2,1])
+ *                 read statically from guest3.arm32: [2,2,2,2,2,2,2,2,1,2,1,1,1,1,1,2,
+ *                 1,2,1,2])
  *        final    9724 + 22*(jong + 28*F[22*(cho==6||cho==0x11) + jung])
  *    with C = the 93-byte t/HCT head, and the former single 199B table now
  *    split by t/T10115(148B) into I=[0..43] | V=[44..103] | F=[104..147]
@@ -45,21 +45,20 @@
  * Exit: 0 written / 2 source records missing / 1 identity check failed.
  */
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
-import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   ksIndexForPair, KS_COUNT, KS_LEAD_MIN, KS_LEAD_MAX, KS_TRAIL_MIN, KS_TRAIL_MAX,
   RFTT_LENGTH,
 } from '../src/render/font.js';
-import { rop2NormalizeHfkRows } from '../src/render/rop2/font.js';
+import { normalizeHfkRows as rop2NormalizeHfkRows } from '../src/platform/primitives/hnf-font.js';
+import { sha256Hex as sha, stripHnfContainer } from './lib/extract-common.mjs';
 
 export const ROP3_GLYPHS_EXTRACTOR_VERSION = 'rop3-glyphs-v2';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RECORDS = path.join(ROOT, '.analysis', 'rop3', 'analysis', 'records');
 const MANIFEST = path.join(ROOT, '.analysis', 'rop3', 'assets', 'manifest.json');
-const HNF_MAGIC = [0x48, 0x4e, 0x46]; // "HNF"
 
 /** Native RoP3 bank geometry (HF_Initialize @0x63a5c, header-declared). */
 const BANKS = {
@@ -78,18 +77,8 @@ function readRecord(name, manifest) {
 }
 
 function stripHnf(bytes, cols, rows, what) {
-  if (bytes.length < 6 || HNF_MAGIC.some((m, i) => bytes[i] !== m)) {
-    throw new Error(`font3: ${what} is not HNF-magic`);
-  }
-  const headerLen = bytes[3] === 0x00 ? 9 : 6;
-  if (bytes.length < headerLen) throw new Error(`font3: ${what} shorter than its header`);
-  const payload = bytes.subarray(headerLen);
-  if (bytes[4] !== cols || bytes[5] !== rows) {
-    throw new Error(`font3: ${what} geometry ${bytes[4]}x${bytes[5]} != ${cols}x${rows}`);
-  }
-  return payload;
+  return stripHnfContainer(bytes, cols, rows, { label: 'font3', what });
 }
-function sha(bytes) { return createHash('sha256').update(bytes).digest('hex'); }
 function concat(...parts) {
   const out = new Uint8Array(parts.reduce((a, b) => a + b.length, 0));
   let o = 0;
@@ -203,8 +192,8 @@ function build() {
       },
       metrics: {
         koreanAdvance: 11, koreanRows: 11, koreanCols: 16,
-        asciiAdvance: 7, asciiRows: 11, asciiCols: 8, asciiBaselineShift: 2,
-        lineHeight: 15, dialogueWidth: 218, dialogueMaxLines: 3,
+        asciiAdvance: 7, asciiRows: 11, asciiCols: 8, asciiBaselineShift: 1,
+        lineHeight: 16, dialogueWidth: 218, dialogueMaxLines: 3,
         glyphCount: KS_COUNT, asciiCount: 95,
       },
       asciiBytes: [...asciiBytes],

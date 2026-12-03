@@ -6,8 +6,8 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseRoP5Script } from '../../../src/game/rop5/script.js';
-import { parseRoP5Tables } from '../../../src/game/rop5/tables.js';
+import { parseRoP5Script } from '../../../src/packs/rop5/core/script.js';
+import { parseRoP5Tables } from '../../../src/packs/rop5/core/tables.js';
 import { DEFAULT_PACK, extractEntry } from '../../../scripts/rop5-pack.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));

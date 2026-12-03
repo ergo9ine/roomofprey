@@ -34,6 +34,7 @@ skip modes: none, 'all' (skip byte set before every op), 'mid' (raised on
 the third busy frame). The per-frame state tuple (FIELDS) is folded into a
 sha256 per case; a busy loop is capped at 400 frames.
 """
+from pathlib import Path as _Path
 import hashlib
 import io
 import json
@@ -46,11 +47,13 @@ import sys
 from elftools.elf.elffile import ELFFile
 from elftools.elf.relocation import RelocationSection
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
+from uc_session import UcSession
 from unicorn import arm_const as A
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 BIN = os.path.join(ROOT, '.analysis', 'rop2', 'native', 'assets', 'guest', 'libroomofprey2.arm32')
-SYMS = json.load(open(os.path.join(ROOT, '.analysis', 'rop2', 'native', 'guest-symbols2.json')))['symbols']
+with open(os.path.join(ROOT, '.analysis', 'rop2', 'native', 'guest-symbols2.json')) as _f:
+    SYMS = json.load(_f)['symbols']
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'tests', 'fixtures', 'rop2-parity-camera-moves', 'native-vectors.json')
 CAP = 400
 MEMCPY_GOT, MEMSET_GOT = 0x8bd7c, 0x8be24
@@ -87,11 +90,11 @@ class Guest:
     STACK, HEAP, RET = 0x10000000, 0x20000000, 0x3FF00000
 
     def __init__(self):
-        raw = open(BIN, 'rb').read()
+        raw = _Path(BIN).read_bytes()
         elf = ELFFile(io.BytesIO(raw))
         loads = [s for s in elf.iter_segments() if s['p_type'] == 'PT_LOAD']
         top = max(s['p_vaddr'] + s['p_memsz'] for s in loads)
-        self.uc = uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+        self.uc = uc = UcSession(UC_ARCH_ARM, UC_MODE_ARM)
         uc.mem_map(0, (top + 0xFFFF) & ~0xFFF)
         for seg in loads:
             uc.mem_write(seg['p_vaddr'], raw[seg['p_offset']:seg['p_offset'] + seg['p_filesz']])
@@ -425,24 +428,25 @@ def main():
                             samples[o[0]] = {'op': o[0], 'label': case['label'], 'map': case['map'], 'ops': case['ops'],
                                              'size': size, 'trace': t}
             out_cases.append(rec)
-    json.dump({
-        'source': {
-            'binary': '.analysis/rop2/native/assets/guest/libroomofprey2.arm32',
-            'sha256': hashlib.sha256(open(BIN, 'rb').read()).hexdigest(),
-            'generator': 'tools/rop-audit/rop2-camera-moves-cpu.py',
-            'routines': ['EventMgr_onFunctions@0x3e9c0', 'EventMgr_tickMovie@0x3dcf8', 'Map_procCamera@0x60698',
-                         'Map_initVar@0x5c334', 'Cursor_moveCenter@0x311d0'],
-            'stubs': ['Cursor_checkMapEdge', 'Cursor_checkObject', 'GM_LoadImage', 'GM_DestroyImage',
-                      'MC_knlGetFreeMemory', 'SM_Vibrator', 'UM_Random=0', 'memcpy', 'memset'],
-            'cap': CAP,
-        },
-        'fields': FIELDS,
-        'corpusCount': len(corpus),
-        'cases': out_cases,
-        'samples': [samples[k] for k in sorted(samples)],
-        # the staged i/IMG_PL is 84x320 (manifest)
-        'pinlight': {'image': [84, 320], 'lcd': [240, 400], 'calls': pinlight_vectors(g, 84, 320)},
-    }, open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump({
+            'source': {
+                'binary': '.analysis/rop2/native/assets/guest/libroomofprey2.arm32',
+                'sha256': hashlib.sha256(_Path(BIN).read_bytes()).hexdigest(),
+                'generator': 'tools/rop-audit/rop2-camera-moves-cpu.py',
+                'routines': ['EventMgr_onFunctions@0x3e9c0', 'EventMgr_tickMovie@0x3dcf8', 'Map_procCamera@0x60698',
+                             'Map_initVar@0x5c334', 'Cursor_moveCenter@0x311d0'],
+                'stubs': ['Cursor_checkMapEdge', 'Cursor_checkObject', 'GM_LoadImage', 'GM_DestroyImage',
+                          'MC_knlGetFreeMemory', 'SM_Vibrator', 'UM_Random=0', 'memcpy', 'memset'],
+                'cap': CAP,
+            },
+            'fields': FIELDS,
+            'corpusCount': len(corpus),
+            'cases': out_cases,
+            'samples': [samples[k] for k in sorted(samples)],
+            # the staged i/IMG_PL is 84x320 (manifest)
+            'pinlight': {'image': [84, 320], 'lcd': [240, 400], 'calls': pinlight_vectors(g, 84, 320)},
+        }, _f, separators=(',', ':'))
     print(f'{len(corpus)} corpus + {len(rnd)} random cases -> {OUT}')
 
 

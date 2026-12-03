@@ -2,10 +2,11 @@
 
 import { existsSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
+const repoRoot = resolve(here, '..', '..');
 const helper = join(here, 'native_elf.py');
 const argv = process.argv.slice(2);
 let binary = null;
@@ -30,6 +31,8 @@ function addCandidate(list, file, prefix = []) {
 function pythonCandidates() {
   const candidates = [];
   addCandidate(candidates, process.env.ROOMOFPREY_PYTHON);
+  addCandidate(candidates, join(repoRoot, '.venv-audit', 'Scripts', 'python.exe'));
+  addCandidate(candidates, join(repoRoot, '.venv-audit', 'bin', 'python'));
 
   const pyList = spawnSync('py', ['-0p'], { encoding: 'utf8', windowsHide: true });
   if (pyList.status === 0) {
@@ -54,7 +57,7 @@ function pythonCandidates() {
 
 function selectPython() {
   for (const candidate of pythonCandidates()) {
-    if (/^[A-Za-z]:[\\/]/.test(candidate.file) && !existsSync(candidate.file)) continue;
+    if (isAbsolute(candidate.file) && !existsSync(candidate.file)) continue;
     const probe = spawnSync(
       candidate.file,
       [...candidate.prefix, '-c', 'import capstone,sys; print(sys.executable); print(capstone.__version__)'],

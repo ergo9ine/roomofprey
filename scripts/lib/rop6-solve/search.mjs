@@ -54,26 +54,35 @@ class Novelty {
     if (v === undefined) { v = this.ids.size + 1; this.ids.set(a, v); }
     return v;
   }
-  tuples(atoms, fn) {
-    const ids = atoms.map((a) => this.id(a)).sort((x, y) => x - y);
-    const n = ids.length;
+  checkAndAdd(atoms) {
+    const n = atoms.length;
+    const ids = new Int32Array(n);
+    for (let i = 0; i < n; i += 1) ids[i] = this.id(atoms[i]);
+    ids.sort();
     const w = this.width;
+    const s1 = this.seen1;
+    const s2 = this.seen2;
+    const s3 = this.seen3;
+    let novel = false;
     for (let i = 0; i < n; i += 1) {
-      if (fn(1, ids[i])) return true;
+      const a = ids[i];
+      if (!s1.has(a)) { s1.add(a); novel = true; }
       if (w >= 2) {
+        const a1 = a * 131071;
         for (let j = i + 1; j < n; j += 1) {
-          if (fn(2, ids[i] * 131071 + ids[j])) return true;
-          if (w >= 3) for (let k = j + 1; k < n; k += 1) if (fn(3, (ids[i] * 131071 + ids[j]) * 131071 + ids[k])) return true;
+          const k2 = a1 + ids[j];
+          if (!s2.has(k2)) { s2.add(k2); novel = true; }
+          if (w >= 3) {
+            const k2m = k2 * 131071;
+            for (let k = j + 1; k < n; k += 1) {
+              const k3 = k2m + ids[k];
+              if (!s3.has(k3)) { s3.add(k3); novel = true; }
+            }
+          }
         }
       }
     }
-    return false;
-  }
-  isNovel(atoms) {
-    return this.tuples(atoms, (w, t) => !(w === 1 ? this.seen1 : w === 2 ? this.seen2 : this.seen3).has(t));
-  }
-  add(atoms) {
-    this.tuples(atoms, (w, t) => { (w === 1 ? this.seen1 : w === 2 ? this.seen2 : this.seen3).add(t); return false; });
+    return novel;
   }
 }
 
@@ -288,7 +297,7 @@ function runPass({ env, mk, ctx, goal, pass, limits, stats, deadline, log }) {
   if (goalReached(rootSim, goal)) return { solved: true, path: [], sim: rootSim };
   const visited = new Set([root.key]);
   const nov0 = novFor(root.g);
-  if (nov0) nov0.add(root.atoms);
+  if (nov0) nov0.checkAndAdd(root.atoms);
   const queue = makeFrontier(!!sg);
   queue.push(root);
   let popped = 0;
@@ -352,9 +361,8 @@ function runPass({ env, mk, ctx, goal, pass, limits, stats, deadline, log }) {
       const atoms = s.atoms();
       const g = gOf(s);
       const nov = novFor(g);
-      if (nov && !nov.isNovel(atoms)) { stats.pruned += 1; continue; }
+      if (nov && !nov.checkAndAdd(atoms)) { stats.pruned += 1; continue; }
       visited.add(key);
-      if (nov) nov.add(atoms);
       queue.push({ path, key, atoms, end: s.end, cp: carry(s), g });
       stats.nodes += 1;
       if (queue.total > limits.nodes) return { solved: false, reason: 'nodes', deadEnds, examples, queued: queue.total };

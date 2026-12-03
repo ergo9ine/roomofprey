@@ -69,7 +69,8 @@ def main():
         g.call('GrpMgr::ProdLcdMosaic(SDKGraphics*, int, int, int, int, int)', w.gr, x, y, ww, hh, blk, count=400_000_000)
         cases.append({'seed': seed, 'rng': rng0, 'rect': [x, y, ww, hh], 'block': blk, 'rands': state['log'][:],
                       'sha256': hashlib.sha256(g.rb(w.fb, n * 2)).hexdigest()})
-    json.dump({'format': 'roomofprey4-parity-room-mosaic-v1', 'cases': cases}, open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump({'format': 'roomofprey4-parity-room-mosaic-v1', 'cases': cases}, _f, separators=(',', ':'))
     print(f'{len(cases)} cases -> {OUT}')
 
 

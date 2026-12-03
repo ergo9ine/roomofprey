@@ -8,7 +8,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RUN_SAVE_BYTES, ITEM_SAVE_BYTES } from '../../src/game/rop2/saves.js';
+import { RUN_SAVE_BYTES, ITEM_SAVE_BYTES } from '../../src/packs/rop2/core/saves.js';
+import {
+  FakeAudio,
+  createFakeDocument,
+  createFakeImageClass,
+  createLocalFetch,
+  createMemoryStorage,
+} from './dom-canvas-stub.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/assets2/manifest.json'), 'utf8'));
@@ -22,73 +29,20 @@ function dimsFor(src) {
   return [8, 8];
 }
 
-class FakeContext {
-  constructor() {
-    this.fillStyle = ''; this.strokeStyle = ''; this.globalAlpha = 1; this.lineWidth = 1;
-    this.textAlign = ''; this.font = ''; this.imageSmoothingEnabled = false;
-  }
-  save() {} restore() {} beginPath() {} rect() {} clip() {} translate() {} scale() {} arc() {}
-  fill() {} strokeRect() {} fillRect() {} drawImage() {} fillText() {} putImageData() {}
-  getImageData(x, y, w, h) { return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }; }
-  createImageData(w, h) { return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }; }
-}
-
-class FakeElement {
-  constructor(id) {
-    this.id = id; this.children = []; this.listeners = new Map(); this.hidden = false;
-    this.disabled = false; this.textContent = ''; this.innerHTML = ''; this.parentNode = null; this.dataset = {};
-  }
-  setAttribute() {}
-  getAttribute() { return null; }
-  append(...nodes) { for (const n of nodes) { if (n == null) continue; n.parentNode = this; this.children.push(n); } }
-  addEventListener(kind, fn) {
-    if (!this.listeners.has(kind)) this.listeners.set(kind, []);
-    this.listeners.get(kind).push(fn);
-  }
-  getBoundingClientRect() { return { left: 0, top: 0, width: 240, height: 400 }; }
-}
-
-class FakeCanvas extends FakeElement {
-  constructor() {
-    super('game');
-    this.width = 240; this.height = 400;
-    this.context2d = new FakeContext();
-    this.context2d.canvas = this;
-  }
-  getContext() { return this.context2d; }
-}
-
 /** @param {{stepMs?: number, seedRunSave?: boolean}} [opts] stepMs: wall/rAF advance per pump() (>= 50 admits exactly one frame).
  *  seedRunSave: store a structurally valid "at"/"ia" run envelope before the
  *  boot so the title's Start menu takes the saved-profile arms (Restart ->
  *  ResReQ); the field bytes are zero, which decodeRunSave accepts. */
 export async function bootS08Host({ stepMs = 250, seedRunSave = false } = {}) {
-  const elements = new Map();
-  const canvas = new FakeCanvas();
-  const docListeners = new Map();
-  const doc = {
-    getElementById: (id) => {
-      if (id === 'game') return canvas;
-      if (!elements.has(id)) {
-        const element = new FakeElement(id);
-        element.hidden = id === 'rop2-notebook-panel';
-        elements.set(id, element);
-      }
-      return elements.get(id);
+  const { doc, canvas, docListeners } = createFakeDocument({
+    width: 240,
+    height: 400,
+    recordCalls: false,
+    onCreateElement: (element, id) => {
+      element.hidden = id === 'rop2-notebook-panel';
     },
-    createElement: (tag) => (tag === 'canvas' ? new FakeCanvas() : new FakeElement(tag)),
-    createTextNode: (text) => ({ text, parentNode: null }),
-    addEventListener: (kind, fn) => {
-      if (!docListeners.has(kind)) docListeners.set(kind, []);
-      docListeners.get(kind).push(fn);
-    },
-    hidden: false,
-    querySelector: () => null,
-    exitFullscreen: () => Promise.resolve(),
-    fullscreenElement: null,
-    documentElement: { requestFullscreen: () => Promise.resolve(), dataset: {}, setAttribute() {} },
-  };
-  const store = new Map();
+  });
+  const { store, localStorage } = createMemoryStorage();
   if (seedRunSave) {
     store.set('roomofprey2.save.at', JSON.stringify({
       format: 'roomofprey2-native-save-v1',
@@ -102,35 +56,14 @@ export async function bootS08Host({ stepMs = 250, seedRunSave = false } = {}) {
   globalThis.document = doc;
   globalThis.window = { addEventListener: () => {} };
   globalThis.requestAnimationFrame = (cb) => { rafCallbacks.push(cb); return rafCallbacks.length; };
-  globalThis.localStorage = {
-    getItem: (key) => (store.has(key) ? store.get(key) : null),
-    setItem: (key, value) => { store.set(key, String(value)); },
-    removeItem: (key) => { store.delete(key); },
-  };
-  globalThis.fetch = async (url) => {
-    const pathname = new URL(String(url), 'http://127.0.0.1/').pathname;
-    const local = path.join(ROOT, 'public', pathname.replace(/^\/+/, ''));
-    let data;
-    try { data = fs.readFileSync(local); } catch { return { ok: false, status: 404 }; }
-    return {
-      ok: true, status: 200,
-      json: async () => JSON.parse(data.toString('utf-8')),
-      arrayBuffer: async () => data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength),
-    };
-  };
+  globalThis.localStorage = localStorage;
+  globalThis.fetch = createLocalFetch(path.join(ROOT, 'public'));
   globalThis.createImageBitmap = async () => ({ width: 8, height: 8 });
-  globalThis.Image = class {
-    constructor() { this.width = 0; this.height = 0; this.onload = null; this.onerror = null; }
-    set src(v) {
-      const [w, h] = dimsFor(v);
-      this.width = w;
-      this.height = h;
-      queueMicrotask(() => this.onload?.());
-    }
-  };
-  globalThis.Audio = class { constructor() { this.loop = false; } pause() {} play() { return Promise.resolve(); } };
+  globalThis.Image = createFakeImageClass(dimsFor);
+  globalThis.Audio = FakeAudio;
 
-  await import('../../src/app.js');
+  const { bootPack2 } = await import(`../../src/packs/rop2/index.js?__boot=${++globalThis.__ropBootSeq || (globalThis.__ropBootSeq = 1)}`);
+  void bootPack2();
 
   let now = 1000;
   let wall = Date.now();

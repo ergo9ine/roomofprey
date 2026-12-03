@@ -21,7 +21,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseRoP5Script } from '../../../src/game/rop5/script.js';
+import { parseRoP5Script } from '../../../src/packs/rop5/core/script.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../../..');

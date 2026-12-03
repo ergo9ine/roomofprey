@@ -5,13 +5,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { createFrameHost } from '../../src/ui/rop4/framehost.js';
-import { createUiStrings } from '../../src/ui/rop4/uitext.js';
-import { createCollectGame } from '../../src/game/rop4/collect4.js';
-import { createCostumeRows } from '../../src/game/rop4/costume-rows4.js';
-import { loadRoP4Content } from '../../src/resources/rop4/catalogs4.js';
-import { C_FACTORIES } from '../../src/ui/rop4/frames/collect-c-index.js';
-import { COLLECT_FACTORIES } from '../../src/ui/rop4/frames/collect-index.js';
+import { createFrameHost } from '../../src/packs/rop4/ui/framehost.js';
+import { createUiStrings } from '../../src/packs/rop4/ui/uitext.js';
+import { createCollectGame } from '../../src/packs/rop4/core/collection.js';
+import { createCostumeRows } from '../../src/packs/rop4/core/costume-rows.js';
+import { loadRoP4Content } from '../../src/packs/rop4/resources/catalogs.js';
+import { C_FACTORIES, COLLECT_FACTORIES } from '../../src/packs/rop4/ui/frames/collection-registry.js';
 import { FACTORIES, firstDiff, applyStart } from './rop4-ui-host.js';
 import { makeDevice } from './rop4-ui-fs.js';
 import { nodeAssets, uiStringsDoc, ROOT } from './rop4-ui-assets.js';

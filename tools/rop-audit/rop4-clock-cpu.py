@@ -211,5 +211,6 @@ for ci in range(24):
     cases.append(run_case(f'rand{ci}', ops))
 
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
-json.dump({'format': 'rop4-parity-saves-clock-v1', 'bin': 'libroomofprey4.arm32', 'cases': cases}, open(OUT, 'w'), separators=(',', ':'))
+with open(OUT, 'w') as _f:
+    json.dump({'format': 'rop4-parity-saves-clock-v1', 'bin': 'libroomofprey4.arm32', 'cases': cases}, _f, separators=(',', ':'))
 print('cases', len(cases), 'steps', sum(len(c['steps']) for c in cases), '->', OUT)

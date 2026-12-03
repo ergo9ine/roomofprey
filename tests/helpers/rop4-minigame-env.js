@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { Mem } from '../../src/game/rop4/minigame4/mem.js';
+import { Mem } from '../../src/packs/rop4/core/minigames/memory.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const FIXTURES = path.join(here, '..', 'fixtures', 'rop4-parity-minigames');
@@ -17,7 +17,7 @@ export const crc = (bytes) => zlib.crc32(bytes) >>> 0;
 const hex = (bytes) => Buffer.from(bytes).toString('hex');
 
 /** The oracle environment for one scenario; `log` receives the normalised tuples. */
-export function makeEnv(sc, gbmSizes, seqs, log) {
+export function makeEnv(sc, gbmSizes, seqs, log, extra = {}) {
   let clock = sc.clock0 >>> 0;
   let seed = sc.seed >>> 0;
   const touch = {
@@ -29,6 +29,7 @@ export function makeEnv(sc, gbmSizes, seqs, log) {
   const gameData = new Mem(0x2000);
   gameData.copy(0x1840, Buffer.from(sc.gd ?? '00'.repeat(0x40), 'hex'));
   const env = {
+    patchPolicy: extra.patchPolicy ?? null,
     inGame: sc.inGame,
     menuGate: () => menuGate,
     setMenuGate(v) { menuGate = v; },

@@ -38,21 +38,21 @@ import {
   readRoP3HostState, rop3Goto, rop3MainMenuStartPoint, rop3StartMenuRowPoint,
   rop3TapFrame, waitRoP3Idle, waitRoP3InGame, waitRoP3Title,
 } from './rop3-host-play.mjs';
-import { loadRoP3Scenario } from '../../src/game/rop3/scenario.js';
-import { RoP3GameSession } from '../../src/game/rop3/vm-rop3.js';
+import { loadRoP3Scenario } from '../../src/packs/rop3/core/scenario.js';
+import { RoP3GameSession } from '../../src/packs/rop3/core/vm.js';
 import { ROP3_PACK } from '../../src/game/registry.js';
 import {
   encodeProfileSave, encodeRunSave, encodeItemSave, defaultProfileSave,
-} from '../../src/game/rop3/saves3.js';
-import { loadTouchLayouts } from '../../src/resources/rop3/touch-layout.js';
-import { loadShellTexts } from '../../src/resources/rop3/texts.js';
-import { ROP3_MAINMENU_ROWS } from '../../src/render/rop3/mainmenu.js';
-import { ROP3_STARTMENU_ROWS } from '../../src/render/rop3/startmenu.js';
-import { hudZoneMap, ROP3_HUD_ACT_TO_KEY } from '../../src/render/rop3/hud.js';
+} from '../../src/packs/rop3/core/saves.js';
+import { loadTouchLayouts } from '../../src/packs/rop3/resources/touch-layout.js';
+import { loadShellTexts } from '../../src/packs/rop3/resources/texts.js';
+import { ROP3_MAINMENU_ROWS } from '../../src/packs/rop3/render/mainmenu.js';
+import { ROP3_STARTMENU_ROWS } from '../../src/packs/rop3/render/startmenu.js';
+import { hudZoneMap, ROP3_HUD_ACT_TO_KEY } from '../../src/packs/rop3/render/hud.js';
 import {
   loadRoP3Catalogs, getCharName, getKeywordSubect, getMissionTitle,
   getTimeLineDsc, getEndTitle, getEndSection, getGoalPanel,
-} from '../../src/resources/rop3/catalogs3.js';
+} from '../../src/packs/rop3/resources/catalogs.js';
 
 const root = new URL('../..', import.meta.url);
 
@@ -181,7 +181,7 @@ const surfaceTitleMainStart = {
       const s = await readSurface(ctx.page);
       if (s.hostError) throw new Error(`start seam error: ${s.hostError}`);
       const map = s.map === null ? null : Number(s.map);
-      return Number.isInteger(map) ? { ok: true, value: { ...s, map } } : { ok: false, detail: `phase=${s.titlePhase} map=${s.map}` };
+      return (s.state !== null && s.state !== 'title' && Number.isInteger(map)) ? { ok: true, value: { ...s, map } } : { ok: false, detail: `state=${s.state} phase=${s.titlePhase} map=${s.map}` };
     }, { timeoutMs: 30000, intervalMs: 80, describe: 'rop3-surface-title: new game reaches a live scene' });
     assert.equal(started.titleTarget, 'new-game-direct', 'row 0 with no save took the direct new-game path');
     const lit = await canvasLitPixels(ctx.page);

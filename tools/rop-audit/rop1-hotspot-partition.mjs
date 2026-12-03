@@ -2,6 +2,7 @@
 // Boundaries and one point in every open interval cover inclusive edges as
 // well as arbitrarily small uncovered strips. Not OS pointer mapping proof.
 import assert from 'node:assert/strict';
+import { CURSOR_COLLISION } from '../../src/game/cursor-geometry.js';
 
 export function partitionAxis(min, max, edges) {
   assert.ok(Number.isFinite(min) && Number.isFinite(max) && min <= max);
@@ -16,7 +17,7 @@ export function partitionAxis(min, max, edges) {
 }
 export function partitionScene(m, s) {
   const snap = s.snapshot(), map = s.mapsById.get(s.mapId), layout = m.actions.resolveSceneLayout(map, snap);
-  const collision = m.cursorModule.CURSOR_COLLISION;
+  const collision = m.cursorModule?.CURSOR_COLLISION ?? CURSOR_COLLISION;
   assert.ok(['dx', 'dy', 'w', 'h'].every(k => Number.isFinite(collision[k])) && collision.w > 0 && collision.h > 0);
   const rects = [...layout.doors, ...layout.zones.filter(z => z.enabled !== false)];
   for (const sprite of layout.sprites.filter(p => p.visible && p.eventId !== null && p.eventId !== undefined)) {

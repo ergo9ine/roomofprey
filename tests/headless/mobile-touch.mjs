@@ -23,7 +23,7 @@ import {
   snapshotIdle,
   worldToBrowser,
 } from './helpers.mjs';
-import { popupControls, titleControls, waitTitleGate } from './routes.mjs';
+import { observeAcquireOk, popupControls, titleControls, waitTitleGate } from './routes.mjs';
 
 /** Tap a viewport point through the real touchscreen (touch only). */
 export async function tapPoint(ctx, x, y, label) {
@@ -132,7 +132,13 @@ export async function tapDialogueAdvance(ctx, label) {
  */
 export async function tapPopupControl(ctx, controls, label) {
   if (controls.acquire) {
-    await tapSelector(ctx, '#acquire-layer >> button[data-menu-action="acquire-ok"]', `${label}:acquire-ok`);
+    const state = await observeAcquireOk(ctx.page);
+    // An already-retired popup must be re-observed by the caller. Waiting
+    // for a new OK here could tap a later popup owned by another event.
+    if (state.pending === 0) return null;
+    assert.ok(state.point && state.ownsHit,
+      `${label}: acquisition OK center hits ${state.hitLayer ?? 'no layer'}/${state.hitAction ?? 'no action'}`);
+    await tapPoint(ctx, state.point.x, state.point.y, `${label}:acquire-ok`);
     return 'acquire';
   }
   await tapDialogueAdvance(ctx, `${label}:frame`);
@@ -252,6 +258,7 @@ export async function driveToIdleTouch(ctx, { timeoutMs = 300000, intervalMs = 5
           // is never used: if the frame tap stops advancing here, the
           // stall guard below reports the missing touch affordance.
           const via = await tapPopupControl(ctx, controls, label);
+          if (!via) break;
           ctx.record({ popupAck: label, via, popup: popupIdentity(fresh.popup) });
           popupTaps += 1;
           tapped = true;
@@ -664,8 +671,7 @@ export async function driveToIdleProduction(ctx, { timeoutMs = 300000, tapWaitMs
     if (wait === 'popup') {
       const controls = await popupControls(page);
       assert.ok(controls.acquire || controls.nativeEnter, `${label}: no touch-acknowledgeable popup control`);
-      await tapPopupControl(ctx, controls, label);
-      taps += 1;
+      if (await tapPopupControl(ctx, controls, label)) taps += 1;
       await page.waitForTimeout(tapWaitMs);
       continue;
     }
@@ -742,8 +748,7 @@ export async function driveToSelectProduction(ctx, { rows, timeoutMs = 300000, t
     if (wait === 'popup') {
       const controls = await popupControls(page);
       assert.ok(controls.acquire || controls.nativeEnter, `${label}: no touch-acknowledgeable popup control`);
-      await tapPopupControl(ctx, controls, label);
-      taps += 1;
+      if (await tapPopupControl(ctx, controls, label)) taps += 1;
       await page.waitForTimeout(tapWaitMs);
       continue;
     }

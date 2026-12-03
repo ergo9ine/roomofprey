@@ -57,10 +57,17 @@
  * node:fs/path/crypto. Raw binaries never ship; only derived JSON ships.
  */
 
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { writeFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  checkManifestRecords,
+  decodeCp949,
+  decodeLinkedTextBank,
+  loadExactFile,
+  parseExtractorArgs,
+  toSigned8 as toSigned,
+} from './lib/extract-common.mjs';
 
 const FORMAT = 'roomofprey-catalogs-v1';
 
@@ -76,69 +83,28 @@ const EXPECTED = {
   rtgm: { file: '0466-19f65342.bin', recordIndex: 466, name: 't/RTGM', size: 487, sha256: 'f969a15f1bf55a176a3fb4b9e3bb0bbe4ad4311fc3db4b135e8966eb84643624', headerOffset: 3795564, payloadOffset: 3795572, count: 34 },
 };
 
-function sha256(bytes) {
-  return createHash('sha256').update(bytes).digest('hex');
-}
-
-function toSigned(b) {
-  return b > 127 ? b - 256 : b;
-}
+const EXPECTED_KEYS = ['0', '1', '2', '3', '4', '5', '6', '6base', 'rtgm'];
 
 function parseArgs(argv) {
-  const opts = { recordsDir: null, manifest: null, output: 'public/assets/catalogs.json' };
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '--records-dir') opts.recordsDir = argv[++i];
-    else if (a === '--manifest') opts.manifest = argv[++i];
-    else if (a === '--output') opts.output = argv[++i];
-    else if (a === '--help' || a === '-h') {
-      console.log('usage: node scripts/extract_catalogs.mjs [--records-dir DIR] [--manifest FILE] [--output FILE]');
-      process.exit(0);
-    } else throw new Error(`catalogs: unknown argument ${a}`);
-  }
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  if (!opts.recordsDir) opts.recordsDir = path.resolve(here, '..', '.analysis', 'records');
-  if (!opts.manifest) opts.manifest = path.resolve(here, '..', 'public', 'assets', 'manifest.json');
-  return opts;
+  return parseExtractorArgs(argv, {
+    label: 'catalogs',
+    defaultOutput: 'public/assets/catalogs.json',
+    usage: 'usage: node scripts/extract_catalogs.mjs [--records-dir DIR] [--manifest FILE] [--output FILE]',
+  });
 }
 
 function loadExact(recordsDir, key) {
   const exp = EXPECTED[key];
-  const filePath = path.join(recordsDir, exp.file);
-  let bytes;
-  try {
-    bytes = readFileSync(filePath);
-  } catch (err) {
-    throw new Error(`catalogs: cannot read ${exp.name} at ${filePath}: ${err.message}`);
-  }
-  if (bytes.length !== exp.size) {
-    throw new Error(`catalogs: ${exp.name} length ${bytes.length} != ${exp.size}`);
-  }
-  const digest = sha256(bytes);
-  if (digest !== exp.sha256) throw new Error(`catalogs: ${exp.name} sha256 mismatch`);
-  return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.length);
+  return loadExactFile(path.join(recordsDir, exp.file), {
+    size: exp.size,
+    sha256: exp.sha256,
+    label: 'catalogs',
+    name: exp.name,
+  });
 }
 
 function checkManifest(manifestPath) {
-  let manifest;
-  try {
-    manifest = JSON.parse(readFileSync(manifestPath, 'utf-8'));
-  } catch (err) {
-    throw new Error(`catalogs: cannot read manifest at ${manifestPath}: ${err.message}`);
-  }
-  const byName = new Map((manifest.records || []).map((r) => [r.name, r]));
-  for (const key of ['0', '1', '2', '3', '4', '5', '6', '6base', 'rtgm']) {
-    const exp = EXPECTED[key];
-    const rec = byName.get(exp.name);
-    if (!rec) throw new Error(`catalogs: manifest missing ${exp.name}`);
-    if (rec.size !== exp.size || rec.sha256 !== exp.sha256 || rec.index !== exp.recordIndex) {
-      throw new Error(`catalogs: manifest mismatch for ${exp.name}`);
-    }
-    if (rec.headerOffset !== exp.headerOffset || rec.payloadOffset !== exp.payloadOffset) {
-      throw new Error(`catalogs: manifest offset mismatch for ${exp.name}`);
-    }
-  }
-  return manifest;
+  return checkManifestRecords(manifestPath, EXPECTED, EXPECTED_KEYS, 'catalogs');
 }
 
 function splitRows(bytes, what) {
@@ -164,14 +130,7 @@ export function buildCatalogs({ recordsDir, manifestPath } = {}) {
   const dir = recordsDir || path.resolve(here, '..', '.analysis', 'records');
   const manifestFile = manifestPath || path.resolve(here, '..', 'public', 'assets', 'manifest.json');
   checkManifest(manifestFile);
-  const decoder = new TextDecoder('euc-kr', { fatal: true });
-  const decode = (slice, what) => {
-    try {
-      return decoder.decode(slice);
-    } catch (err) {
-      throw new Error(`catalogs: CP949 decode failed for ${what}: ${err.message}`);
-    }
-  };
+  const decode = (slice, what) => decodeCp949(slice, 'catalogs', what);
 
   const raw = {};
   for (const key of ['0', '1', '2', '3', '4', '5', '6', '6base', 'rtgm']) {
@@ -345,24 +304,15 @@ export function buildCatalogs({ recordsDir, manifestPath } = {}) {
 
   // t/RTGM generic UI table.
   const rtgmBytes = raw['rtgm'];
-  const totalSize = rtgmBytes[0] | (rtgmBytes[1] << 8);
-  const count = rtgmBytes[2] | (rtgmBytes[3] << 8);
-  if (totalSize !== 487 || count !== 34 || rtgmBytes.length !== 487) {
-    throw new Error(`catalogs: t/RTGM header ${totalSize}/${count}/${rtgmBytes.length} mismatch`);
-  }
-  const offsets = [];
-  for (let i = 0; i < count; i++) offsets.push(rtgmBytes[4 + i * 2] | (rtgmBytes[4 + i * 2 + 1] << 8));
-  if (offsets[0] !== 4 + count * 2) throw new Error('catalogs: t/RTGM first offset mismatch');
-  const entries = offsets.map((start, id) => {
-    const end = id + 1 < count ? offsets[id + 1] : totalSize;
-    if (!(start < end && end <= totalSize)) throw new Error(`catalogs: t/RTGM entry ${id} bounds`);
-    if (rtgmBytes[end - 1] !== 0) throw new Error(`catalogs: t/RTGM entry ${id} missing NUL`);
-    const text = decode(rtgmBytes.slice(start, end - 1), `RTGM[${id}]`);
-    return { id, byteOffset: start, size: end - start, text };
+  const rtgm = decodeLinkedTextBank(rtgmBytes, {
+    expectedSize: 487,
+    expectedCount: 34,
+    label: 'catalogs',
+    bankName: 't/RTGM',
   });
+  const { count, entries } = rtgm;
   if (entries[28].text !== '키워드 입수') throw new Error('catalogs: t/RTGM entry 28 mismatch');
   if (entries[28].byteOffset !== 405) throw new Error('catalogs: t/RTGM entry 28 offset mismatch');
-  const rtgm = { size: totalSize, count, offsets, entries };
   sources['rtgm'] = { ...EXPECTED['rtgm'], hash: '19f65342' };
 
   const catalogJson = {

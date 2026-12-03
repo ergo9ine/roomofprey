@@ -25,6 +25,12 @@
  */
 
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  checkNativeCursorContact,
+  hitTest,
+  NativeCursorInput,
+} from '../../src/game/player-actions.js';
 import {
   checkpointShot,
   eventBit,
@@ -40,6 +46,7 @@ import {
   armItemUse,
   awaitMinigameClose,
   awaitTerminalGameoverKindUi,
+  breakWallMini0,
   chooseExactOption,
   clearUseViaEscape,
   clickPopupControl,
@@ -553,18 +560,27 @@ export function isEnding12ViewportStalled(prevCamera, camera, prevCursor, cursor
  * canvas bound (so the caller clicks the exact point) and throw loudly
  * only when it is genuinely outside that bound even at the stall. While
  * the cursor is still moving (or the camera still panning), keep pressing
- * toward the target up to the 80-iteration cap. The 80-iteration cap
- * applies the same clickable-bound acceptance as a final guard.
+ * toward the target up to the 80-iteration cap. Wait for each camera pan to
+ * settle so the following room input uses the rendered viewport (native
+ * Pack 1 drops a menu key while cursorCameraTarget is active: the arm after
+ * a wide-map pan otherwise finds the notebook still closed). The
+ * 80-iteration cap applies the same clickable-bound acceptance as a final
+ * guard.
  */
 export async function ensureInteriorViewport(ctx, world, mapId, label) {
   const { page } = ctx;
   await focusGame(ctx, `${label}:focus`);
+  const readSettled = (stage) => poll(page, async () => {
+    const snap = await needSnapshot(page, stage);
+    assert.ok(snapshotIdle(snap), `${label}: room must be idle for camera nudge (wait=${snap.wait})`);
+    assert.equal(snap.mapId, mapId, `${label}: expected map ${mapId}, on ${snap.mapId}`);
+    const ok = snap.cursorCameraTarget == null && snap.nativeCursorInput?.key == null;
+    return { ok, value: snap, detail: JSON.stringify({ target: snap.cursorCameraTarget, key: snap.nativeCursorInput?.key }) };
+  }, { timeoutMs: 5_000, intervalMs: 50, describe: `${stage}: settled room input` });
   let prevCamera = null;
   let prevCursor = null;
   for (let i = 0; i < 80; i++) {
-    const snap = await needSnapshot(page, `${label}:nudge-${i}`);
-    assert.ok(snapshotIdle(snap), `${label}: room must be idle for camera nudge (wait=${snap.wait})`);
-    assert.equal(snap.mapId, mapId, `${label}: expected map ${mapId}, on ${snap.mapId}`);
+    const snap = await readSettled(`${label}:nudge-${i}`);
     const native = ending12NativeOf(snap, world);
     if (isEnding12Interior(native)) {
       ctx.record({ cameraNudge: label, steps: i, native, camera: { ...snap.camera } });
@@ -596,9 +612,7 @@ export async function ensureInteriorViewport(ctx, world, mapId, label) {
     if (far) await page.keyboard.up('Shift');
     await page.waitForTimeout(200);
   }
-  const snap = await needSnapshot(page, `${label}:nudge-final`);
-  assert.ok(snapshotIdle(snap), `${label}: room must be idle for camera nudge (wait=${snap.wait})`);
-  assert.equal(snap.mapId, mapId, `${label}: expected map ${mapId}, on ${snap.mapId}`);
+  const snap = await readSettled(`${label}:nudge-final`);
   const native = ending12NativeOf(snap, world);
   if (isEnding12Clickable(native)) {
     ctx.record({ cameraNudge: label, steps: 80, native, camera: { ...snap.camera }, capped: true });
@@ -707,44 +721,152 @@ export async function drainDialogueToSelect(ctx, label, { timeoutMs = 300000, in
   }
 }
 
-/** Real wall-break minigame 0 (90 genuine canvas button clicks, no cancel path). */
+/**
+ * Real wall-break minigame 0: the canonical native direction/Enter path
+ * observes each rendered hit (never rapid DOM clicks), then keeps the
+ * instruction/result/room-state assertions. Native ID0 has no cancel path.
+ */
 async function driveWallMini0(ctx, label) {
   const { page } = ctx;
   await requireMinigamePanel(ctx, label);
   const mgText = await minigameText(page);
   assert.match(mgText, /약한 벽을 망치로 부수고 탈출하라/, `${label}: wall instruction`);
   await minigameConfirm(ctx, `${label}:instructions`);
-  await poll(page, async () => {
-    const count = await page.evaluate(() => document.querySelectorAll('#panel-minigame .mg-grid.c2 > button').length);
-    if (count === 6) return { ok: true, value: true };
-    return { ok: false, detail: `wall buttons: ${count}` };
-  }, { timeoutMs: 30000, intervalMs: 100, describe: `${label} wall grid` });
-  const wallLabel = (idx) => page.evaluate((i) => (
-    document.querySelectorAll('#panel-minigame .mg-grid.c2 > button')[i]?.textContent ?? ''
-  ), idx);
-  for (let cell = 0; cell < 5; cell++) {
-    for (let hit = 0; hit < 15; hit++) {
-      await page.click(`#panel-minigame .mg-grid.c2 > button >> nth=${cell}`);
-    }
-    const cellText = await wallLabel(cell);
-    assert.match(cellText, /15\/15/, `${label}: wall ${cell + 1} broken (got: ${cellText})`);
-    ctx.record({ minigameWall: `${label}:${cell}`, text: cellText });
-  }
-  for (let hit = 0; hit < 14; hit++) {
-    await page.click('#panel-minigame .mg-grid.c2 > button >> nth=5');
-  }
-  const preText = await wallLabel(5);
-  assert.match(preText, /14\/15/, `${label}: wall 6 at 14 before final (got: ${preText})`);
-  await page.click('#panel-minigame .mg-grid.c2 > button >> nth=5');
-  const successText = await poll(page, async () => {
-    const text = await minigameText(page);
-    const grid = await page.evaluate(() => document.querySelectorAll('#panel-minigame .mg-grid.c2 > button').length);
-    if (/문을 발견했다/.test(text) && grid === 0) return { ok: true, value: text };
-    return { ok: false, detail: `mg-text: ${text} grid: ${grid}` };
-  }, { timeoutMs: 30000, intervalMs: 100, describe: `${label} wall success` });
+  const successText = await breakWallMini0(ctx, label);
   ctx.record({ caseStep: `${label}:wall-success`, text: successText });
   await minigameConfirm(ctx, `${label}:result`);
   await awaitMinigameClose(ctx, label);
+}
+
+/**
+ * Read-only native-contact aim for armed-item world clicks.
+ *
+ * The frozen route points are model hitTest targets; an armed item's icon
+ * collision rect can miss the same hotspot (or select an overlapping door)
+ * even when the raw point hit-tests the route event. The host's real click
+ * then dispatches nothing or the wrong event. Search nearby integer points in
+ * the live snapshot and keep the route world point unless (a) the route event
+ * still hit-tests and (b) the native contact hit is the same event. This
+ * chooses where to click; it never writes game/storage state or bypasses the
+ * browser input path.
+ */
+let nativeSceneAssets = null;
+function sceneAssets() {
+  if (nativeSceneAssets === null) {
+    const read = (name) => JSON.parse(readFileSync(
+      new URL(`../../public/assets/${name}.json`, import.meta.url), 'utf8',
+    ));
+    nativeSceneAssets = {
+      maps: new Map(read('maps').maps.map((map) => [map.id, map])),
+      sprites: new Map(read('sprites').sprites.map((sprite) => [sprite.name, sprite])),
+    };
+  }
+  return nativeSceneAssets;
+}
+
+function nativeContactTarget(snapshot, point, eventId) {
+  const { maps, sprites } = sceneAssets();
+  const map = maps.get(snapshot.mapId);
+  if (!map) return null;
+  const x = Math.round(point.x);
+  const y = Math.round(point.y);
+  const live = {
+    ...snapshot,
+    cursor: { ...snapshot.cursor, x, y },
+    useData: [...snapshot.useData],
+  };
+  const input = new NativeCursorInput();
+  input.visualMode = live.useData[0] >= 0 ? 'item' : 'examine';
+  try {
+    const hit = hitTest({ x: point.x, y: point.y }, live, map, sprites);
+    const contact = checkNativeCursorContact(input, live, map, sprites, { checkEdge: true });
+    return { hit, contact, x, y };
+  } catch {
+    return null;
+  }
+}
+
+/** The route point when native contact agrees, else the nearest agreeing point. */
+async function armedWorldPoint(ctx, label, world, eventId) {
+  const snap = await needSnapshot(ctx.page, `${label}:aim`);
+  if (!(Array.isArray(snap.useData) && snap.useData[0] >= 0)) return { ...world };
+  const direct = nativeContactTarget(snap, world, eventId);
+  if (direct?.hit?.eventId === eventId && direct?.contact?.hit?.eventId === eventId) {
+    return { ...world };
+  }
+  const originX = Math.round(world.x);
+  const originY = Math.round(world.y);
+  const dims = snap.viewport?.dims ?? { w: 0, h: 0 };
+  const candidates = [];
+  for (let dy = -24; dy <= 24; dy += 1) {
+    for (let dx = -24; dx <= 24; dx += 1) {
+      if (dx === 0 && dy === 0) continue;
+      const x = originX + dx;
+      const y = originY + dy;
+      if (x < 4 || y < 4 || x > dims.w - 10 || y > dims.h - 10) continue;
+      candidates.push({ x, y, distance: dx * dx + dy * dy });
+    }
+  }
+  candidates.sort((a, b) => a.distance - b.distance);
+  for (const candidate of candidates) {
+    const target = nativeContactTarget(snap, candidate, eventId);
+    if (target?.hit?.eventId === eventId && target?.contact?.hit?.eventId === eventId) {
+      ctx.record({
+        aimAdjust: label,
+        eventId,
+        from: { x: world.x, y: world.y },
+        to: { x: candidate.x, y: candidate.y },
+        contact: target.contact.hit,
+      });
+      return { x: candidate.x, y: candidate.y };
+    }
+  }
+  ctx.record({ aimAdjustFailed: label, eventId, from: { x: world.x, y: world.y } });
+  return { ...world };
+}
+
+/**
+ * Align the native cursor with the intended contact after a keyboard cursor
+ * drive. The 4px cursor tolerance can leave an armed item's icon rect just
+ * outside a narrow hotspot (map-7 door event 8 at cursor 340,149 -> contact
+ * null although the model point is 337.4,147.6). Search nearby integer
+ * points for a live contact that names the exact event, then move with real
+ * arrow keys one step at a time and re-observe until the contact matches.
+ * Keyboard-only; never writes state or bypasses the native contact check.
+ */
+async function alignCursorContact(ctx, eventId, label, { maxSteps = 8, radius = 12 } = {}) {
+  const { page } = ctx;
+  for (let step = 0; step < maxSteps; step++) {
+    const snap = await poll(page, async () => {
+      const live = await needSnapshot(page, `${label}:observe-${step}`);
+      assert.ok(snapshotIdle(live), `${label}: room must stay idle while aligning contact (wait=${live.wait})`);
+      const settled = live.cursorCameraTarget == null && live.nativeCursorInput?.key == null;
+      return { ok: settled, value: live, detail: JSON.stringify({ target: live.cursorCameraTarget, key: live.nativeCursorInput?.key }) };
+    }, { timeoutMs: 3_000, intervalMs: 50, describe: `${label}: contact input settle` });
+    const contact = snap.nativeCursorInput?.contact;
+    if (contact?.hit?.eventId === eventId) {
+      ctx.record({ cursorContact: label, eventId, hit: contact.hit, cursor: { ...snap.cursor }, steps: step });
+      return contact;
+    }
+    const cursor = snap.cursor ?? { x: 0, y: 0 };
+    let best = null;
+    for (let dy = -radius; dy <= radius; dy += 1) {
+      for (let dx = -radius; dx <= radius; dx += 1) {
+        if (dx === 0 && dy === 0) continue;
+        const target = nativeContactTarget(snap, { x: cursor.x + dx, y: cursor.y + dy }, eventId);
+        if (target?.hit?.eventId !== eventId || target?.contact?.hit?.eventId !== eventId) continue;
+        const distance = dx * dx + dy * dy;
+        if (!best || distance < best.distance) best = { dx, dy, distance };
+      }
+    }
+    assert.ok(best, `${label}: no nearby native-contact point for event ${eventId} at cursor ${cursor.x},${cursor.y}`);
+    const key = Math.abs(best.dx) >= Math.abs(best.dy)
+      ? (best.dx > 0 ? 'ArrowRight' : 'ArrowLeft')
+      : (best.dy > 0 ? 'ArrowDown' : 'ArrowUp');
+    await page.keyboard.press(key);
+    await page.waitForTimeout(200);
+  }
+  throw new Error(`${label}: cursor contact never hit event ${eventId}`);
 }
 
 /**
@@ -923,7 +1045,7 @@ export async function runFreshEnding12(ctx, { runFreshEnding1 } = {}) {
       }
       if (id === 2) {
         await requireMinigamePanel(ctx, label);
-        assert.match(await minigameText(page), /흩어진 블럭을 순서대로 배열하라/, `${label}: slide instruction`);
+        assert.match(await minigameText(page), /흩어진 블[록럭]을 순서대로 배열하라/, `${label}: slide instruction`);
         await minigameConfirm(ctx, `${label}:instructions`);
         await driveMini2Slide(ctx, label, { cells: [...ENDING12_MINI2_CELLS] });
         const settled = await driveToIdle(ctx, { label: `${label}:settle` });
@@ -951,7 +1073,7 @@ export async function runFreshEnding12(ctx, { runFreshEnding1 } = {}) {
         const edits = id === 4 ? [...ENDING12_MINI4_EDITS] : [...ENDING12_MINI6_EDITS];
         const answer = id === 4 ? [...ENDING12_MINI4_ANSWER] : [...ENDING12_MINI6_ANSWER];
         await requireMinigamePanel(ctx, label);
-        assert.match(await minigameText(page), /세자리 숫자로 된 암호를 입력하라/, `${label}: lock instruction`);
+        assert.match(await minigameText(page), /세 ?자리 숫자로 된 암호를 입력하라/, `${label}: lock instruction`);
         await minigameConfirm(ctx, `${label}:instructions`);
         await driveLockDigits(ctx, label, { edits, answer });
         const settled = await driveToIdle(ctx, { label: `${label}:settle` });
@@ -1047,6 +1169,7 @@ export async function runFreshEnding12(ctx, { runFreshEnding1 } = {}) {
           Math.abs(driven.cursor.x - step.world.x) <= 4 && Math.abs(driven.cursor.y - step.world.y) <= 4,
           `${label}: cursor within 4px of the proven point (at ${driven.cursor.x},${driven.cursor.y})`,
         );
+        await alignCursorContact(ctx, step.eventId, `${label}:contact`);
         const onTarget = await needSnapshot(page, `${label}:on-target`);
         const targetKey = snapKey(onTarget);
         await page.keyboard.press('Numpad5');
@@ -1089,7 +1212,8 @@ export async function runFreshEnding12(ctx, { runFreshEnding1 } = {}) {
       }
       if (step.wait === 'select') {
         assert.ok(step.select, `${label}: to-select step carries select identity`);
-        const choice = await investigateWorldToSelect(ctx, { mapId: step.mapId, world: { ...step.world }, eventId: step.eventId }, `${label}:to-select`);
+        const aim = await armedWorldPoint(ctx, `${label}:to-select`, step.world, step.eventId);
+        const choice = await investigateWorldToSelect(ctx, { mapId: step.mapId, world: aim, eventId: step.eventId }, `${label}:to-select`);
         mergeMapsSeen(mapsSeen, choice.mapsSeen);
         assert.equal(choice.stopped, 'select', `${label}: stops at the choice`);
         assert.ok(
@@ -1103,7 +1227,8 @@ export async function runFreshEnding12(ctx, { runFreshEnding1 } = {}) {
         continue;
       }
       if (step.pend && step.pend.type === 'minigame') {
-        const result = await investigateWorldLegal(ctx, { mapId: step.mapId, world: { ...step.world }, eventId: step.eventId, allowMinigame: true }, label);
+        const aim = await armedWorldPoint(ctx, `${label}:mini-entry`, step.world, step.eventId);
+        const result = await investigateWorldLegal(ctx, { mapId: step.mapId, world: aim, eventId: step.eventId, allowMinigame: true }, label);
         mergeMapsSeen(mapsSeen, result.mapsSeen);
         assert.equal(result.stopped, 'minigame', `${label}: stops at minigame handoff`);
         assert.deepEqual(result.snap.pendingRequest, step.pend, `${label}: pending minigame ${step.pend.id}`);
@@ -1114,7 +1239,8 @@ export async function runFreshEnding12(ctx, { runFreshEnding1 } = {}) {
         ctx.record({ caseStep: `minigame${step.pend.id}-entry`, via: result.via, mapsSeen: [...mapsSeen] });
         continue;
       }
-      const result = await investigateWorldLegal(ctx, { mapId: step.mapId, world: { ...step.world }, eventId: step.eventId, allowMinigame: false }, label);
+      const aim = await armedWorldPoint(ctx, `${label}:inspect`, step.world, step.eventId);
+      const result = await investigateWorldLegal(ctx, { mapId: step.mapId, world: aim, eventId: step.eventId, allowMinigame: false }, label);
       mergeMapsSeen(mapsSeen, result.mapsSeen);
       assert.equal(result.snap.mapId, step.after, `${label}: after map ${step.after}`);
       assert.deepEqual(tupleOf(result.snap), [...step.expUse], `${label}: useData after`);

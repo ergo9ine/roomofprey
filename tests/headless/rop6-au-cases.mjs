@@ -169,8 +169,8 @@ async function settle(R) {
 /** The ScreenRate twins from the staged form (read-only module import in the page, PP's screenRateCells). */
 async function screenRateCells(R) {
   return R(async () => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const srm = await import('/src/ui/rop6/screenrate.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const srm = await import('/src/packs/rop6/ui/screen-rate.js');
     const res = await fetch('/assets6/containers/gameui.png');
     const bytes = new Uint8Array(await res.arrayBuffer());
     const parsed = ftt.parseFttContainer(bytes, { name: 'gameui.png' });
@@ -352,8 +352,8 @@ const rop6AuUiScreens = {
       return b;
     };
     const geo = await R(async () => {
-      const o = await import('/src/ui/rop6/options.js');
-      const c = await import('/src/ui/rop6/collection.js');
+      const o = await import('/src/packs/rop6/ui/options.js');
+      const c = await import('/src/packs/rop6/ui/collection.js');
       return {
         gameRow0L: o.ROP6_OPTION_GAME_ROWS[0].touchL,
         tabNet: o.ROP6_OPTION_TABS[2].rect,
@@ -457,7 +457,7 @@ const rop6AuOptionVolumeReload = {
     await toHub(R);
     const h0 = await advancing(R, 'rop6-snd-bgm', 1200);
     assert.ok(h0.ok && near(h0.b.vol, 0.25), `hub music at 0.25 first (${JSON.stringify(h0.b)})`);
-    const geo = await R(async () => { const m = await import('/src/ui/rop6/options.js'); return { tab: m.ROP6_OPTION_TABS[1].rect, bgmL: m.ROP6_OPTION_SOUND_ROWS[0].touchL }; });
+    const geo = await R(async () => { const m = await import('/src/packs/rop6/ui/options.js'); return { tab: m.ROP6_OPTION_TABS[1].rect, bgmL: m.ROP6_OPTION_SOUND_ROWS[0].touchL }; });
     const c = (r) => [r.x + (r.w >> 1), r.y + (r.h >> 1)];
     await tapDesign(R, 58, 100, 700); // hub Options twin
     let s = await oracle(R);
@@ -775,7 +775,7 @@ const rop6AuVoiceDuck = {
 async function auEnterStagedBlock(R, base, block) {
   await R.page.goto(`${base}/?game=6`, { waitUntil: 'domcontentloaded' });
   await R(async (N) => {
-    const save = await import('/src/game/rop6/save.js');
+    const save = await import('/src/packs/rop6/core/save.js');
     try { localStorage.clear(); } catch (e) { /* noop */ }
     const gs = save.createRoP6GameSwitch({});
     gs.setCurEpisodeIdx(0);

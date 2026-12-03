@@ -156,8 +156,8 @@ export async function runRenderAudit(root, { measureSource = true } = {}) {
   const hashes = files.map((f) => sha(readFileSync(f)));
   const contract = readRenderContract(readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32'))), art = loadOriginalArt(root);
   const load = (file) => import(pathToFileURL(resolve(root, file)).href);
-  const [rules, painter, artContract] = await Promise.all(['src/game/rop3/minigames/index.js', 'src/render/rop3/minigame.js', 'src/game/rop3/minigames/contract.js'].map(load));
-  const host = extractGaugeHost(readFileSync(resolve(root, 'src/app.js'), 'utf8')), live = createRop3MiniHost(host, rules, painter, artContract);
+  const [rules, painter, artContract] = await Promise.all(['src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/render/minigame.js', 'src/packs/rop3/core/minigames/contract.js'].map(load));
+  const host = extractGaugeHost(readFileSync(resolve(root, 'src/packs/rop3/index.js'), 'utf8')), live = createRop3MiniHost(host, rules, painter, artContract);
   const checks = [], traces = [];
   const check = (id, scope) => {
     const row = { id, scope, cases: 0, mismatches: 0, fields: {}, samples: [] }; checks.push(row);

@@ -26,12 +26,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadRoP2Scenario, decodeRoP2Function } from '../../../src/game/rop2/scenario.js';
-import { parseRoP2ConditionChunk } from '../../../src/game/rop2/cond.js';
-import { ROP2_GEOMETRY, CONDITION_NAMES_ROP2 } from '../../../src/game/rop2/opcode.js';
+import { loadRoP2Scenario, decodeRoP2Function } from '../../../src/packs/rop2/core/scenario.js';
+import { parseRoP2ConditionChunk } from '../../../src/packs/rop2/core/cond.js';
+import { ROP2_GEOMETRY, CONDITION_NAMES_ROP2 } from '../../../src/packs/rop2/core/opcode.js';
 import { MAPS_FILE, ENDINGS_META_FILE } from './chain-paths.mjs';
 import { GUARD_SEMANTICS, toS8 } from './guards.mjs';
-import { vmHash } from './vm-hash.mjs';
+import { vmHash } from '../lib/vm-hash.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 export const s16 = (lo, hi) => { const u = lo | (hi << 8); return u > 32767 ? u - 65536 : u; };
@@ -529,7 +529,7 @@ const ids = fs.readdirSync(HERE)
 export function buildDoc() {
   return {
     note: 'VM-INDEPENDENT static invariants per ending (native scenario bytes + parsers only, NEVER a VM replay). Regenerate: npm run rop2:regen',
-    parserHash: vmHash(),
+    parserHash: vmHash('rop2'),
     endings: Object.fromEntries(ids.map((id) => [id, extractOne(id)])),
   };
 }

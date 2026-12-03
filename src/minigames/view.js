@@ -146,7 +146,6 @@ import {
   HUD_DECO_COUNT,
   HUD_DECO_Y,
   HUD_RULE_POS,
-  HUD_UI_RECORD,
 } from '../render/native-hud.js';
 import { breakMotion } from './constants.js';
 import {
@@ -158,10 +157,6 @@ import {
   controlTextFor,
   successTextFor,
   failureTextFor,
-  ORIGIN_MAPS,
-  DRY_CHECK_IDX,
-  SLATE_BASE_W,
-  SLATE_BASE_H,
 } from './index.js';
 
 const STYLE = [
@@ -497,7 +492,6 @@ export function mountMiniGame(container, deps = {}) {
   }
   container.append(shadow);
 
-  let paused = true;
   let exited = false;
   let nativeAckRetained = false;
   let nativeDryerInitialPaintAck = false;
@@ -508,7 +502,6 @@ export function mountMiniGame(container, deps = {}) {
   const nativeDryerPointerUps = new WeakSet();
   let nativeTimerResumePending = false;
   const publishTimerPause = (p) => {
-    paused = p;
     // S18-R32-03: the pack-1 APK shows no countdown-state sentence
     // (MiniGame_Render 0x54d88 draws cache/picture/sprites/popup/timer only,
     // with no text call), so pack 1 writes nothing here. Packs 2-6 keep it.
@@ -825,15 +818,19 @@ export function mountMiniGame(container, deps = {}) {
       // Approved ROP1-B143 (S20-02): the APK's _knlGrpCreateImagePNG 0x633b8 discards tRNS (0x63600-0x63628) and internalGrpCopyFrameBuffer 0x5f10c skips only 0xF81F; the port honours PNG tRNS alpha while keeping the 0xF81F magenta key transparent.
       const stripped = stripPngTrns(raw, { keepTrns: true }).bytes;
       const bitmap = await globalThis.createImageBitmap(new Blob([stripped], { type: 'image/png' }));
-      const out = doc.createElement('canvas');
-      out.width = bitmap.width;
-      out.height = bitmap.height;
-      const ctx = out.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(bitmap, 0, 0);
-      const fr = ctx.getImageData(0, 0, out.width, out.height);
-      applyPngColorkey(fr.data, { preserveAlpha: true });
-      ctx.putImageData(fr, 0, 0);
-      return out;
+      try {
+        const out = doc.createElement('canvas');
+        out.width = bitmap.width;
+        out.height = bitmap.height;
+        const ctx = out.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(bitmap, 0, 0);
+        const fr = ctx.getImageData(0, 0, out.width, out.height);
+        applyPngColorkey(fr.data, { preserveAlpha: true });
+        ctx.putImageData(fr, 0, 0);
+        return out;
+      } finally {
+        try { bitmap?.close?.(); } catch { /* already closed */ }
+      }
     })();
   }
 
@@ -870,12 +867,16 @@ export function mountMiniGame(container, deps = {}) {
         // Approved ROP1-B142 (S20-01): the APK's GM_LoadImageResID 0x40d18 + GM_DrawImageMirrorClip565 0x467dc treat every 0x0000 palette word as transparent; the port restores genuine 0x0000 entries to opaque black while keeping the first 0xF81F key transparent.
         const fixed = restorePackedOpaqueBlack(raw).bytes;
         const bitmap = await globalThis.createImageBitmap(new Blob([fixed], { type: 'image/png' }));
-        const out = doc.createElement('canvas');
-        out.width = bitmap.width;
-        out.height = bitmap.height;
-        const ctx = out.getContext('2d', { willReadFrequently: true });
-        ctx.drawImage(bitmap, 0, 0);
-        return out;
+        try {
+          const out = doc.createElement('canvas');
+          out.width = bitmap.width;
+          out.height = bitmap.height;
+          const ctx = out.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(bitmap, 0, 0);
+          return out;
+        } finally {
+          try { bitmap?.close?.(); } catch { /* already closed */ }
+        }
       })();
     }
     return loadKeyedImage(url);
@@ -1211,7 +1212,6 @@ export function mountMiniGame(container, deps = {}) {
     const nativePuzzleCell = ctl.nativeKeyRender && session.id === 2;
     const nativeDryerCell = ctl.nativeDryerInput;
     const nativePointCell = nativeLockCell || nativeSlateCell || nativePuzzleCell || nativeDryerCell;
-    let pendingNativePointerClick = false;
     let lastPointerDownAdmitted = true;
     // onTap cells track too: their DOWN occupies a gesture slot (their UP
     // untracks at the shadow listener), so a dropped DOWN's click is dead.
@@ -1244,16 +1244,13 @@ export function mountMiniGame(container, deps = {}) {
           // Approved ROP1-B326 (S24-01): the hold belongs to this pointer (missing pointerId is 1, as in the gesture gate).
           if (p) safe(() => ctl.queueNativeDryerPoint(p, event.pointerId ?? 1));
         } else if (nativeLockCell) {
-          pendingNativePointerClick = true;
           const p = pointFromFrameEvent(event);
           // Approved ROP1-B326 (S24-01): the hold belongs to this pointer (missing pointerId is 1, as in the gesture gate).
           if (p) safe(() => ctl.queueNativeLockPoint(p, event.pointerId ?? 1));
         } else if (nativeSlateCell) {
-          pendingNativePointerClick = true;
           const p = pointFromFrameEvent(event);
           if (p) safe(() => ctl.queueNativeSlatePoint(p));
         } else if (nativePuzzleCell) {
-          pendingNativePointerClick = true;
           const p = pointFromFrameEvent(event);
           if (p) safe(() => ctl.queueNativePuzzlePoint(p));
         } else if (onDown) safe(onDown);
@@ -1274,7 +1271,6 @@ export function mountMiniGame(container, deps = {}) {
           // activate a native point cell. Trailing clicks from dismissing a popup
           // or re-laying out cells under the finger are ignored; detail 0 remains
           // the independent keyboard/programmatic accessibility activation.
-          pendingNativePointerClick = false;
           if (isPack1PointerClick(event)) return;
         } else if (nowClock() - lastPointerDownAt < 750) return;
         safe(onTap);
@@ -1298,7 +1294,6 @@ export function mountMiniGame(container, deps = {}) {
       b.addEventListener('pointercancel', () => {
         safe(() => {
           if (nativeLockCell) {
-            pendingNativePointerClick = false;
             ctl.releaseNativeLockPoint(); return;
           }
           if (hold && hold.onCancel) hold.onCancel();
@@ -2130,15 +2125,6 @@ export function mountMiniGame(container, deps = {}) {
       st.loading = false;
       note.textContent = `원본 벽 그림을 불러오지 못했습니다: ${err.message}`;
     });
-  }
-
-  /**
-   * Native PNG path (renderer.js loadImage rule): fetch bytes, discard tRNS
-   * before decode, then apply the RGB565 magenta key. Packed-origin art
-   * keeps its extracted alpha via the plain Image loader instead.
-   */
-  function loadWallPngImage(url) {
-    return loadPngImage(url);
   }
 
   /** Cached full-screen background: 12 bands + dimmed crop + outer + border.

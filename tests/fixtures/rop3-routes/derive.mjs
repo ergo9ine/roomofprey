@@ -251,7 +251,7 @@ export function terminalGateOk(sceneId, funcChunk, banks) {
  *
  *  1. IN-ENGINE TRANSITION = op61, not op46. RoP3's deferred scene change is
  *     `op61 DEFERRED MAP: strh (u8 operand) -> _mapToLoad`
- *     (`src/game/rop3/vm-rop3.js` case 61, `DEFERRED MAP _mapToLoad @0x4af40`,
+ *     (`src/packs/rop3/core/vm.js` case 61, `DEFERRED MAP _mapToLoad @0x4af40`,
  *     the note there says it reuses RoP2's op46 machinery verbatim): the func
  *     stores the pending map, emits `{type:'transition', via:'op61'}`, and
  *     `postDrain` enters it. A step whose bank.mapId changes with no `enter`

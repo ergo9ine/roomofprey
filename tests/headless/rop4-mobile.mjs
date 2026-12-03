@@ -43,15 +43,7 @@ import {
 // geometry is the app's OWN parametric model (DrawSelect @0x85f54 bands) —
 // imported READ-ONLY to aim a REAL touch gesture; the answer itself stays
 // product-side (commitSelect4/releaseSelect4 in the tap handler).
-import { rop4SelectOrigin, resolveRoP4SelectSlot } from '../../src/render/rop4/dialogue.js';
-// [p4-M1] Read-only host-chrome constant for the item-popup dismiss bar
-// (geometry UNKNOWN natively, so the port's own bar is the deterministic
-// dismiss rect — the release chain hit-tests `itemPopupHitAt` against the
-// same constant; aiming the real touch at its centre answers it).
-// [p4-M1] Read-only overlay layout for the system-menu case: the character
-// menu's comp-12 cell rect (from the committed blob rects) aims the REAL
-// touch that runs SelectMenu(6,1) @0x97614 -> the state-4 panel.
-import { layoutCharacterMenu4 } from '../../src/render/rop4/charactermenu.js';
+import { rop4SelectOrigin, resolveRoP4SelectSlot } from '../../src/packs/rop4/render/dialogue.js';
 
 /** Phone profile verbatim (packs 2/3 parity): 390x844, dsf 3, mobile+touch. */
 export const MOBILE_CONTEXT_OPTIONS = {
@@ -1332,8 +1324,10 @@ const rop4MobileSelectTimerHold = {
  * drain published `play:0`, the surviving tail voice's staged bytes crossed
  * the network, and a case-installed (test-only) observer logged both
  * one-shot nodes with their staged srcs, `loop === false` and full gain —
- * the survivor rendered (`playing` fired), the cut voice never did
- * (last-wins, by mechanism) — observation only, never a product mock.
+ * the survivor rendered (`playing` fired), the superseded `df1650_0` voice
+ * was cleanly released/detached, and at most one SFX voice lived in the
+ * DOM at every instant (single-voice last-wins) — observation only, never a
+ * product mock.
  *
  * Background behaviour (recorded open decision — described, not decided):
  * the case dispatches `pagehide` (the unconditional `onAppHidden` path) and
@@ -1359,13 +1353,15 @@ const rop4MobileAudioBgm = {
     // buffer BEFORE any navigation so the network proof reads real bytes.
     await page.addInitScript(() => {
       try { performance.setResourceTimingBufferSize(4000); } catch { /* hint only */ }
-      // [p4-M1] Test-only observer (never product code): the last-wins SFX
-      // arm (`SM_StopEffectSound @0xc9514` before every `SM_PlayEffSound`)
-      // releases the cut voice — `el.removeAttribute('src')` + `el.remove()`
-      // — INSIDE the same synchronous drain that created it, so the async
-      // MutationObserver sees the detached element with its src already
-      // stripped. Stamp the construction src on the instance so the cut
-      // voice (`df1650_0`, sfx byte 32) stays identifiable post-release.
+      // [p4-M1] Test-only observer (never product code): under real-time
+      // `TickEvent` audio pacing (`rop4OpeningTimed` + `drainRoP4Audio`),
+      // `df1650_0` (sfx byte 32, step 112) precedes `df1625_0` (step 138) by
+      // ~26 frames (~858ms+), while later SFX cuts can also release inside a
+      // single drain; either way `SM_StopEffectSound @0xc9514` / `onended`
+      // calls `release(el)` (`removeAttribute('src')` + `remove()`) before
+      // any successor plays so at most one SFX voice lives in the DOM. Stamp
+      // the construction src on the instance so cut voices stay identifiable
+      // after `src` stripping.
       try {
         const NativeAudio = window.Audio;
         function Rop4ObservedAudio(src) {
@@ -1391,20 +1387,26 @@ const rop4MobileAudioBgm = {
     }, { timeoutMs: 45000, intervalMs: 100, describe: 'rop4 mobile audio: game 4 title' });
 
     // Test-only observer (never product code): log every pack-4 audio node
-    // added from here on — creation with staged src, loop/gain state, and
-    // whether media actually rendered (`playing` fired).
+    // added from here on — creation with staged src, loop/gain state,
+    // playback (`playing` fired), clean release (`removedNodes` / detached /
+    // stripped `src`), and peak live SFX count across every DOM mutation.
     await page.evaluate(() => {
       window.__rop4MobileAudioLog = [];
+      window.__rop4SfxMap = new Map();
+      window.__rop4MobileMaxLiveSfx = document.querySelectorAll('audio[data-rop4="sfx"]').length;
       const log = window.__rop4MobileAudioLog;
+      const sfxMap = window.__rop4SfxMap;
       const note = (el, phase) => {
-        let entry = log.find((e) => e.el === el);
+        let entry = sfxMap.get(el) ?? log.find((e) => e.el === el);
         if (!entry) {
           entry = {
             el, kind: el.getAttribute('data-rop4') ?? null,
             src: el.__rop4Src ?? el.getAttribute('src') ?? el.src ?? null,
             loop: null, volume: null, muted: null, playing: false, error: null,
+            released: !el.isConnected || !el.getAttribute('src'),
           };
           log.push(entry);
+          if (entry.kind === 'sfx') sfxMap.set(el, entry);
         }
         try { entry.loop = el.loop ?? null; } catch { /* hint only */ }
         try { entry.volume = el.volume ?? null; } catch { /* hint only */ }
@@ -1412,7 +1414,14 @@ const rop4MobileAudioBgm = {
         entry.phase = phase;
         return entry;
       };
+      const markReleased = (el) => {
+        const entry = sfxMap.get(el);
+        if (!entry) return;
+        entry.released = true;
+        entry.phase = 'released';
+      };
       const watch = (el) => {
+        if (sfxMap.has(el) || log.some((e) => e.el === el)) return;
         const entry = note(el, 'added');
         el.addEventListener('playing', () => { entry.playing = true; }, { once: true });
         el.addEventListener('error', () => {
@@ -1422,11 +1431,33 @@ const rop4MobileAudioBgm = {
       for (const el of document.querySelectorAll('audio[data-rop4]')) watch(el);
       new MutationObserver((mutations) => {
         for (const m of mutations) {
-          for (const node of m.addedNodes) {
-            if (node && node.tagName === 'AUDIO' && node.hasAttribute('data-rop4')) watch(node);
+          if (m.type === 'childList') {
+            for (const node of m.addedNodes) {
+              if (node && node.tagName === 'AUDIO' && node.hasAttribute('data-rop4')) watch(node);
+            }
+            for (const node of m.removedNodes) {
+              if (node && node.tagName === 'AUDIO') markReleased(node);
+            }
+          } else if (m.type === 'attributes' && m.attributeName === 'src') {
+            const target = m.target;
+            if (target && target.tagName === 'AUDIO' && !target.getAttribute('src')) {
+              markReleased(target);
+            }
           }
+          window.__rop4MobileMaxLiveSfx = Math.max(
+            window.__rop4MobileMaxLiveSfx ?? 0,
+            document.querySelectorAll('audio[data-rop4="sfx"]').length,
+          );
         }
-      }).observe(document.documentElement, { childList: true, subtree: true });
+        for (const [el, entry] of sfxMap) {
+          if (!el.isConnected || !el.getAttribute('src')) entry.released = true;
+        }
+      }).observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['src'],
+      });
     });
 
     // Boot by real touch through the shared helper path (splash -> menu ->
@@ -1503,12 +1534,12 @@ const rop4MobileAudioBgm = {
 
     // (3) Network proof: >= 2 /assets4/audio/*.ogg requests (BGM + the
     // surviving SFX tail) with transferred bytes, both staged URLs among
-    // them. The cut sfx-32 voice fetches nothing by mechanism: the native
-    // last-wins effect arm (`SM_StopEffectSound @0xc9514` before every
-    // `SM_PlayEffSound @0xc9444`) releases its element inside the same
-    // synchronous drain, aborting the fetch pre-flight — so no network
-    // claim is made for the cut voice (a case that demanded it would sample
-    // the wrong instant, the RoP2 lesson).
+    // them. Under real-time `TickEvent` pacing (`rop4OpeningTimed`),
+    // `df1650_0` (step 112) and `df1625_0` (step 138) sit ~26 frames apart,
+    // so `df1650_0` may fetch and render before being superseded; single-
+    // voice last-wins (`SM_StopEffectSound @0xc9514` before every
+    // `SM_PlayEffSound @0xc9444`) still guarantees clean release and at
+    // most one live SFX node at every instant (asserted in step 7).
     const net = await poll(page, async () => {
       const entries = await page.evaluate(([bgmSrc, tailSrc]) => performance.getEntriesByType('resource')
         .filter((e) => String(e.name).includes('/assets4/audio/'))
@@ -1615,9 +1646,11 @@ const rop4MobileAudioBgm = {
 
     // (7) SFX voices: the observer logged the surviving one-shot tail with
     // the staged tail src, the effect-arm loop = 0, full gain — and media
-    // rendered. The cut sfx-32 voice was likewise created with its staged
-    // src and loop = 0 but never rendered: last-wins, never overlapping
-    // (the native `@0xc9614` arm stops the slot before every play).
+    // rendered. Under real-time `TickEvent` audio pacing, the earlier
+    // `df1650_0` (sfx-32) voice was likewise created with its staged src,
+    // loop = 0, and full gain, then cleanly released/detached when
+    // superseded (or on ended) — never leaking and never overlapping
+    // (`maxLiveSfx <= 1` and current live `<= 1` via `SM_StopEffectSound @0xc9514`).
     const sfxSeen = await poll(page, async () => {
       const st = await page.evaluate((src) => {
         const log = window.__rop4MobileAudioLog ?? [];
@@ -1635,14 +1668,25 @@ const rop4MobileAudioBgm = {
     const sfxCut = await page.evaluate((src) => {
       const log = window.__rop4MobileAudioLog ?? [];
       const hit = log.find((e) => e.kind === 'sfx' && String(e.src ?? '').endsWith(src));
+      const liveSfx = document.querySelectorAll('audio[data-rop4="sfx"]').length;
+      const maxLiveSfx = window.__rop4MobileMaxLiveSfx ?? null;
       return hit
-        ? { found: true, loop: hit.loop, volume: hit.volume, muted: hit.muted, playing: hit.playing, error: hit.error }
-        : { found: false };
+        ? {
+          found: true, loop: hit.loop, volume: hit.volume, muted: hit.muted,
+          playing: hit.playing, released: hit.released === true, error: hit.error,
+          liveSfx, maxLiveSfx,
+        }
+        : { found: false, liveSfx, maxLiveSfx };
     }, want.sfxSrc);
     assert.equal(sfxCut.found, true, 'the cut sfx-32 voice was still created with its staged src (cut, never skipped)');
     assert.equal(sfxCut.loop, false, 'the cut voice carried the effect-arm loop = 0');
     assert.equal(sfxCut.volume, 1, 'the cut voice carried full gain');
-    assert.equal(sfxCut.playing, false, 'the cut voice never rendered: last-wins released it before playback');
+    assert.equal(sfxCut.error, null, `no cut SFX media error (${sfxCut.error ?? 'ok'})`);
+    assert.equal(sfxCut.released, true, 'the prior df1650_0 SFX voice was cleanly released/detached when superseded');
+    assert.ok(Number.isInteger(sfxCut.maxLiveSfx) && sfxCut.maxLiveSfx <= 1,
+      `single SFX voice non-overlap across opening history (maxLiveSfx=${sfxCut.maxLiveSfx})`);
+    assert.ok(Number.isInteger(sfxCut.liveSfx) && sfxCut.liveSfx <= 1,
+      `at most one live SFX element remains in the DOM (liveSfx=${sfxCut.liveSfx})`);
     ctx.record({ rop4MobileSfxSeen: sfxSeen, rop4MobileSfxCut: sfxCut });
 
     // (8) Backgrounded tab — [rop4-parity-saves] the activity pause hands the CURRENT frame its Pause virtual

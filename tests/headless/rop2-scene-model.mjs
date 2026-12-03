@@ -32,10 +32,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadRoP2Scenario } from '../../src/game/rop2/scenario.js';
-import { RoP2GameSession } from '../../src/game/rop2/vm-rop2.js';
+import { loadRoP2Scenario } from '../../src/packs/rop2/core/scenario.js';
+import { RoP2GameSession } from '../../src/packs/rop2/core/vm.js';
 import { ROP2_PACK } from '../../src/game/registry.js';
-import { loadRoP2Content } from '../../src/resources/rop2/catalogs2.js';
+import { loadRoP2Content } from '../../src/packs/rop2/resources/catalogs.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const MAPS_PATH = path.join(ROOT, 'public', 'assets2', 'maps.json');

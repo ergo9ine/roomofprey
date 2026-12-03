@@ -104,7 +104,8 @@ def main():
             calls += 1
         info['calls'] = calls
         print(info)
-    json.dump({'generator': 'tools/rop-audit/rop4-ui-sprites-cpu.py', 'cases': cases}, open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump({'generator': 'tools/rop-audit/rop4-ui-sprites-cpu.py', 'cases': cases}, _f, separators=(',', ':'))
     print(len(cases), 'cases ->', OUT, os.path.getsize(OUT))
 
 

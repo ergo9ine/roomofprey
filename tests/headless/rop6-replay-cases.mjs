@@ -27,7 +27,7 @@ import {
   createToucher, installAssets6Shim, parseHits, TK_SLOW,
   MOBILE_CONTEXT_OPTIONS, LANDSCAPE_CONTEXT_OPTIONS, DESKTOP_CONTEXT_OPTIONS,
 } from './lib/rop6-touch.mjs';
-import { rop6SaveSlotView } from '../../src/game/rop6/save.js';
+import { rop6SaveSlotView } from '../../src/packs/rop6/core/save.js';
 
 export { MOBILE_CONTEXT_OPTIONS, LANDSCAPE_CONTEXT_OPTIONS, DESKTOP_CONTEXT_OPTIONS };
 
@@ -146,8 +146,8 @@ async function bootFresh(page, base, query) {
 
 async function screenRateCells(page) {
   return page.evaluate(async () => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const srm = await import('/src/ui/rop6/screenrate.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const srm = await import('/src/packs/rop6/ui/screen-rate.js');
     const res = await fetch('/assets6/containers/gameui.png');
     const bytes = new Uint8Array(await res.arrayBuffer());
     const parsed = ftt.parseFttContainer(bytes, { name: 'gameui.png' });
@@ -776,9 +776,9 @@ const rop6ReplayLandscape = mapFourPlanCase(
  *  kind and the win/lose script numbers decoded by the game's own roP6QteSpec. */
 async function qteSites() {
   const root = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
-  const lz = await import('../../src/game/rop5/lzma.js');
-  const sc = await import('../../src/game/rop6/script.js');
-  const qte = await import('../../src/render/rop6/qte.js');
+  const lz = await import('../../src/platform/primitives/lzma.js');
+  const sc = await import('../../src/packs/rop6/core/script.js');
+  const qte = await import('../../src/packs/rop6/core/minigames/qte.js');
   const bytes = new Uint8Array(fs.readFileSync(path.join(root, 'public', 'assets6', 'blobs', 'script000.png', 'container.bin')));
   const decoded = sc.parseRoP6ScriptFile(bytes, { decompress: (p) => lz.decompressLzmaAlone(p) });
   const rows = [];
@@ -1303,11 +1303,15 @@ const FGR_NEWGAME_S12_UNREADABLE = ['153>357:[]', '357>358:[22]', '381>385:[25]'
 /** [FGR] Named ladder unreadables (same fail-closed rule as New Game: the list must EXACTLY equal the run's
  *  observed unverified set — any new unreadable fails). Each span was verified quiet-free from the PLAN (the
  *  hands open only at a quiet frontier — the talk window eats taps mid-dialogue, so no touch can read them):
- *  s30's [74] spans 16 text/qte steps; s72's [194] a single itempop step; s70's six spans are itempop/text-only,
- *  and s70's 101>end:[] is the last-claim rule (verifyLastClaim needs a read at/after the last declaration;
- *  the plan ends mid-talk at step 131, so no touch can take it). */
+ *  s30's [74] spans 16 text/qte steps and 180>end:[] spans steps 180..486 with zero quiet frontiers before
+ *  step 487's episode-1 ending block 68012 transitions rop6State out of 'play'; s62's 158>end:[162] is the
+ *  last-claim rule (step 159 already read [162], and closing step 197's chapter-clear printpopup transitions
+ *  rop6State out of 'play' to the main menu, where no field HUD ItemBut exists); s72's [194] a single itempop
+ *  step; s70's six spans are itempop/text-only, and s70's 101>end:[] is the last-claim rule (verifyLastClaim
+ *  needs a read at/after the last declaration; the plan ends mid-talk at step 131, so no touch can take it). */
 const FGR_LADDER_UNREADABLE = {
-  s30: ['164>180:[74]'],
+  s30: ['164>180:[74]', '180>end:[]'],
+  s62: ['158>end:[162]'],
   s70: ['29>30:[182,184]', '47>52:[184,185]', '54>59:[188]', '71>72:[188,186,189,190]', '73>78:[186]', '80>85:[]', '101>end:[]'],
   s72: ['1038>1039:[194]'],
 };
@@ -1401,7 +1405,7 @@ function loadLadderFixture() {
  *  plan's first-step map). Returns { skipped }. */
 async function mintLadderStore(page, store, row, epi, freshMap = null) {
   return page.evaluate(async ({ solverStore, goalRow, goalEpi, entryMap }) => {
-    const save = await import('/src/game/rop6/save.js');
+    const save = await import('/src/packs/rop6/core/save.js');
     const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
     const decode = (v) => {
       if (v && typeof v === 'object' && typeof v.b64 === 'string' && typeof v.$ta === 'string') {
@@ -1547,7 +1551,8 @@ const rop6ReplayLadder = {
     assert.deepEqual(T.errors, [], 'no toucher page errors');
     // [p6-FGR] the per-sample table rides the assert message: a throw loses the return value, the message survives.
     const table = Object.keys(out).map((k) => `${k}:${out[k].blocked ? `blocked-${out[k].blocked}` : (out[k].failed ? 'FAILED' : `green-${out[k].steps}steps-${out[k].entryBlock}`)}`).join(' ');
-    assert.deepEqual(failed, {}, `every playable ladder sample replays (${Object.keys(out).filter((k) => out[k].blocked).length} blocked by hand-off) [${table}]`);
+    assert.equal(Object.keys(out).filter((k) => out[k].blocked).length, 0, `zero blocked ladder samples [${table}]`);
+    assert.deepEqual(failed, {}, `every playable ladder sample replays (0 blocked) [${table}]`);
     return { coverage: cov([...maps].sort((a, b) => a - b), 'rop6-replay-ladder-sampled'), samples: out };
   },
 };

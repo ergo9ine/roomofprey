@@ -115,20 +115,26 @@ export async function createS14Browser() {
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
       let release = () => {};
-      if (options.holdImages || options.holdRecord) {
-        const barrier = new Promise(resolve => { release = resolve; });
-        const manifest = loadManifest(JSON.parse(await readFile(path.join(root, 'public/assets/manifest.json'), 'utf8')));
-        const held = options.holdRecord
-          ? new Set(groupChildren(manifest, options.holdRecord).map(item => new URL(item.src, 'http://localhost').pathname)) : null;
-        await page.route('**/assets/images/**', async route => {
-          if (!held || held.has(new URL(route.request().url()).pathname)) await barrier;
-          await route.continue();
-        });
+      try {
+        if (options.holdImages || options.holdRecord) {
+          const barrier = new Promise(resolve => { release = resolve; });
+          const manifest = loadManifest(JSON.parse(await readFile(path.join(root, 'public/assets/manifest.json'), 'utf8')));
+          const held = options.holdRecord
+            ? new Set(groupChildren(manifest, options.holdRecord).map(item => new URL(item.src, 'http://localhost').pathname)) : null;
+          await page.route('**/assets/images/**', async route => {
+            if (!held || held.has(new URL(route.request().url()).pathname)) await barrier;
+            await route.continue();
+          });
+        }
+        await page.goto(`http://127.0.0.1:${server.address().port}/?id=${id}&native=${options.native !== false}&timer=${options.holdTimer ? 'deferred' : ''}&shared=${options.sharedGesture ? '1' : ''}`, { waitUntil: 'domcontentloaded' });
+        await page.waitForFunction(() => window.s14?.ready);
+        if (!options.holdImages && !options.holdRecord) await page.waitForLoadState('networkidle');
+        return { page, errors, release, async close() { release(); await page.close(); } };
+      } catch (error) {
+        release();
+        await page.close().catch(() => {});
+        throw error;
       }
-      await page.goto(`http://127.0.0.1:${server.address().port}/?id=${id}&native=${options.native !== false}&timer=${options.holdTimer ? 'deferred' : ''}&shared=${options.sharedGesture ? '1' : ''}`, { waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(() => window.s14?.ready);
-      if (!options.holdImages && !options.holdRecord) await page.waitForLoadState('networkidle');
-      return { page, errors, release, async close() { release(); await page.close(); } };
     },
     async close() { await browser.close(); await new Promise(resolve => server.close(resolve)); },
   };

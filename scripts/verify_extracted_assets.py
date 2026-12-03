@@ -16,38 +16,45 @@ import re
 import stat
 import struct
 import sys
+from collections.abc import Iterable, Sequence
 from pathlib import Path
+from typing import Any, NoReturn, Protocol
 
 
 FORMAT = "roomofprey-extracted-reference-v1"
 SHA256 = re.compile(r"[0-9a-f]{64}\Z")
 CHUNK_BYTES = 1024 * 1024
+_U32X2_LE = struct.Struct("<II")
+
+
+class _HashUpdater(Protocol):
+    def update(self, data: bytes, /) -> None: ...
 
 
 class VerificationError(ValueError):
     """The manifest or an extracted file failed verification."""
 
 
-def require_object(value, label: str) -> dict:
+def require_object(value: Any, label: str) -> dict[str, Any]:
     if not isinstance(value, dict):
         raise VerificationError(f"{label}: expected an object")
     return value
 
 
-def require_int(value, label: str, maximum: int | None = None) -> int:
+def require_int(value: Any, label: str, maximum: int | None = None) -> int:
     if type(value) is not int or value < 0 or (maximum is not None and value > maximum):
         raise VerificationError(f"{label}: expected a nonnegative integer"
                                 + (f" <= {maximum}" if maximum is not None else ""))
     return value
 
 
-def require_string(value, label: str) -> str:
+def require_string(value: Any, label: str) -> str:
     if not isinstance(value, str) or not value:
         raise VerificationError(f"{label}: expected a nonempty string")
     return value
 
 
-def pin(value, label: str) -> tuple[int, str]:
+def pin(value: Any, label: str) -> tuple[int, str]:
     value = require_object(value, label)
     size = require_int(value.get("bytes"), f"{label}.bytes")
     digest = value.get("sha256")
@@ -56,7 +63,7 @@ def pin(value, label: str) -> tuple[int, str]:
     return size, digest
 
 
-def path_parts(value, label: str) -> tuple[str, ...]:
+def path_parts(value: Any, label: str) -> tuple[str, ...]:
     """Accept canonical, portable relative paths without silently normalizing."""
     value = require_string(value, label)
     parts = tuple(value.split("/"))
@@ -85,8 +92,8 @@ def checked_path(root: Path, relative: str, label: str, directory: bool = False)
     return path
 
 
-def no_duplicate_keys(pairs):
-    result = {}
+def no_duplicate_keys(pairs: Iterable[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
     for key, value in pairs:
         if key in result:
             raise VerificationError(f"manifest: duplicate JSON key {key!r}")
@@ -97,7 +104,7 @@ def no_duplicate_keys(pairs):
 class FileCache:
     """Cache fingerprints shared by originals, duplicate ZIP entries and runtime."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.values: dict[Path, tuple[int, str]] = {}
         self.signatures: dict[Path, tuple[int, ...]] = {}
         self.reads = 0
@@ -109,7 +116,7 @@ class FileCache:
             raise VerificationError(f"not a regular file (symlink rejected): {path}")
         return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
-    def fingerprint(self, path: Path, container=None) -> tuple[int, str]:
+    def fingerprint(self, path: Path, container: _HashUpdater | None = None) -> tuple[int, str]:
         previous = self.values.get(path)
         before = self.signature(path)
         if (previous is not None and container is None
@@ -136,7 +143,7 @@ class FileCache:
         return result
 
     def verify(self, path: Path, expected: tuple[int, str], label: str,
-               container=None) -> None:
+               container: _HashUpdater | None = None) -> None:
         actual = self.fingerprint(path, container)
         if actual != expected:
             raise VerificationError(f"{label}: size/SHA256 mismatch: {path}")
@@ -145,7 +152,7 @@ class FileCache:
 def tree_files(root: Path) -> set[str]:
     result = set()
 
-    def fail(error):
+    def fail(error: OSError) -> NoReturn:
         raise VerificationError(f"runtime tree: {error}") from error
 
     for directory, directories, files in os.walk(root, followlinks=False, onerror=fail):
@@ -162,7 +169,7 @@ def tree_files(root: Path) -> set[str]:
     return result
 
 
-def verify_game(root: Path, game: int, cache: FileCache | None = None) -> dict:
+def verify_game(root: Path, game: int, cache: FileCache | None = None) -> dict[str, Any]:
     if type(game) is not int or game not in range(1, 7):
         raise VerificationError("game must be an integer from 1 to 6")
     root = Path(root).resolve(strict=True)
@@ -229,7 +236,7 @@ def verify_game(root: Path, game: int, cache: FileCache | None = None) -> dict:
                 raise VerificationError(f"{label}.headerOffset: VFS header offset mismatch")
             name_hash = require_int(entry.get("nameHash"), f"{label}.nameHash", 0xFFFFFFFF)
             require_int(expected[0], f"{label}.bytes", 0xFFFFFFFF)
-            container_hash.update(struct.pack("<II", name_hash, expected[0]))
+            container_hash.update(_U32X2_LE.pack(name_hash, expected[0]))
             container_bytes += 8 + expected[0]
         path = checked_path(root, relative, f"{label}.path")
         cache.verify(path, expected, label, container_hash)
@@ -257,7 +264,7 @@ def verify_game(root: Path, game: int, cache: FileCache | None = None) -> dict:
             "vfs_reconstructed": container_hash is not None}
 
 
-def main(argv=None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0],
         epilog="APK hashes are recorded provenance. Games 5-6 verify all entry payloads; "
                "ZIP metadata was not retained, so the archive hash is not reconstructed.")

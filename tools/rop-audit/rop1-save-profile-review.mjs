@@ -147,7 +147,7 @@ export function compareSaveProfiles(seed, ids, native) {
   const expectedWatch = [], expectedStorage = [{ op: 'read', name: 'ot', size: 10 }, { op: 'write', name: 'ot', size: 10 }];
   const profileWrite = () => { expectedWatch.push({ name: 'OptionMenu_SaveFile' }, { name: 'MX_desEncrypt', size: 10 }); expectedStorage.push({ op: 'write', name: 'ot', size: 10 }); };
   const rows = ids.map((id, i) => {
-    profileWrite(); for (const _id of endingIds(seed.profile.endings)) profileWrite();
+    profileWrite(); for (let k = 0; k < endingIds(seed.profile.endings).length; k += 1) profileWrite();
     expectedWatch.push({ name: 'GameData_SaveGame' }, { name: 'MX_desEncrypt', size: 276 }); expectedStorage.push({ op: 'write', name: 'xk', size: 276 });
     if (!endingIds(seed.profile.endings).includes(id)) profileWrite();
     expectedWatch.push({ name: 'GameData_LoadGame' }, { name: 'MX_desDecrypt', size: 276 }, { name: 'MX_desDecrypt', size: 10 });

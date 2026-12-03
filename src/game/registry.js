@@ -1,3 +1,4 @@
+// @ts-check
 /** GAME-PACK registry: one descriptor per playable series entry (see
  * docs/MULTI_GAME.md).
  *
@@ -12,10 +13,10 @@
  *
  * Import discipline (cycle guard): this module may import pure constant
  * sources (script.js, profile.js, maps.js, minigames/constants.js, the
- * import-free series-list.js and the
- * pure data/decision module render/native-hud.js, which imports nothing)
- * and is imported by the host/vm; it must NEVER import vm.js,
- * storage/saves.js, or app.js.
+ * import-free series-list.js, the pure data/decision module
+ * render/native-hud.js, and the import-free Pack 3 HUD leaf
+ * packs/rop3/resources/hud-descriptor.js) and is imported by the host/vm;
+ * it must NEVER import vm.js, storage/saves.js, app.js, or pack renderers.
  */
 
 import {
@@ -31,24 +32,25 @@ import {
   ROP1_HUD_DESCRIPTOR,
   ROP2_HUD_DESCRIPTOR,
 } from '../render/native-hud.js';
+import { ROP3_HUD_DESCRIPTOR } from '../packs/rop3/resources/hud-descriptor.js';
 import {
   CONDITION_CODE_MAX_ROP2,
   CONDITION_WIDTHS_ROP2,
   FUNCTION_OPCODE_MAX_ROP2,
   FUNCTION_WIDTHS_ROP2,
-} from './rop2/opcode.js';
+} from '../packs/rop2/core/opcode.js';
 import {
   CONDITION_CODE_MAX_ROP3,
   CONDITION_WIDTHS_ROP3,
   FUNCTION_OPCODE_MAX_ROP3,
   FUNCTION_WIDTHS_ROP3,
-} from './rop3/opcode.js';
+} from '../packs/rop3/core/opcode.js';
 import {
   CONDITION_CODE_MAX_ROP4,
   CONDITION_WIDTHS_ROP4,
   FUNCTION_OPCODE_MAX_ROP4,
   FUNCTION_WIDTHS_ROP4,
-} from './rop4/opcode.js';
+} from '../packs/rop4/core/opcode.js';
 import { SERIES_LIST } from './series-list.js';
 
 /** The chooser's display list (import-free, so the front door never loads
@@ -305,9 +307,9 @@ export const ROP3_PACK = basePack(Object.freeze({
   // d/DI_%02d — ZERO-PADDED group names (RoP2 used d/DI_%d), 11 groups with
   // new roles (goals 7, room titles 8, missions 9, timeline 10).
   catalogLayout: 'rop3-di02',
-  // HUD descriptor: the RoP2 band geometry is UNVERIFIED on game 3 — the
-  // host-wiring job pins it from the guest3 disasm before mounting the band.
-  hud: null,
+  // Audited Pack 3 HUD descriptor (pure, import-free leaf in
+  // src/packs/rop3/resources/hud-descriptor.js; td/T_D_IG page 0 + i/MGR_GUI).
+  hud: ROP3_HUD_DESCRIPTOR,
 }));
 
 /** RoP4 (game 4): evidence in .analysis/rop4/PORT_PLAN.md §2–§4.
@@ -438,6 +440,10 @@ export const SERIES_PACKS = Object.freeze(
   SERIES_GAME_IDS.map((id) => REGISTERED_PACKS.get(id) ?? placeholderPack(id)),
 );
 
+/**
+ * @param {number} id
+ * @returns {Readonly<Record<string, any>> | null}
+ */
 export function getGamePack(id) {
   if (!Number.isInteger(id)) return null;
   return REGISTERED_PACKS.get(id) ?? placeholderPack(id);
@@ -446,7 +452,10 @@ export function getGamePack(id) {
 /** Screen orientation the host hard-locks for a pack (the native
  * android:screenOrientation mirror): 'portrait' (games 1-3) or 'landscape'
  * (game 4). Unknown/missing values fall back to portrait, the series
- * default — the host must never hardcode an orientation of its own. */
+ * default — the host must never hardcode an orientation of its own.
+ * @param {{ orientation?: string } | null | undefined} pack
+ * @returns {'portrait' | 'landscape'}
+ */
 export function getPackOrientation(pack) {
   return pack && pack.orientation === 'landscape' ? 'landscape' : 'portrait';
 }
@@ -460,7 +469,10 @@ export function getPackOrientation(pack) {
  * app.js is loaded directly by a test/tool).
  * Pure over the raw location.search string; missing/invalid input falls
  * back to the RoP1 defaults so every direct import keeps behaving
- * identically. */
+ * identically.
+ * @param {string} [search]
+ * @returns {{ gameId: number, selector: boolean }}
+ */
 export function parseGameSelection(search = '') {
   let params;
   try {

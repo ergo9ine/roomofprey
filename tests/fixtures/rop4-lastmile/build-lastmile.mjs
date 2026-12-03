@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { FUNCTION_WIDTHS_ROP4 } from '../../../src/game/rop4/opcode.js';
+import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/core/opcode.js';
 
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
 const OUT = path.join(ROOT, 'tests', 'fixtures', 'rop4-lastmile');

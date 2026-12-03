@@ -11,10 +11,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../../..');
 const { parseRoP5SlmIndex, parseRoP5SlmRecord, roP5WorldMapRows } = await import(
-  pathToFileURL(path.join(root, 'src/render/rop5/field.js')).href
+  pathToFileURL(path.join(root, 'src/packs/rop5/render/field.js')).href
 );
 const { parseRoP5Tables } = await import(
-  pathToFileURL(path.join(root, 'src/game/rop5/tables.js')).href
+  pathToFileURL(path.join(root, 'src/packs/rop5/core/tables.js')).href
 );
 
 const SLM = path.join(root, 'public/assets5/blobs/slm.png');

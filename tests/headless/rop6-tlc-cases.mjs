@@ -34,7 +34,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRoP6GameSwitch, serializeRoP6Save } from '../../src/game/rop6/save.js';
+import { createRoP6GameSwitch, serializeRoP6Save } from '../../src/packs/rop6/core/save.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -122,8 +122,8 @@ async function bootFresh(page, base, query) {
 
 async function screenRateCells(page) {
   return page.evaluate(async () => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const srm = await import('/src/ui/rop6/screenrate.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const srm = await import('/src/packs/rop6/ui/screen-rate.js');
     const res = await fetch('/assets6/containers/gameui.png');
     const bytes = new Uint8Array(await res.arrayBuffer());
     const parsed = ftt.parseFttContainer(bytes, { name: 'gameui.png' });
@@ -201,8 +201,8 @@ async function enterTalentWithLeg(page, base, block, offset, mapId) {
 /** OBSERVATION ONLY: the HUD Talk twin's Talk-only sliver (the Menu twin
  *  covers x < its right edge), read through the repo's HUD module. */
 async function talkTwinPoint() {
-  const hud = await import('../../src/ui/rop6/hud.js');
-  const forms = await import('../../src/ui/rop6/forms.js');
+  const hud = await import('../../src/packs/rop6/ui/hud.js');
+  const forms = await import('../../src/packs/rop6/ui/forms.js');
   const R = path.join(A6, 'blobs', 'gameui.png');
   const info = new Uint8Array(fs.readFileSync(path.join(R, '0.bin')));
   const fb = new Uint8Array(fs.readFileSync(path.join(R, '1_0.bin')));
@@ -356,7 +356,7 @@ const rop6TlcMap8InsideSaveContinuesBand = {
     assert.equal(presses, 6, `six answers before the bad end (${presses})`);
     // OBSERVATION: the Map leg the op116 carried, read back through the repo's reader
     const leg = await page.evaluate(async () => {
-      const m = await import('/src/game/rop6/save.js');
+      const m = await import('/src/packs/rop6/core/save.js');
       const { map, vm } = m.readRoP6Save(localStorage);
       return { map, pos: vm && vm.length ? JSON.parse(new TextDecoder().decode(vm)) : null };
     });
@@ -424,7 +424,7 @@ const rop6TlcMap98ContinueReentersDirect = {
     assert.ok(String(t.v.ds.rop6Cross || '').split('>').indexOf('map-first-band:98000') === 0, `the band fired first (${t.v.ds.rop6Cross})`);
     assert.equal(t.v.ds.rop6Save, 'saved:98000', 'the replayed 98002@1 op114 re-saved (chain head 98000) on map 98');
     const leg98 = await page.evaluate(async () => {
-      const m = await import('/src/game/rop6/save.js');
+      const m = await import('/src/packs/rop6/core/save.js');
       return m.readRoP6Save(localStorage).map;
     });
     assert.deepEqual(leg98, { id: 98, sub: -1 }, `the re-save carried the restored leg (${JSON.stringify(leg98)})`);

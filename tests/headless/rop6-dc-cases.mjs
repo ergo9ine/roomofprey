@@ -40,12 +40,12 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { withTempDir } from '../../scripts/lib/node-resources.mjs';
 import { poll } from './helpers.mjs';
-import { rop6ArchiveExportSave, rop6ArchiveStage, rop6ArchiveZipList } from '../../src/game/rop6/savearchive.js';
-import { rop6SaveSlotView, rop6DFileName } from '../../src/game/rop6/save.js'; // [P6-C09] the v1 projection of the default episode's D file
+import { rop6ArchiveExportSave, rop6ArchiveStage, rop6ArchiveZipList } from '../../src/packs/rop6/core/save-archive.js';
+import { rop6SaveSlotView, rop6DFileName } from '../../src/packs/rop6/core/save.js'; // [P6-C09] the v1 projection of the default episode's D file
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const ASSETS6 = path.join(ROOT, 'public', 'assets6');
@@ -449,17 +449,19 @@ export const cases = [
       assert.equal(totals2b.mains3, totals2b.mains, 'every main episode cleared (state 3)');
       // BOOT 3: importing the real export fails with the device's own path
       // (real chooser + real tap): a result, never a confirm — no restart.
-      const tmpZip = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'rop6dc-')), fileName);
-      fs.writeFileSync(tmpZip, zipBytes);
-      const fcPromise = page.waitForEvent('filechooser', { timeout: 30000 });
-      await dcCmd(page, 'import save');
-      const chooser = await fcPromise;
-      await chooser.setFiles(tmpZip);
-      const rejected = await poll(page, async () => {
-        const o = await dcOracle(page);
-        const dd = o.transferState && o.transferState.dialog;
-        return dd && dd.kind === 'result' ? { ok: true, value: dd } : { ok: false, detail: `transfer=${o.rop6Transfer}` };
-      }, { timeoutMs: 30000, describe: 'the import rejection showed' });
+      const rejected = await withTempDir('rop6dc-', async (tmpDir) => {
+        const tmpZip = path.join(tmpDir, fileName);
+        fs.writeFileSync(tmpZip, zipBytes);
+        const fcPromise = page.waitForEvent('filechooser', { timeout: 30000 });
+        await dcCmd(page, 'import save');
+        const chooser = await fcPromise;
+        await chooser.setFiles(tmpZip);
+        return poll(page, async () => {
+          const o = await dcOracle(page);
+          const dd = o.transferState && o.transferState.dialog;
+          return dd && dd.kind === 'result' ? { ok: true, value: dd } : { ok: false, detail: `transfer=${o.rop6Transfer}` };
+        }, { timeoutMs: 30000, describe: 'the import rejection showed' });
+      });
       assert.equal(rejected.title, '완료하지 못했습니다', 'the device fail title');
       assert.ok(rejected.message.includes('세이브 파일을 열지 못했습니다. 현재 진행은 변경되지 않았습니다.'), 'the device open-fail title rides');
       assert.ok(rejected.message.includes('세이브 파일에 읽을 수 없는 내용이 있습니다.'), 'the device E_NOT_ALLOWED text rides');

@@ -85,12 +85,27 @@ import pathlib
 import struct
 import sys
 import zipfile
+from types import TracebackType
+from typing import Any
+
+_U16_LE = struct.Struct("<H")
+_U16X2_LE = struct.Struct("<HH")
+_U32_LE = struct.Struct("<I")
+_U32X3_LE = struct.Struct("<III")
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import extract_assets  # noqa: E402  (VFS parser + asset export)
 from build_rop3_assets import Reader, read_map, read_script  # noqa: E402  (shared maps2.py grammar)
+from lib.asset_build_common import (  # noqa: E402
+    Corpus as BaseCorpus,
+    CsvTable as CsvGroup,
+    decode_cp949 as cp949,
+    iter_csv_rows as csv_rows,
+    sha256_bytes as sha256,
+    write_json,
+)
 
 BASE = ROOT / ".analysis" / "rop2"
 ASSETS = BASE / "assets"
@@ -107,48 +122,19 @@ CONTENT_TEXT_BANKS = ("t/T_CASH", "t/T_GM", "t/T_HELP", "t/T_MAINM", "t/T_MINI",
                       "t/T_SKT", "t/T_SYS")
 
 
-def sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
-def cp949(raw: bytes, what: str) -> str:
-    try:
-        return raw.decode("cp949")
-    except UnicodeDecodeError as err:
-        raise ValueError(f"{what}: CP949 decode failed ({err})") from err
-
-
-def write_json(path: pathlib.Path, value, indent=None):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, ensure_ascii=False, indent=indent) + "\n", encoding="utf-8")
-
-
 # --------------------------------------------------------------------- records
-class Corpus:
-    def __init__(self):
-        self.manifest = json.loads((ASSETS / "manifest.json").read_text(encoding="utf-8"))
-        self.by_name = {r["name"]: r for r in self.manifest["records"] if r.get("name")}
-        self.apk_sha = self.manifest["source"]["apkSha256"]
-
-    def raw(self, name: str) -> bytes:
-        rec = self.by_name[name]
-        data = (RECORDS / f"{rec['index']:04d}-{rec['hash']}.bin").read_bytes()
-        if len(data) != rec["size"] or sha256(data) != rec["sha256"]:
-            raise ValueError(f"{name}: raw dump disagrees with the manifest")
-        return data
-
-    def names(self, prefix: str):
-        return sorted((n for n in self.by_name if n.startswith(prefix)),
-                      key=lambda n: self.by_name[n]["index"])
+class Corpus(BaseCorpus):
+    def __init__(self) -> None:
+        super().__init__(ASSETS, RECORDS)
 
 
 # ------------------------------------------------------------------ maps.json
-def read_scene(data: bytes) -> dict:
+def read_scene(data: bytes) -> dict[str, Any]:
     if len(data) < SCENE_HEADER_LEN:
         raise ValueError("short SCR header")
     widths = list(data[0:3])
     header = {"widths": widths, "condWidth": data[0], "funcWidth": data[1], "textWidth": data[2],
-              "scene": data[3], "music": data[4], "fgi": struct.unpack_from("<H", data, 5)[0],
+              "scene": data[3], "music": data[4], "fgi": _U16_LE.unpack_from(data, 5)[0],
               "b5": data[5], "b6": data[6], "b7": data[7]}
     reader = Reader(data, SCENE_HEADER_LEN)
     banks = []
@@ -174,7 +160,7 @@ def read_scene(data: bytes) -> dict:
             "byteLength": len(data), "consumedBytes": consumed, "exactEof": consumed == len(data)}
 
 
-def build_maps(corpus: Corpus) -> dict:
+def build_maps(corpus: Corpus) -> dict[str, Any]:
     maps, scenes = [], []
     for name in corpus.names("mf/FILE_M_"):
         parsed = read_map(corpus.raw(name))
@@ -216,7 +202,7 @@ def build_maps(corpus: Corpus) -> dict:
 
 
 # --------------------------------------------------------------- sprites.json
-def build_sprites(corpus: Corpus) -> dict:
+def build_sprites(corpus: Corpus) -> dict[str, Any]:
     sprites = []
     for name in sorted(corpus.by_name):
         fam = name.split("/", 1)[0]
@@ -255,26 +241,12 @@ def build_sprites(corpus: Corpus) -> dict:
 
 
 # -------------------------------------------------------------- catalogs.json
-def csv_rows(data: bytes, what: str) -> list[bytes]:
-    rows, pos = [], 0
-    while pos < len(data):
-        if pos + 2 > len(data):
-            raise ValueError(f"{what}: truncated row size at {pos}")
-        size, = struct.unpack_from("<H", data, pos)
-        pos += 2
-        if pos + size > len(data):
-            raise ValueError(f"{what}: row {len(rows)} overruns the record")
-        rows.append(data[pos:pos + size])
-        pos += size
-    return rows
-
-
 CATALOG_ROLES = {"0": "chars 10", "1": "profiles 90 (char = id / 10)", "2": "items 137",
                  "3": "recipes 31", "4": "disassembly 19", "5": "endings 30",
                  "6": "keywords 165", "7": "room titles 47"}
 
 
-def build_catalogs(corpus: Corpus) -> dict:
+def build_catalogs(corpus: Corpus) -> dict[str, Any]:
     groups = {}
     for name in corpus.names("d/DI_"):
         data = corpus.raw(name)
@@ -296,11 +268,11 @@ def build_catalogs(corpus: Corpus) -> dict:
 
 
 # ------------------------------------------------------ linked text banks
-def linked_bank(data: bytes, what: str) -> dict:
-    total, count = struct.unpack_from("<HH", data, 0)
+def linked_bank(data: bytes, what: str) -> dict[str, Any]:
+    total, count = _U16X2_LE.unpack_from(data, 0)
     if total != len(data):
         raise ValueError(f"{what}: total {total} != size {len(data)}")
-    offs = [struct.unpack_from("<H", data, 4 + 2 * i)[0] for i in range(count)]
+    offs = [_U16_LE.unpack_from(data, 4 + 2 * i)[0] for i in range(count)]
     if offs[0] != 4 + 2 * count:
         raise ValueError(f"{what}: first offset {offs[0]} != table end")
     entries = []
@@ -313,7 +285,7 @@ def linked_bank(data: bytes, what: str) -> dict:
     return {"size": total, "count": count, "offsets": offs, "entries": entries}
 
 
-def build_linked(corpus: Corpus) -> dict:
+def build_linked(corpus: Corpus) -> dict[str, Any]:
     banks = {}
     for name in LINKED_BANKS:
         b = linked_bank(corpus.raw(name), name)
@@ -330,7 +302,7 @@ def build_linked(corpus: Corpus) -> dict:
     }
 
 
-def build_minigames(corpus: Corpus) -> dict:
+def build_minigames(corpus: Corpus) -> dict[str, Any]:
     name = "t/T_MINI"
     rec = corpus.by_name[name]
     bank = linked_bank(corpus.raw(name), name)
@@ -355,7 +327,7 @@ def rop1_vfs(apk: pathlib.Path | None) -> dict[str, bytes] | None:
     return {names[r.hash]: r.data for r in records if r.hash in names}
 
 
-def build_font(corpus: Corpus, rop1: dict[str, bytes] | None) -> dict:
+def build_font(corpus: Corpus, rop1: dict[str, bytes] | None) -> dict[str, Any]:
     tables = {}
     for name in ("t/HFE", "t/HFK", "t/HIT", "t/HCT", "t/CTT", "t/T844"):
         data = corpus.raw(name)
@@ -391,35 +363,13 @@ def build_font(corpus: Corpus, rop1: dict[str, bytes] | None) -> dict:
 
 
 # --------------------------------------------------------------- content.json
-class CsvGroup:
-    """Mirror of the native CSV getters over one d/DI_%d record."""
-
-    def __init__(self, data: bytes, what: str):
-        self.rows = csv_rows(data, what)
-        self.what = what
-
-    def byte(self, row: int, offset: int) -> int:  # CSV_getByte: ldrsb at rowStart + offset
-        b = (struct.pack("<H", len(self.rows[row])) + self.rows[row])[offset]
-        return b - 256 if b >= 128 else b
-
-    def text(self, row: int, offset: int, index: int) -> str:  # CSV_getText
-        full = struct.pack("<H", len(self.rows[row])) + self.rows[row]
-        pos = offset
-        for _ in range(index):
-            pos += full[pos] + 1
-        length = full[pos]
-        if pos + 1 + length > len(full):
-            raise ValueError(f"{self.what} row {row}: string {index} overruns the row")
-        return cp949(full[pos + 1:pos + 1 + length], f"{self.what} row {row} str {index}")
-
-
 def u8_or_none(v: int) -> int:
     # ItemData_getMixedItemIdx/ResultIdx: `and #0xff; cmp #0xff; moveq 0xffff` -> s16
     v &= 0xFF
     return -1 if v == 0xFF else v
 
 
-def build_content(corpus: Corpus) -> dict:
+def build_content(corpus: Corpus) -> dict[str, Any]:
     g = {i: CsvGroup(corpus.raw(f"d/DI_{i}"), f"d/DI_{i}") for i in range(8)}
     chars = [{"id": i, "name": g[0].text(i, 5, 0), "job": g[0].text(i, 5, 1),
               "age": g[0].byte(i, 2), "sex": g[0].byte(i, 3), "height": g[0].byte(i, 4) & 0xFF}
@@ -495,11 +445,11 @@ def build_content(corpus: Corpus) -> dict:
 
 
 # ---------------------------------------------------------- native artefacts
-def elf_symbols(elf_bytes: bytes) -> dict:
+def elf_symbols(elf_bytes: bytes) -> dict[str, dict[str, Any]]:
     import io
     from elftools.elf.elffile import ELFFile
     elf = ELFFile(io.BytesIO(elf_bytes))
-    out = {}
+    out: dict[str, dict[str, Any]] = {}
     for sec in elf.iter_sections():
         if sec.header.sh_type != "SHT_SYMTAB":
             continue
@@ -521,17 +471,21 @@ class ArmGuest:
     """
     STACK, HEAP, RET = 0x10000000, 0x20000000, 0x3FF00000
 
-    def __init__(self, elf_bytes: bytes):
+    def __init__(self, elf_bytes: bytes) -> None:
         import io
         from elftools.elf.elffile import ELFFile
-        from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
+        from unicorn import UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
         from unicorn import arm_const as A
+        audit_dir = str(ROOT / "tools" / "rop-audit")
+        if audit_dir not in sys.path:
+            sys.path.insert(0, audit_dir)
+        from uc_session import UcSession
         self.A = A
         elf = ELFFile(io.BytesIO(elf_bytes))
         self.syms = elf_symbols(elf_bytes)
         loads = [s for s in elf.iter_segments() if s["p_type"] == "PT_LOAD"]
         top = max(s["p_vaddr"] + s["p_memsz"] for s in loads)
-        self.uc = uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+        self.uc = uc = UcSession(UC_ARCH_ARM, UC_MODE_ARM)
         uc.mem_map(0, (top + 0xFFF) & ~0xFFF)
         for seg in loads:
             uc.mem_write(seg["p_vaddr"], elf_bytes[seg["p_offset"]:seg["p_offset"] + seg["p_filesz"]])
@@ -560,29 +514,29 @@ class ArmGuest:
         self.uc.mem_write(addr, b"\0" * max(n, 1))
         return addr
 
-    def _ret(self, mu, value=None):
+    def _ret(self, mu: Any, value: int | None = None) -> None:
         if value is not None:
             mu.reg_write(self.A.UC_ARM_REG_R0, value)
         mu.reg_write(self.A.UC_ARM_REG_PC, mu.reg_read(self.A.UC_ARM_REG_LR))
 
-    def _calloc(self, mu):  # MC_knlCalloc(n) = calloc(n, 1)
+    def _calloc(self, mu: Any) -> None:  # MC_knlCalloc(n) = calloc(n, 1)
         n = mu.reg_read(self.A.UC_ARM_REG_R0)
         addr = self.alloc(n)
         self.allocs.append((addr, n))
         self._ret(mu, addr)
 
-    def _load_res(self, mu):  # UM_LoadRes(name, &size) -> fresh copy of the record
+    def _load_res(self, mu: Any) -> None:  # UM_LoadRes(name, &size) -> fresh copy of the record
         addr = self.alloc(len(self.resource))
         mu.mem_write(addr, self.resource)
-        mu.mem_write(mu.reg_read(self.A.UC_ARM_REG_R1), struct.pack("<I", len(self.resource)))
+        mu.mem_write(mu.reg_read(self.A.UC_ARM_REG_R1), _U32_LE.pack(len(self.resource)))
         self.resource_addr = addr
         self._ret(mu, addr)
 
-    def _plt(self, mu, addr, size, _):
+    def _plt(self, mu: Any, addr: int, size: int, _: Any) -> None:
         # add ip, pc, #imm ; add ip, ip, #imm ; ldr pc, [ip, #imm]!
-        words = struct.unpack_from("<III", bytes(mu.mem_read(addr, 12)))
+        words = _U32X3_LE.unpack_from(bytes(mu.mem_read(addr, 12)))
 
-        def imm(w):
+        def imm(w: int) -> int:
             rot = ((w >> 8) & 0xF) * 2
             v = w & 0xFF
             return ((v >> rot) | (v << (32 - rot))) & 0xFFFFFFFF
@@ -596,7 +550,7 @@ class ArmGuest:
         self.memcpys.append((dst, src, n))
         self._ret(mu)
 
-    def call(self, name: str, *args: int):
+    def call(self, name: str, *args: int) -> None:
         A = self.A
         for reg, value in zip((A.UC_ARM_REG_R0, A.UC_ARM_REG_R1, A.UC_ARM_REG_R2, A.UC_ARM_REG_R3), args):
             self.uc.reg_write(reg, value)
@@ -607,22 +561,36 @@ class ArmGuest:
     def read(self, addr: int, n: int) -> bytes:
         return bytes(self.uc.mem_read(addr, n))
 
+    def close(self) -> None:
+        self.uc.close()
 
-def build_blend_tables(elf_bytes: bytes) -> dict:
+    def __enter__(self) -> ArmGuest:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close()
+
+
+def build_blend_tables(elf_bytes: bytes) -> dict[str, list[int]]:
     """Execute DM_SetBlendingTable565 with DM_Initialize's arguments."""
-    guest = ArmGuest(elf_bytes)
-    # DM_Initialize @0x37f8c copies the 18-byte mode list 0..17 from .rodata and
-    # calls DM_SetBlendingTable565(list, 0x12).
-    modes = bytes(range(18))
-    args = guest.alloc(len(modes))
-    guest.uc.mem_write(args, modes)
-    guest.call("DM_SetBlendingTable565", args, len(modes))
-    table = guest.syms["BlendingTable32Bit"]
-    if table["size"] != 18 * 1024:
-        raise ValueError(f"BlendingTable32Bit is {table['size']} bytes, expected 18432")
-    raw = guest.read(table["addr"], table["size"])
-    if guest.read(guest.syms["BlendingTableIndex"]["addr"], len(modes)) != modes:
-        raise ValueError("BlendingTableIndex does not hold the DM_Initialize mode list")
+    with ArmGuest(elf_bytes) as guest:
+        # DM_Initialize @0x37f8c copies the 18-byte mode list 0..17 from .rodata and
+        # calls DM_SetBlendingTable565(list, 0x12).
+        modes = bytes(range(18))
+        args = guest.alloc(len(modes))
+        guest.uc.mem_write(args, modes)
+        guest.call("DM_SetBlendingTable565", args, len(modes))
+        table = guest.syms["BlendingTable32Bit"]
+        if table["size"] != 18 * 1024:
+            raise ValueError(f"BlendingTable32Bit is {table['size']} bytes, expected 18432")
+        raw = guest.read(table["addr"], table["size"])
+        if guest.read(guest.syms["BlendingTableIndex"]["addr"], len(modes)) != modes:
+            raise ValueError("BlendingTableIndex does not hold the DM_Initialize mode list")
     out = {str(m): list(raw[m * 1024:(m + 1) * 1024]) for m in range(18)}
     # Sanity: mode 0 is the copy (value = s at [s*32+d]).
     if any(out["0"][s * 32 + d] != s for s in range(32) for d in range(32)):
@@ -639,7 +607,7 @@ def s8(v: int) -> int:
     return v - 256 if v >= 128 else v
 
 
-def parse_sprite_spec(data: bytes, name: str) -> tuple[dict, dict]:
+def parse_sprite_spec(data: bytes, name: str) -> tuple[dict[str, Any], dict[str, Any]]:
     """SP_loadSprite @0x72440 record grammar (independent walk).
 
     record := flags u8 (bit7 hasCollision, low7 N) | table[N] | G u8
@@ -654,7 +622,7 @@ def parse_sprite_spec(data: bytes, name: str) -> tuple[dict, dict]:
     """
     pos = 0
 
-    def take(n):
+    def take(n: int) -> bytes:
         nonlocal pos
         if pos + n > len(data):
             raise ValueError(f"{name}: truncated at {pos}")
@@ -741,7 +709,7 @@ def parse_sprite_spec(data: bytes, name: str) -> tuple[dict, dict]:
     return entry, {"partStreamOrigin": origin, "actions": raw_actions}
 
 
-def native_sprite_check(guest: ArmGuest, data: bytes, entry: dict, raw: dict):
+def native_sprite_check(guest: ArmGuest, data: bytes, entry: dict[str, Any], raw: dict[str, Any]) -> None:
     """Run the shipped SP_loadSprite on `data` and compare every loader store."""
     from unicorn import UC_HOOK_MEM_WRITE
     guest.resource = data
@@ -757,7 +725,9 @@ def native_sprite_check(guest: ArmGuest, data: bytes, entry: dict, raw: dict):
     finally:
         guest.uc.hook_del(hook)
     blk = guest.read(block, 0x40)
-    u32 = lambda off: struct.unpack_from("<I", blk, off)[0]  # noqa: E731
+
+    def u32(off: int) -> int:
+        return _U32_LE.unpack_from(blk, off)[0]
     head = entry["header"]
     what = entry["name"]
     if blk[0] != (head["flagsByte"] & 0x80) or u32(4) != head["tableLen"] or blk[0x10] != head["actionCount"]:
@@ -803,24 +773,25 @@ def native_sprite_check(guest: ArmGuest, data: bytes, entry: dict, raw: dict):
         raise ValueError(f"{what}: native part-stream copy is not [origin, EOF)")
 
 
-def build_sprite_spec(corpus: Corpus, elf_bytes: bytes | None) -> tuple[dict, dict, int]:
-    guest = ArmGuest(elf_bytes) if elf_bytes is not None else None
-    sprites, raw_dump = [], {}
-    native_checked = 0
-    for name in sorted(corpus.by_name):
-        fam = name.split("/", 1)[0]
-        if fam not in SPRITE_FAMILY_IMAGE or "/SPR_" not in name:
-            continue
-        data = corpus.raw(name)
-        entry, raw = parse_sprite_spec(data, name)
-        entry["recordIndex"] = corpus.by_name[name]["index"]
-        if entry["pairedImage"] not in corpus.by_name:
-            raise ValueError(f"{name}: paired image {entry['pairedImage']} missing from the VFS")
-        if guest is not None:
-            native_sprite_check(guest, data, entry, raw)
-            native_checked += 1
-        sprites.append(entry)
-        raw_dump[name] = raw
+def build_sprite_spec(corpus: Corpus, elf_bytes: bytes | None) -> tuple[dict[str, Any], dict[str, Any], int]:
+    from contextlib import nullcontext
+    with (ArmGuest(elf_bytes) if elf_bytes is not None else nullcontext(None)) as guest:
+        sprites, raw_dump = [], {}
+        native_checked = 0
+        for name in sorted(corpus.by_name):
+            fam = name.split("/", 1)[0]
+            if fam not in SPRITE_FAMILY_IMAGE or "/SPR_" not in name:
+                continue
+            data = corpus.raw(name)
+            entry, raw = parse_sprite_spec(data, name)
+            entry["recordIndex"] = corpus.by_name[name]["index"]
+            if entry["pairedImage"] not in corpus.by_name:
+                raise ValueError(f"{name}: paired image {entry['pairedImage']} missing from the VFS")
+            if guest is not None:
+                native_sprite_check(guest, data, entry, raw)
+                native_checked += 1
+            sprites.append(entry)
+            raw_dump[name] = raw
     containers = []
     for name in sorted(corpus.by_name):
         fam = name.split("/", 1)[0]
@@ -851,7 +822,7 @@ def build_sprite_spec(corpus: Corpus, elf_bytes: bytes | None) -> tuple[dict, di
 
 
 # ------------------------------------------------------------------------ main
-def place_packs23_guests(apk2: pathlib.Path, apk3: pathlib.Path):
+def place_packs23_guests(apk2: pathlib.Path, apk3: pathlib.Path) -> None:
     """tests/packs23-selectrects.test.js reads both guests from .analysis/rop4/native/
     (the cross-pack comparison area): verbatim APK entries, nothing derived."""
     for apk, entry in ((apk2, GUEST_ENTRY), (apk3, "assets/guest/libroomofprey3.arm32")):
@@ -865,7 +836,7 @@ def place_packs23_guests(apk2: pathlib.Path, apk3: pathlib.Path):
             target.write_bytes(data)
 
 
-def mirror_routes_working_area():
+def mirror_routes_working_area() -> None:
     """Recreate the .analysis/rop2/routes working area as the mirror of the
     TRACKED route chain (tests/fixtures/rop2-routes), which is exactly what
     `npm run rop2:regen` keeps it in sync with. Scratch outputs (derived.json,

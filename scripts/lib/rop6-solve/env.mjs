@@ -30,13 +30,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { createRoP6Boot, rop6FieldRecord, ROP6_DESIGN_SIZE } from '../../../src/game/rop6/boot.js';
-import { createRoP6GameSwitch } from '../../../src/game/rop6/save.js';
-import { createRoP6FieldView, roP6FieldHitTest, roP6FieldSpriteAreas, roP6FieldLiveObject, createRoP6SlmResolver, ROP6_SLM_DIR } from '../../../src/render/rop6/field.js';
-import { parseRoP6SpriteSet } from '../../../src/render/rop6/sprite.js';
-import { parseRoP6Form } from '../../../src/ui/rop6/forms.js';
-import { rop6UiFormElements } from '../../../src/ui/rop6/binder.js';
-import { rop6AdjustFormTree } from '../../../src/ui/rop6/summary.js';
+import { createRoP6Boot, rop6FieldRecord, ROP6_DESIGN_SIZE } from '../../../src/packs/rop6/core/boot.js';
+import { createRoP6GameSwitch } from '../../../src/packs/rop6/core/save.js';
+import { createRoP6FieldView, roP6FieldHitTest, roP6FieldSpriteAreas, roP6FieldLiveObject, createRoP6SlmResolver, ROP6_SLM_DIR } from '../../../src/packs/rop6/render/field.js';
+import { parseRoP6SpriteSet } from '../../../src/packs/rop6/render/sprite.js';
+import { parseRoP6Form } from '../../../src/packs/rop6/ui/forms.js';
+import { rop6UiFormElements } from '../../../src/packs/rop6/ui/binder.js';
+import { rop6AdjustFormTree } from '../../../src/packs/rop6/ui/summary.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SOLVE_ROOT = path.resolve(HERE, '..', '..', '..');

@@ -578,7 +578,7 @@ function assertStepBanks(snap, step, label) {
  * Stops within 4px per axis (fixed 5px steps cannot land exactly from every
  * start); the caller asserts the reached neighborhood.
  */
-async function driveCursorToWorld(ctx, world, label, { maxSteps = 200 } = {}) {
+export async function driveCursorToWorld(ctx, world, label, { maxSteps = 200 } = {}) {
   const { page } = ctx;
   const startMap = (await needSnapshot(page, `${label}:cursor-start`)).mapId;
   for (let i = 0; i < maxSteps; i++) {
@@ -598,9 +598,26 @@ async function driveCursorToWorld(ctx, world, label, { maxSteps = 200 } = {}) {
     if (far) await page.keyboard.down('Shift');
     await page.keyboard.press(key);
     if (far) await page.keyboard.up('Shift');
-    await page.waitForTimeout(150);
+    // Native key history counts two same-direction DOWNs <=199ms apart as a
+    // double-tap and applies a 40px step (NativeDirectionKeyState.accept).
+    // The old 150ms cadence therefore overshot the 4px landing window
+    // (attempt-01 stalled at 340,103 vs target 331,122). Keep every pulse
+    // outside that window so ordinary taps stay 5/6/9px.
+    await page.waitForTimeout(300);
   }
-  throw new Error(`${label}: cursor never reached (${world.x},${world.y}) within ${maxSteps} keys`);
+  const last = await needSnapshot(page, `${label}:final`);
+  ctx.record({
+    cursorDriveStalled: label,
+    mapId: last.mapId,
+    wait: last.wait,
+    cursor: { ...last.cursor },
+    camera: { ...last.camera },
+    steps: maxSteps,
+  });
+  throw new Error(
+    `${label}: cursor never reached (${world.x},${world.y}) within ${maxSteps} keys `
+    + `(last ${last.cursor.x},${last.cursor.y} map ${last.mapId} camera ${last.camera.x},${last.camera.y})`,
+  );
 }
 
 /**

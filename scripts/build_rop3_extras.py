@@ -38,12 +38,29 @@ import shutil
 import struct
 import sys
 import zipfile
+from collections.abc import Callable
+from typing import Any, TypeVar
+
+_T = TypeVar("_T")
+_U16_LE = struct.Struct("<H")
+_U16X3_LE = struct.Struct("<HHH")
+_U32_LE = struct.Struct("<I")
+_U32X32_LE = struct.Struct("<32I")
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from build_rop3_assets import bank as linked_bank  # noqa: E402  (t/T_* framing)
 from build_rop2_assets import ArmGuest  # noqa: E402  (unicorn leaf-routine host)
+from lib.asset_build_common import (  # noqa: E402
+    Corpus as BaseCorpus,
+    CsvTable as PyCsv,
+    iter_csv_rows as csv_rows,
+    s16,
+    s8,
+    sha256_bytes as sha256,
+    write_json,
+)
 
 BASE = ROOT / ".analysis" / "rop3"
 ASSETS = BASE / "assets"
@@ -65,37 +82,9 @@ CELL_WORDS = 4                 # [u8 cellCount x4][u32 word x200][u16 W x200][u1
 EXTENT_W, EXTENT_H = 4 + 0x190 * 2, 4 + 0x258 * 2
 
 
-def sha256(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
-def s8(v: int) -> int:
-    v &= 0xFF
-    return v - 256 if v >= 128 else v
-
-
-def s16(v: int) -> int:
-    v &= 0xFFFF
-    return v - 0x10000 if v >= 0x8000 else v
-
-
-def write_json(path: pathlib.Path, value, indent=None):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(value, ensure_ascii=False, indent=indent) + "\n", encoding="utf-8")
-
-
-class Corpus:
-    def __init__(self):
-        self.manifest = json.loads((ASSETS / "manifest.json").read_text(encoding="utf-8"))
-        self.by_name = {r["name"]: r for r in self.manifest["records"] if r.get("name")}
-        self.apk_sha = self.manifest["source"]["apkSha256"]
-
-    def raw(self, name: str) -> bytes:
-        rec = self.by_name[name]
-        data = (RECORDS / f"{rec['index']:04d}-{rec['hash']}.bin").read_bytes()
-        if len(data) != rec["size"] or sha256(data) != rec["sha256"]:
-            raise ValueError(f"{name}: raw dump disagrees with the manifest")
-        return data
+class Corpus(BaseCorpus):
+    def __init__(self) -> None:
+        super().__init__(ASSETS, RECORDS)
 
 
 # ----------------------------------------------------------------- guest
@@ -118,46 +107,10 @@ class Guest3(ArmGuest):
 
 
 # ---------------------------------------------------------- content.json
-def csv_rows(data: bytes, what: str) -> list[bytes]:
-    rows, pos = [], 0
-    while pos < len(data):
-        size, = struct.unpack_from("<H", data, pos)
-        pos += 2
-        if pos + size > len(data):
-            raise ValueError(f"{what}: row {len(rows)} overruns the record")
-        rows.append(data[pos:pos + size])
-        pos += size
-    return rows
-
-
-class PyCsv:
-    """Independent mirror of CSV_getByte / CSV_getText (offsets count the u16 prefix)."""
-
-    def __init__(self, data: bytes, what: str):
-        self.rows = csv_rows(data, what)
-        self.what = what
-
-    def full(self, row):
-        return struct.pack("<H", len(self.rows[row])) + self.rows[row]
-
-    def byte(self, row, col):
-        return s8(self.full(row)[col])
-
-    def text(self, row, col, skip):
-        full = self.full(row)
-        pos = col
-        for _ in range(skip):
-            pos += full[pos] + 1
-        n = full[pos]
-        if pos + 1 + n > len(full):
-            raise ValueError(f"{self.what} row {row}: string overruns the row")
-        return full[pos + 1:pos + 1 + n].decode("cp949")
-
-
 class NativeCsv:
     """The shipped getters with `_iIDItemData[g]` bound to the d/DI_%02d blobs."""
 
-    def __init__(self, guest: Guest3, blobs: list[bytes]):
+    def __init__(self, guest: Guest3, blobs: list[bytes]) -> None:
         self.g = guest
         table = guest.syms["_iIDItemData"]
         if table["size"] != 4 * GROUP_COUNT:
@@ -165,28 +118,28 @@ class NativeCsv:
         for i, blob in enumerate(blobs):
             addr = guest.alloc(len(blob))
             guest.uc.mem_write(addr, blob)
-            guest.uc.mem_write(table["addr"] + 4 * i, struct.pack("<I", addr))
+            guest.uc.mem_write(table["addr"] + 4 * i, _U32_LE.pack(addr))
 
-    def s16(self, name, *args):
+    def s16(self, name: str, *args: int) -> int:
         return s16(self.g.ret(name, *args))
 
-    def s8(self, name, *args):
+    def s8(self, name: str, *args: int) -> int:
         return s8(self.g.ret(name, *args))
 
-    def text(self, name, *args):
+    def text(self, name: str, *args: int) -> str:
         ptr = self.g.ret(name, *args)
         n = self.g.read(ptr, 1)[0]
         return self.g.read(ptr + 1, n).decode("cp949")
 
 
-def build_content(corpus: Corpus, guest: Guest3 | None) -> dict:
+def build_content(corpus: Corpus, guest: Guest3 | None) -> dict[str, Any]:
     names = [f"d/DI_{i:02d}" for i in range(GROUP_COUNT)]
     blobs = [corpus.raw(n) for n in names]
     py = [PyCsv(b, n) for b, n in zip(blobs, names)]
     nat = NativeCsv(guest, blobs) if guest is not None else None
     checked = 0
 
-    def agree(native_fn, py_value, what):
+    def agree(native_fn: Callable[[], _T], py_value: _T, what: str) -> _T:
         nonlocal checked
         if nat is None:
             return py_value
@@ -196,11 +149,11 @@ def build_content(corpus: Corpus, guest: Guest3 | None) -> dict:
         checked += 1
         return value
 
-    def B(getter, g, row, col, *extra, cast="s8"):  # byte getter
+    def B(getter: str, g: int, row: int, col: int, *extra: int, cast: str = "s8") -> int:  # byte getter
         conv = (lambda: nat.s8(getter, row, *extra)) if cast == "s8" else (lambda: nat.s16(getter, row, *extra))
         return agree(conv, py[g].byte(row, col), f"{getter}({row}{', ' if extra else ''}{extra or ''})")
 
-    def T(getter, g, row, col, skip):
+    def T(getter: str, g: int, row: int, col: int, skip: int) -> str:
         return agree(lambda: nat.text(getter, row), py[g].text(row, col, skip), f"{getter}({row})")
 
     n = [len(p.rows) for p in py]
@@ -223,7 +176,7 @@ def build_content(corpus: Corpus, guest: Guest3 | None) -> dict:
                       "disAsm": agree(lambda: s16(nat.g.ret("ItemData_getDisAsmIdx", i)), py[2].byte(i, 6),
                                       f"ItemData_getDisAsmIdx({i})")})
 
-    def u8id(v):  # ItemData_getMixed*Idx: and #0xff; cmp #0xff; moveq 0xffff -> s16
+    def u8id(v: int) -> int:  # ItemData_getMixed*Idx: and #0xff; cmp #0xff; moveq 0xffff -> s16
         v &= 0xFF
         return -1 if v == 0xFF else v
 
@@ -350,7 +303,7 @@ def image_of_definition(name: str) -> str | None:
     return f"i/MGR_{stem[4:]}"
 
 
-def parse_sprite3(data: bytes, name: str) -> tuple[dict, dict]:
+def parse_sprite3(data: bytes, name: str) -> tuple[dict[str, Any], dict[str, Any]]:
     """SP_loadSprite @0x8b3d8 record grammar (third generation, independent walk).
 
     record := flags u8 (bit7 hasCollision, low7 N) | table[N] | G u8
@@ -364,7 +317,7 @@ def parse_sprite3(data: bytes, name: str) -> tuple[dict, dict]:
     """
     pos = 0
 
-    def take(k):
+    def take(k: int) -> bytes:
         nonlocal pos
         if pos + k > len(data):
             raise ValueError(f"{name}: truncated at {pos}")
@@ -415,10 +368,10 @@ def parse_sprite3(data: bytes, name: str) -> tuple[dict, dict]:
                 box = raw_box = None
                 if has_collision:
                     bstart = pos
-                    cx, = struct.unpack("<H", take(2))
+                    cx, = _U16_LE.unpack(take(2))
                     box = {"colX": s16(cx)}
                     if cx != COL_BOX_SENTINEL:
-                        cy, cw, ch = struct.unpack("<HHH", take(6))
+                        cy, cw, ch = _U16X3_LE.unpack(take(6))
                         box.update({"colY": s16(cy), "colW": s16(cw), "colH": s16(ch)})
                     raw_box = data[bstart:pos].hex()
                 dr["cells"].append({"index": k, "wordIndex": 50 * j + k, "blobOffset": start - origin,
@@ -439,7 +392,13 @@ def parse_sprite3(data: bytes, name: str) -> tuple[dict, dict]:
     return entry, {"partStreamOrigin": origin, "actions": raw_actions}
 
 
-def native_sprite_check(guest: Guest3, data: bytes, entry: dict, raw: dict, scratch: tuple[int, int]):
+def native_sprite_check(
+    guest: Guest3,
+    data: bytes,
+    entry: dict[str, Any],
+    raw: dict[str, Any],
+    scratch: tuple[int, int],
+) -> None:
     """Run the shipped SP_loadSprite on `data` and compare every loader store."""
     from unicorn import UC_HOOK_MEM_WRITE
     images, _child_table = scratch
@@ -456,7 +415,9 @@ def native_sprite_check(guest: Guest3, data: bytes, entry: dict, raw: dict, scra
     finally:
         guest.uc.hook_del(hook)
     blk = guest.read(block, 0x40)
-    u32 = lambda off: struct.unpack_from("<I", blk, off)[0]  # noqa: E731
+
+    def u32(off: int) -> int:
+        return _U32_LE.unpack_from(blk, off)[0]
     head, what = entry["header"], entry["name"]
     G = head["actionCount"]
     if blk[0] != (head["flagsByte"] & 0x80) or u32(4) != head["tableLen"] or blk[0x10] != G:
@@ -512,12 +473,12 @@ def native_sprite_check(guest: Guest3, data: bytes, entry: dict, raw: dict, scra
         raise ValueError(f"{what}: native part-stream copy is not [origin, EOF)")
 
 
-def build_sprite_spec(corpus: Corpus, guest: Guest3 | None) -> tuple[dict, dict]:
-    scratch = None
+def build_sprite_spec(corpus: Corpus, guest: Guest3 | None) -> tuple[dict[str, Any], dict[str, Any]]:
+    scratch: tuple[int, int] | None = None
     if guest is not None:
         child_table = guest.alloc(256 * 0x18)          # zero dims: extents are not compared
         images = guest.alloc(32 * 4)
-        guest.uc.mem_write(images, struct.pack("<32I", *([child_table] * 32)))
+        guest.uc.mem_write(images, _U32X32_LE.pack(*([child_table] * 32)))
         scratch = (images, child_table)
     sprites, raw_dump, pair_issues = [], {}, []
     native_checked = 0
@@ -537,7 +498,7 @@ def build_sprite_spec(corpus: Corpus, guest: Guest3 | None) -> tuple[dict, dict]
         elif entry["maxChild"] >= entry["containerChildren"]:
             pair_issues.append({"name": name, "pairedImage": entry["pairedImage"], "issue": "child-overflow",
                                 "maxChild": entry["maxChild"], "children": entry["containerChildren"]})
-        if guest is not None:
+        if guest is not None and scratch is not None:
             native_sprite_check(guest, data, entry, raw, scratch)
             native_checked += 1
         sprites.append(entry)
@@ -553,7 +514,7 @@ def build_sprite_spec(corpus: Corpus, guest: Guest3 | None) -> tuple[dict, dict]
         data = corpus.raw(cname)
         containers.append({"name": cname, "recordIndex": rec["index"],
                            "imageCount": len(rec.get("imageIds") or []),
-                           "headerChildCount": struct.unpack_from("<I", data, 0)[0] if len(data) >= 4 else None,
+                           "headerChildCount": _U32_LE.unpack_from(data, 0)[0] if len(data) >= 4 else None,
                            "pairedDefinitions": paired[cname]})
     by_family = {}
     for s in sprites:
@@ -577,7 +538,7 @@ def build_sprite_spec(corpus: Corpus, guest: Guest3 | None) -> tuple[dict, dict]
 
 
 # ------------------------------------------------------------------ main
-def build_particles(corpus: Corpus) -> dict:
+def build_particles(corpus: Corpus) -> dict[str, Any]:
     """The particle-set records ParticleOpen @0x86080 parses, as verbatim payload hex
     for src/game/rop3/particle3.js: the cursor's "p/P_CUR" (Cursor_loadRes @0x374c8)
     and the sixteen cond-18 map-par configs "po/PAR_PO_%02d" (Objects_makeParObj

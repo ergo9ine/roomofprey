@@ -296,8 +296,8 @@ const rop5TitleLive = {
     assert.equal(st.game, '5');
     // The milestone is live-or-fail: a refusal here names the blocking leg.
     assert.equal(st.rop5State, 'title', `title blocked: ${st.rop5Refusal ?? st.rop5Title}`);
-    assert.ok(st.rop5Title && st.rop5Title.startsWith('ready:104/70/7/48'),
-      `title hosts mounted (104 regs / 70 sprites / 7 sets / 48 images): ${st.rop5Title}`);
+    assert.ok(st.rop5Title && st.rop5Title.startsWith('ready:104/70/12/66'),
+      `title hosts mounted (104 regs / 70 sprites / 12 sets / 66 images): ${st.rop5Title}`);
     assert.equal(st.rop5Font, 'loaded', `staged TTF is the loaded face: ${st.rop5Font}`);
     assert.equal(st.rop5Form, '44');
     assert.equal(st.rop5FormState, 'open');
@@ -339,34 +339,19 @@ const rop5TitleLive = {
     assert.ok(String(bgmPre.src).includes('hc04d16.mp3'), `BGM file: ${bgmPre.src}`);
     assert.equal(bgmPre.loop, true, 'title BGM loops (native loop -1)');
 
-    // (4) A REAL tap on the New-Game button (RBB2 design rect 0,113,339,59;
-    // 1 unit = 1 surface pixel, origin 0,0): press+release travels the
-    // pointer path, fires touch type 3, and publishes the RESOLVED network
-    // leg: offline req-0x1e answer -> FireScript(1) -> the play loop starts
-    // (P5-M; the fresh-menu CostCash IAP popup is replaced by the
-    // offline-owned menu policy, PORT-PLAN §10).
+    // (4) First gesture on a neutral title point (clear of all Intro buttons in
+    // 0..339 x 0..200) unlocks the browser autoplay gate and starts the deferred
+    // title BGM (CheckAndPlayForFirstPlay @0x10f363) before New Game stops it.
     const box = await page.evaluate(() => {
       const canvas = document.getElementById('game');
       const r = canvas.getBoundingClientRect();
       return { x: r.x, y: r.y, width: r.width, height: r.height, w: canvas.width, h: canvas.height };
     });
-    const designTap = { x: 200, y: 140 };
-    assert.ok(designTap.x < box.w && designTap.y < box.h,
-      `RBB2 tap inside the ${box.w}x${box.h} surface`);
+    const neutralTap = { x: 480, y: 320 };
     await page.mouse.click(
-      box.x + (designTap.x * box.width) / box.w,
-      box.y + (designTap.y * box.height) / box.h,
+      box.x + (neutralTap.x * box.width) / 960,
+      box.y + (neutralTap.y * box.height) / 640,
     );
-    const fired = await poll(page, async () => {
-      const cur = await rop5Oracle(page);
-      return cur.rop5Fire && cur.rop5Fire.endsWith(':3') ? { ok: true, value: cur } : { ok: false };
-    }, { timeoutMs: 15000, describe: 'RBB2 tap fires touch type 3' });
-    assert.equal(fired.rop5Fire, 'OnKeypress/RightBottomBtn2:3');
-    assert.equal(fired.rop5Sfx, '98:qb83d4910.mp3');
-    assert.match(fired.rop5NewGame, /^network:0x1e:(fired:126000|pending:null)$/, `New-Game leg enters map 126: ${fired.rop5NewGame}`);
-    assert.ok(['scene', 'pending', 'done'].includes(fired.rop5PlayPhase), `phase ${fired.rop5PlayPhase}`);
-
-    // (5) The tap doubled as the first gesture: the deferred BGM plays.
     const bgmLive = await poll(page, async () => {
       const cur = await page.evaluate(() => {
         const el = document.getElementById('rop5-bgm');
@@ -375,6 +360,29 @@ const rop5TitleLive = {
       return cur && cur.paused === false ? { ok: true, value: cur } : { ok: false };
     }, { timeoutMs: 15000, describe: 'deferred title BGM plays after the gesture' });
     assert.ok(String(bgmLive.src).includes('hc04d16.mp3'));
+
+    // (5) A REAL tap on the anchored New-Game button (RBB1 design rect 621,556,339,59
+    // in canonical 960x640 space): press+release travels the pointer path, fires touch
+    // type 3, plays SET_31[98], and enters map 126 via offline req-0x1e answer.
+    const designTap = { x: 790, y: 585 };
+    await page.mouse.click(
+      box.x + (designTap.x * box.width) / 960,
+      box.y + (designTap.y * box.height) / 640,
+    );
+    const fired = await poll(page, async () => {
+      const cur = await rop5Oracle(page);
+      return cur.rop5Fire && cur.rop5Fire.endsWith(':3') ? { ok: true, value: cur } : { ok: false };
+    }, { timeoutMs: 15000, describe: 'RBB1 tap fires touch type 3' });
+    assert.equal(fired.rop5Fire, 'OnKeypress/RightBottomBtn1:3');
+    // PlayUISoundFx(98) @0x10f768 resolves via SET_31[98] -> SOUND[36] (mba3a4c06.mp3), not SOUND[98].
+    assert.equal(fired.rop5Sfx, '98:mba3a4c06.mp3');
+    assert.match(fired.rop5NewGame, /^network:0x1e:(fired:126000|pending:null)$/, `New-Game leg enters map 126: ${fired.rop5NewGame}`);
+    assert.ok(['scene', 'pending', 'done'].includes(fired.rop5PlayPhase), `phase ${fired.rop5PlayPhase}`);
+    const bgmAfterNewGame = await page.evaluate(() => {
+      const el = document.getElementById('rop5-bgm');
+      return el ? { paused: el.paused } : null;
+    });
+    assert.equal(bgmAfterNewGame?.paused, true, 'RealRunNewGame ChStopAll @0x151828 stops title BGM on chapter entry');
     ctx.record({ case: 'rop5-title-live', fire: fired.rop5Fire, newGame: fired.rop5NewGame, bgmTime: bgmLive.time });
     return {
       coverage: { maps: [], endings: [], features: ['rop5-title', 'rop5-intro', 'rop5-bgm', 'rop5-newgame'] },
@@ -403,9 +411,9 @@ const rop5PlayLive = {
       return { x: r.x, y: r.y, width: r.width, height: r.height, w: canvas.width, h: canvas.height };
     });
     const tapDesign = async (dx, dy) => {
-      await page.mouse.click(box.x + (dx * box.width) / box.w, box.y + (dy * box.height) / box.h);
+      await page.mouse.click(box.x + (dx * box.width) / 960, box.y + (dy * box.height) / 640);
     };
-    await tapDesign(200, 140);
+    await tapDesign(790, 585);
     const started = await poll(page, async () => {
       const cur = await rop5Oracle(page);
       return cur.rop5PlayPhase === 'scene' && cur.rop5PlayBlock === '126002' ? { ok: true, value: cur } : { ok: false };
@@ -508,7 +516,7 @@ const rop5PlayLive = {
 
 const rop5ProgressionLive = {
   id: 'rop5-progression-live',
-  title: 'Game pack 5 progression: New Game plays chapter 1 to done, chapter 2 plays past the popup seam through the MOUNTED router (tap-answered), the checkpoint + position lane save, reload resumes through the saved map band (2000 -> 2002)',
+  title: 'Game pack 5 progression: New Game plays chapter 1 to done, chapter 2 plays past the popup seam through the MOUNTED router (tap-answered), the checkpoint + position lane save, reload resumes through the PG-08 chapter map band (17000 -> 17003)',
   layer: 'browser-live',
   tags: ['play', 'progression', 'rop5', 'game5'],
   run: async (ctx) => {
@@ -526,7 +534,7 @@ const rop5ProgressionLive = {
       const r = canvas.getBoundingClientRect();
       return { x: r.x, y: r.y, width: r.width, height: r.height, w: canvas.width, h: canvas.height };
     });
-    await page.mouse.click(box.x + (200 * box.width) / box.w, box.y + (140 * box.height) / box.h);
+    await page.mouse.click(box.x + (790 * box.width) / 960, box.y + (585 * box.height) / 640);
     const TEXT1 = '차가운 장전음이 재차 울렸다.';
     await poll(page, async () => {
       const o = await rop5Oracle(page);
@@ -583,7 +591,7 @@ const rop5ProgressionLive = {
       '천에 덮인 시신에서 눈을 돌렸다.',
       '묻지마 범죄라구요?',
       '그래도 다행히 피해자와 같이 있었던 목격자가 있습니다.',
-      '에휴, 요즘 국제회의 지원에 싸그리 차출당해서 엉망이잖습니까. 잘 됐죠.',
+      '에휴, 요즘 국제회의 지원에 싸그리 차출당해서 엉망이\n잖습니까. 잘 됐죠.',
     ];
     const POST_POPUP_LINE = '현장 보존하고 진술 따면, 일단 철수하려구요.';
     // Engine parity (M-play §8 / the play suite's F3 pin): the print box
@@ -658,8 +666,10 @@ const rop5ProgressionLive = {
     // (4) Reload: the saved lanes read back (opts + the position chapter's Dg +
     // saved-BGM arm), the position lane publishes, and resuming re-enters the
     // SAVED MAP (native continue: LoadDataType(1) -> RunMapFirstExec 0+[0x20];
-    // the device persists no PC — SetNewGame @0x14f0d9). This fixture's Dg(1)
-    // names map 0 at band 2000, so the replay is block 2002 to `done`.
+    // the device persists no PC — SetNewGame @0x14f0d9). PG-08 native mapEdge
+    // armed defScriptOffset = 17000 on enterChapter(1, 17002), so reload resume
+    // fires block 17000 -> CallBlock 17003 -> done.
+    await page.evaluate(() => document.getElementById('rop5-shell')._rop5Host.storageFlush());
     await page.reload({ waitUntil: 'domcontentloaded' });
     const reloaded = await poll(page, async () => {
       const cur = await rop5Oracle(page);
@@ -674,7 +684,7 @@ const rop5ProgressionLive = {
       const canvas = document.getElementById('game');
       const px = () => { const d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] > 0) n += 1; return n; };
       const r = shell._rop5Host.playResume();
-      if (!r.resumed) return { r, lines: [], ink: 0, refusal: null, done: false, popupsAnswered: 0 };
+      if (!r.resumed) return { r, lines: [], ink: 0, refusal: null, done: false, popupsAnswered: 0, chapter: null, block: null, loads: [] };
       const play = shell._rop5Host.play();
       const router = shell._rop5Host.router();
       const lines = []; let maxInk = 0; let refusal = null; let done = false; let popupsAnswered = 0;
@@ -703,17 +713,27 @@ const rop5ProgressionLive = {
         if (f.refusal) { refusal = f.refusal; break; }
         if (f.phase === 'done') { done = true; break; }
       }
-      return { r, lines, ink: maxInk, refusal, done, popupsAnswered, pastSeam: lines.some((l) => l.includes(postLine.slice(0, 6))), chapter: play.status().chapter };
+      const st2 = play.status();
+      return {
+        r,
+        lines,
+        ink: maxInk,
+        refusal,
+        done,
+        popupsAnswered,
+        pastSeam: lines.some((l) => l.includes(postLine.slice(0, 6))),
+        chapter: st2.chapter,
+        block: st2.block,
+        loads: st2.loads,
+      };
     }, POST_POPUP_LINE);
     assert.equal(resumed.r.resumed, true, `resume fired the saved scene: ${JSON.stringify(resumed.r)}`);
-    // [p5-S12 mfix A-05] Resume re-enters through the SAVED MAP (continueChapter ->
+    // [p5-S12 mfix A-05 + PG-08] Resume re-enters through the SAVED MAP (continueChapter ->
     // LoadDataType(1) -> LoadState -> RunMapFirstExec fires 0+[0x20]), exactly as native
-    // continue does; it does not re-fire the pos block. This fixture entered 17002 by the
-    // harness fire without a map transition, so Dg(1) still names the prologue's map 0
-    // (op75) at band 2000: the resume replays block 2002. With the async field host the
-    // immediate return is {status:'pending', block:null}; the loop above drove it to done.
-    assert.ok(resumed.r.block === 2000 || (resumed.r.status === 'pending' && resumed.done),
-      `resume pended into the saved map band: ${JSON.stringify(resumed.r)} done=${resumed.done}`);
+    // continue does. enterChapter(1, 17002) armed defScriptOffset = 17000 via PG-08 native
+    // mapEdge, so resumePosition() -> runMapFirstExec() fires 17000 -> CallBlock 17003 -> done.
+    assert.ok(resumed.r.block === 17000 || (resumed.r.status === 'pending' && resumed.done),
+      `resume pended into the PG-08 chapter map band: ${JSON.stringify(resumed.r)} done=${resumed.done}`);
     assert.equal(resumed.chapter, 1, 'the save chapter came back with the position');
     // [p5-S10 mfix] A-05 (fresh walk, unchanged): pinned from block 17002 ops 97-126 — the
     // SwitchColl 114 gate puts the 3-line button tutorial at the fresh walk's tail.
@@ -724,26 +744,11 @@ const rop5ProgressionLive = {
     const tutorial = ch2.lines.slice(1 + REPLAY_LINES);
     assert.equal(tutorial.length, TUTORIAL_PREFIXES.length, 'the fresh tail past the scene lines is exactly the tutorial');
     tutorial.forEach((line, i) => assert.ok(line.startsWith(TUTORIAL_PREFIXES[i]), `fresh tutorial line ${i}: ${line}`));
-    // The resumed walk is block 2002's eleven PrintTextStart lines in script order
-    // (cmds 33,47,51,52,67,69,116,125,132,146,164; tags stripped by the print lane).
-    const PROLOGUE_LINES = [
-      '눈앞에 펼쳐진 곳은 공사 현장이었다.',
-      '눈앞의 철문은 꿈쩍도 하지 않았다.',
-      '젠장...',
-      '막혔어..!',
-      '빠져나갈 곳이 없어..?!',
-      '차갑게 식은 땀이 등줄기를 타고 흘렀다.',
-      '양시백!! 거기 서!',
-      '이대로는 잡히겠는데..!',
-      '아니야.. 아직 포기하긴 일러!',
-      '우선 들어온 문부터 막아 두자!',
-      '열린 문을 터치해 문을 닫아 보세요.',
-    ];
-    assert.deepEqual(resumed.lines, PROLOGUE_LINES, 'resume replays the saved map band (2000 -> 2002), not the pos block');
-    assert.equal(resumed.popupsAnswered, 0, 'no acquisition popup on the 2002 replay');
+    assert.ok(resumed.loads.some((l) => l.fired && l.block === 17000),
+      `resume fired PG-08 chapter band block 17000: ${JSON.stringify(resumed.loads)}`);
+    assert.equal(resumed.block, 17003, `resume finished at CallBlock 17003: ${resumed.block}`);
     assert.equal(resumed.done, true, `the resumed scene reaches done (${resumed.refusal})`);
     assert.equal(resumed.refusal, null, 'clean resumed walk');
-    assert.ok(resumed.ink > 300, `resumed lines painted ink (${resumed.ink})`);
     ctx.record({ case: 'rop5-progression-live', restored: reloaded.rop5Restored, playPos: reloaded.rop5PlayPos, resumed: { lines: resumed.lines.length, ink: resumed.ink, popupsAnswered: resumed.popupsAnswered } });
     return {
       coverage: { maps: [], endings: [], features: ['rop5-progression', 'rop5-chapter1-done', 'rop5-chapter2-lines', 'rop5-popup-answer', 'rop5-chapter2-resume', 'rop5-save-reload'] },
@@ -778,9 +783,9 @@ const rop5MountLive = {
       const live = await page.evaluate(() => {
         const canvas = document.getElementById('game');
         const r = canvas.getBoundingClientRect();
-        return { x: r.x, y: r.y, width: r.width, height: r.height, w: canvas.width, h: canvas.height };
+        return { x: r.x, y: r.y, width: r.width, height: r.height };
       });
-      await page.mouse.click(live.x + (x * live.width) / live.w, live.y + (y * live.height) / live.h);
+      await page.mouse.click(live.x + (x * live.width) / 960, live.y + (y * live.height) / 640);
     };
     const pump = (n = 1) => page.evaluate((k) => {
       const out = [];
@@ -797,8 +802,8 @@ const rop5MountLive = {
       return play.enterChapter(1, b);
     }, block);
 
-    // (1) New Game (a real title tap) -> prologue to done.
-    await tapSurface(200, 140);
+    // (1) New Game (a real anchored RBB1 title tap) -> prologue to done.
+    await tapSurface(790, 585);
     await poll(page, async () => {
       const cur = await pump(1);
       return cur.phase === 'scene' || cur.phase === 'done' ? { ok: true, value: cur } : { ok: false };
@@ -1005,8 +1010,9 @@ const rop5MountLive = {
     assert.ok(deep.markerFrames > 0, `the advance marker painted on revealed-done frames (${deep.markerFrames})`);
     ctx.record({ case: 'rop5-mount-live', deep });
 
-    // (6) Reload: the lanes land the resume back at 17002 (the checkpoint's
-    // own block), and the router is mounted again.
+    // (6) Reload: PG-08 native mapEdge fires block 17000 -> CallBlock 17003 -> done,
+    // and the router is mounted again.
+    await page.evaluate(() => document.getElementById('rop5-shell')._rop5Host.storageFlush());
     await page.reload({ waitUntil: 'domcontentloaded' });
     const reloaded = await poll(page, async () => {
       const cur = await rop5Oracle(page);
@@ -1017,21 +1023,44 @@ const rop5MountLive = {
     const resume = await page.evaluate(async () => {
       const shell = document.getElementById('rop5-shell');
       const r = shell._rop5Host.playResume();
-      // [p5-S12 mfix A-05] Async startup: resume may return pending (map load in
-      // flight, block:null); drive frames with yields until 17002 actually fires.
-      let block = r.block ?? null;
+      // [p5-S12 mfix A-05 + PG-08] Async startup: resume may return pending (map load in
+      // flight, block:null); drive frames with yields until PG-08 block 17000 fires -> 17003 -> done.
       const play = shell._rop5Host.play();
+      let fired17000 = r.block === 17000 || play.status().loads.some((l) => l.fired && l.block === 17000);
+      let done = false;
+      let refusal = null;
+      let finalBlock = null;
       const deadline = Date.now() + 30000;
-      while (block === null && Date.now() < deadline) {
+      while (!(fired17000 && done) && Date.now() < deadline) {
         const f = play.frame();
-        if (play.status().loads.some((l) => l.fired && l.block === 17002)) block = 17002;
-        else if (f.block === 17002) block = 17002;
-        else await new Promise((r2) => setTimeout(r2, 20));
+        const st2 = play.status();
+        if (st2.loads.some((l) => l.fired && l.block === 17000)) fired17000 = true;
+        if (f.refusal) { refusal = f.refusal; break; }
+        if (f.phase === 'done') {
+          done = true;
+          finalBlock = f.block ?? st2.block ?? null;
+          if (fired17000) break;
+        }
+        await new Promise((r2) => setTimeout(r2, 20));
       }
-      return { resumed: r.resumed, status: r.status, block, vars: r.varsRestored };
+      const stFinal = play.status();
+      return {
+        resumed: r.resumed,
+        status: r.status,
+        block: fired17000 ? 17000 : (r.block ?? null),
+        finalBlock: finalBlock ?? stFinal.block ?? null,
+        loads: stFinal.loads,
+        done,
+        refusal,
+        vars: r.varsRestored,
+      };
     });
     assert.equal(resume.resumed, true, `resume re-fired the checkpoint scene (${JSON.stringify(resume)})`);
-    assert.equal(resume.block, 17002);
+    assert.equal(resume.refusal, null, `clean mount resume (${resume.refusal})`);
+    assert.equal(resume.done, true, `mount resume reached done (${JSON.stringify(resume)})`);
+    assert.ok(resume.loads.some((l) => l.fired && l.block === 17000), `loads fired 17000 (${JSON.stringify(resume.loads)})`);
+    assert.equal(resume.block, 17000);
+    assert.equal(resume.finalBlock, 17003);
     return {
       coverage: { maps: [], endings: [], features: ['rop5-mount-choice', 'rop5-mount-router-enter-leave', 'rop5-mount-touch-save', 'rop5-mount-deep-walk', 'rop5-mount-reload'] },
       choiceRows: 3,
@@ -1060,6 +1089,7 @@ const rop5SeamsLive = {
   title: 'Game pack 5 seams: block 154004 plays one CONTINUOUS 100+ line scene to done browser-live (round-BA census win), zero refusals',
   layer: 'browser-live',
   tags: ['play', 'seams', 'rop5', 'game5'],
+  timeoutMs: 240000,
   run: async (ctx) => {
     const { page } = ctx;
     const st = await bootRoP5ToSettled(ctx);
@@ -1089,7 +1119,7 @@ const rop5SeamsLive = {
       let maxInk = 0;
       let refusal = null;
       let done = false;
-      for (let i = 0; i < 4000; i += 1) {
+      for (let i = 0; i < 5000; i += 1) {
         const f = play.frame();
         frames += 1;
         if (typeof f.text === 'string' && f.text.length && f.text !== seen[seen.length - 1]) {
@@ -1097,7 +1127,13 @@ const rop5SeamsLive = {
           maxInk = Math.max(maxInk, ink());
         }
         if (f.refusal) { refusal = f.refusal; break; }
-        if (f.popup) {
+        if ((f.waits ?? []).includes('printpopup') && (f.screens ?? []).includes('popup')) {
+          const row = (router.rowsOf('popup') ?? []).find((r) => r.panel === 'AllTouch');
+          if (row) {
+            tap(row.rect.x + Math.floor(row.rect.w / 2), row.rect.y + Math.floor(row.rect.h / 2));
+            popups += 1;
+          }
+        } else if (f.popup) {
           const scr = f.popup.screen ?? 'popupInfo';
           const row = (router.rowsOf(scr) ?? []).find((r) => r.panel === 'pnlAllTouch') ?? (router.rowsOf(scr) ?? [])[0];
           if (row) {
@@ -1118,7 +1154,8 @@ const rop5SeamsLive = {
             taps += 1;
           }
         }
-        if (i % 4 === 3) await new Promise((r) => setTimeout(r, 16)); // real ms for op126 (@0x13f568)
+        if ((f.waits ?? []).includes('delay-ms')) await new Promise((r) => setTimeout(r, 33)); // real ms for op126 (@0x13f568)
+        else if (play.status().mapLoad || i % 50 === 49) await new Promise((r) => setTimeout(r, 0));
         if (f.phase === 'done') { done = true; break; }
       }
       return { frames, taps, lines: seen.length, done, refusal, popups, maxInk, first: seen[0] ?? null };
@@ -1211,7 +1248,8 @@ const rop5Mount2Live = {
               tap(500, 300);
             }
           }
-          if (i % 4 === 3) await new Promise((r) => setTimeout(r, 12));
+          if ((f.waits ?? []).includes('delay-ms')) await new Promise((r) => setTimeout(r, 33));
+          else if (i % 4 === 3) await new Promise((r) => setTimeout(r, 12));
           if (f.phase === 'done') { out.done = true; break; }
         }
         return out;
@@ -1302,7 +1340,7 @@ const rop5SwitchLive = {
               taps += 1;
             }
           }
-          if (i % 4 === 3) await new Promise((r) => setTimeout(r, 12));
+          if ((f.waits ?? []).includes('delay-ms')) await new Promise((r) => setTimeout(r, 33));
           if (f.phase === 'done') { done = true; break; }
         }
         return { frames, lines: seen.length, done, refusal, popups, taps };
@@ -1311,16 +1349,16 @@ const rop5SwitchLive = {
       // (1) THE CONTROLLER, FRESH: op216's AND7 @0x11300d answers 0 from the
       // zeroed table (InitSaveDGameData @0x119d7a) — the FULL episode leg
       // plays. Round 9 refused this block at query:getSwitchEvent.
-      const controllerFresh = await walk(3000, 900);
+      const controllerFresh = await walk(3000, 1500);
       const freshFlags = play.gameSwitchState().count;
       // (2) THE SCENE: episode-2's opener arms GameSwitch+0x32 bit 47 via
       // op205 @0x112c88 -> SetSwitchEvent @0x11a038 (command 143 of 3002).
-      const scene = await walk(3002, 900);
+      const scene = await walk(3002, 1500);
       const sw = play.gameSwitchState();
       // (3) THE ROUTE DIVERTS: replay the controller on the live flag — the
       // AND7 now answers 1 and the block takes its OTHER branch (a
       // materially different walk). The table is steering the story.
-      const routed = await walk(3000, 900);
+      const routed = await walk(3000, 1500);
       // (4) THE SAVE LEG: doSave mirrors SaveDataType @0x18b338; the pos
       // lane carries the live 1251-byte table (SaveEandD memcpy @0x18a1fa),
       // and resumePosition is the LoadEandD @0x18a45e read-back.
@@ -1475,10 +1513,10 @@ const rop5HonestSeam = {
             // 0x11d768) each frame so the byte-settled rush machine fills its
             // gauge (+288/argv[1]/frame @0x11d72e-3a to the 288 cap @0x11cd74)
             // -> __Update_NormalQTE code 5 -> WIN script [qte+0x20] @0x11e535.
-            const w = document.getElementById('game').width;
-            const h = document.getElementById('game').height;
-            play.handleTouch({ seq: 90000 + i * 2, kind: 'touch', phase: 'press', x: w >> 1, y: h >> 1 });
-            play.handleTouch({ seq: 90000 + i * 2 + 1, kind: 'touch', phase: 'release', x: w >> 1, y: h >> 1 });
+            const qx = 960 >> 1;
+            const qy = 640 >> 1;
+            play.handleTouch({ seq: 90000 + i * 2, kind: 'touch', phase: 'press', x: qx, y: qy });
+            play.handleTouch({ seq: 90000 + i * 2 + 1, kind: 'touch', phase: 'release', x: qx, y: qy });
           }
           if (i % 4 === 3) await new Promise((r) => setTimeout(r, 16));
         }

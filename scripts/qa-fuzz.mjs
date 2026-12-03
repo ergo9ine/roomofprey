@@ -171,11 +171,12 @@ function loadWorld() {
   const manifest = loadJson('public/assets/manifest.json');
   const catalogs = loadCatalogs(loadJson('public/assets/catalogs.json'));
   const imageDimensions = {};
+  const imagesById = new Map((manifest.images || []).map((image) => [image.id, image]));
   for (const record of manifest.records || []) {
     if (!record?.name || !record.name.startsWith('mt/_IMG_M_')) continue;
     const id = Number(record.name.slice('mt/_IMG_M_'.length));
     if (!Number.isInteger(id)) continue;
-    const first = (manifest.images || []).find((image) => image.id === record.imageIds?.[0]);
+    const first = imagesById.get(record.imageIds?.[0]);
     if (first) imageDimensions[id] = { w: first.width, h: first.height };
   }
   return {
@@ -241,9 +242,12 @@ function drain(session, catalogs, rng, tickBudget) {
       case 'camera':
       case 'cursor':
       case 'effect':
+      case 'mapEffect':
+      case 'focus':
       case 'fade':
       case 'fade44':
       case 'shake':
+      case 'loader':
         session.tick();
         break;
       default:
@@ -291,7 +295,7 @@ function checkpointRoundtrip(session, ctx, label) {
   const beforeHash = hashSnapshot(before);
   const profileBefore = JSON.stringify(session.exportProfile());
   const checkpoint = session.exportCheckpoint({});
-  const clone = JSON.parse(JSON.stringify(checkpoint));
+  const clone = structuredClone(checkpoint);
   const restored = GameSession.importCheckpoint(clone, {
     mapsJson: ctx.mapsJson, spritesJson: ctx.spritesJson, imageDimensions: ctx.imageDimensions,
   });
@@ -310,7 +314,7 @@ function checkpointRoundtrip(session, ctx, label) {
   if (mismatches.length > 0) throw new Error(`checkpoint roundtrip mismatch (${label}): ${mismatches.join(', ')}`);
   // serialize()/deserialize() legality at the same idle point (validated, not swapped).
   const ser = session.serialize();
-  const back = GameSession.deserialize(JSON.parse(JSON.stringify(ser)), {
+  const back = GameSession.deserialize(structuredClone(ser), {
     mapsJson: ctx.mapsJson, spritesJson: ctx.spritesJson, imageDimensions: ctx.imageDimensions,
   });
   if (back.snapshot().mapId !== before.mapId) throw new Error('serialize roundtrip changed mapId');
@@ -331,7 +335,7 @@ function negativeProperties(session, ctx) {
   const snap = session.snapshot();
   if (isRoomIdle(snap)) {
     const good = session.exportCheckpoint({});
-    const badInv = JSON.parse(JSON.stringify(good));
+    const badInv = structuredClone(good);
     badInv.inventory = [999];
     let rejected = false;
     try {
@@ -341,7 +345,7 @@ function negativeProperties(session, ctx) {
     } catch { rejected = true; }
     if (!rejected) throw new Error('negative: corrupted checkpoint inventory [999] was accepted');
     results.push('corrupt-checkpoint-rejected');
-    const ser = JSON.parse(JSON.stringify(session.serialize()));
+    const ser = structuredClone(session.serialize());
     ser.wait = 'dialogue'; ser.dialogue = null;
     let rejectedSer = false;
     try {
@@ -456,7 +460,7 @@ function runOnce(ctx, runSeed, opts) {
     } else if (roll < 62) {
       const probe = tryRoomEdge(session, snap);
       desc = probe.dispatched ? `edge:${probe.edge}` : 'edge:none';
-    } else if (roll < 64) {
+    } else if (roll < 64 && snap.timer?.running && snap.timer.minutes > 0) {
       const fired = session.fireTimerExpiry();
       desc = fired ? 'timer:fired' : 'timer:no-chunk11';
     } else if (roll < 67 && roundtrips < 3) {

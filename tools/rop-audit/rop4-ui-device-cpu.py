@@ -57,7 +57,8 @@ def main():
             'mSw': [G.call('GameData::GetMissionSwitch(short)', gd, k) & 0xff for k in range(24)],
         }
         cases.append(out)
-    json.dump({'generator': 'tools/rop-audit/rop4-ui-device-cpu.py', 'cases': cases}, open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump({'generator': 'tools/rop-audit/rop4-ui-device-cpu.py', 'cases': cases}, _f, separators=(',', ':'))
     print('wrote', OUT, len(cases), 'cases')
 
 

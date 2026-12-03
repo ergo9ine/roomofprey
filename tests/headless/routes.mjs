@@ -253,6 +253,32 @@ export async function popupControls(page) {
   });
 }
 
+/**
+ * Read the current acquisition queue and the OK button's center hit in
+ * one DOM observation. The layer's menu and button can remount per output.
+ */
+export function observeAcquireOk(page) {
+  return page.evaluate(() => {
+    const layer = document.getElementById('acquire-layer');
+    const menu = document.getElementById('native-menu-layer');
+    const active = layer !== null && !layer.hidden;
+    const pending = active ? Number(layer.getAttribute('data-acquire-pending') ?? NaN) : 0;
+    const button = active ? layer.querySelector('button[data-menu-action="acquire-ok"]') : null;
+    const rect = button?.getBoundingClientRect();
+    const point = button && !button.disabled && rect?.width > 0 && rect?.height > 0
+      ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+      : null;
+    const hit = point && document.elementFromPoint(point.x, point.y);
+    const hitButton = hit ? hit.closest('button') : null;
+    return {
+      pending, point, ownsHit: !!button && !!hit && button.contains(hit),
+      hitAction: hitButton?.getAttribute('data-menu-action') ?? null,
+      hitLayer: hit ? hit.closest('#acquire-layer,#native-menu-layer')?.id ?? null : null,
+      menuOpen: menu !== null && !menu.hidden,
+    };
+  });
+}
+
 /** Click the highest-priority visible popup control. Returns which one.
  *
  * Native acquire-OK remounts on a ~50ms cadence while the VM may already
@@ -388,6 +414,21 @@ export async function awaitMinigameClose(ctx, label) {
     if (hidden) return { ok: true, value: true };
     return { ok: false, detail: 'minigame panel still open' };
   }, { timeoutMs: 30000, intervalMs: 100, describe: `${label} minigame panel closes` });
+  // The inspector <pre> is refreshed by the host frame loop, not by the
+  // controller's synchronous exit. Reading it immediately after the panel
+  // hides can return the previous `wait:'minigame'` snapshot even though
+  // resolveMinigame already reserved the exit loader. Wait (bounded) for the
+  // inspector to publish the post-handoff state; a genuinely still-pending or
+  // newly requested minigame keeps wait='minigame' and fails here instead of
+  // being mistaken for a transient by the next route step.
+  const waitAfter = await poll(ctx.page, async () => {
+    const snap = await needSnapshot(ctx.page, `${label}:exit-state`);
+    if (snap.wait === 'minigame') {
+      return { ok: false, detail: `still wait=minigame pending=${JSON.stringify(snap.pendingRequest)}` };
+    }
+    return { ok: true, value: snap.wait };
+  }, { timeoutMs: 30000, intervalMs: 100, describe: `${label} minigame exit leaves the VM wait` });
+  ctx.record({ minigameExit: label, wait: waitAfter });
   const { readMiniFrame, assertMiniFrameOwned } = await import('./mini-frame-observe.mjs');
   const obs = await readMiniFrame(ctx.page, { label: `${label}:mini-teardown` });
   const checked = assertMiniFrameOwned(obs, { phase: 'teardown', miniId: null });
@@ -401,17 +442,53 @@ export async function awaitMinigameClose(ctx, label) {
 
 /** Center of a minigame button in viewport pixels (scrolls into view first). */
 export async function minigameButtonCenter(page, selector, nth) {
-  const center = await page.evaluate(({ selector, nth }) => {
-    const list = [...document.querySelectorAll(selector)];
-    const el = list[nth] ?? null;
-    if (!el) return null;
-    el.scrollIntoView({ block: 'center', inline: 'center' });
-    const rect = el.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return null;
-    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-  }, { selector, nth });
-  assert.ok(center, `minigame button ${selector} nth=${nth} visible`);
-  return center;
+  const button = page.locator(selector).nth(nth);
+  await button.waitFor({ state: 'visible', timeout: 30_000 });
+  await button.scrollIntoViewIfNeeded();
+  const box = await button.boundingBox();
+  assert.ok(box, `minigame button ${selector} nth=${nth} visible`);
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/** Break the six walls through the native key route and wait for each hit to render. */
+export async function breakWallMini0(ctx, label) {
+  const { page } = ctx;
+  const grid = page.locator('#panel-minigame .mg-wall-grid.mg-wall-art');
+  const region = (index) => grid.locator(`button[data-region="${index}"]`);
+  await grid.waitFor({ state: 'visible', timeout: 30_000 });
+  assert.equal(await grid.locator('button[data-region]').count(), 6, `${label}: six wall regions`);
+  await region(0).focus();
+
+  // Painted wall sprites overlap the DOM hit regions. The phone keys select
+  // a single region without depending on the sprite under the cursor.
+  const path = [[0, null], [1, 'ArrowRight'], [3, 'ArrowDown'], [2, 'ArrowLeft'],
+    [4, 'ArrowDown'], [5, 'ArrowRight']];
+  const waitOptions = (stage) => ({ timeoutMs: 3_000, intervalMs: 25, describe: `${label}: ${stage}` });
+  for (const [index, key] of path) {
+    const button = region(index);
+    if (key) await page.keyboard.press(key);
+    await poll(page, async () => ({ ok: (await button.getAttribute('aria-pressed')) === 'true' }),
+      waitOptions(`wall ${index + 1} selected`));
+    const target = index === 5 ? 14 : 15;
+    for (let hits = 1; hits <= target; hits++) {
+      const expected = `벽 ${index + 1}: ${hits}/15`;
+      await page.keyboard.press('Enter');
+      await poll(page, async () => {
+        const text = await button.textContent();
+        return { ok: text === expected, detail: text };
+      }, waitOptions(expected));
+    }
+    ctx.record({ minigameWall: index, label, text: await button.textContent() });
+  }
+
+  assert.doesNotMatch(await minigameText(page), /문을 발견했다/, `${label}: no result before the final hit`);
+  ctx.record({ minigameWall: 5, label, preFinal: '[15,15,15,15,15,14]' });
+  await page.keyboard.press('Enter');
+  return poll(page, async () => {
+    const text = await minigameText(page);
+    const gridGone = await grid.count() === 0;
+    return { ok: /문을 발견했다/.test(text) && gridGone, value: text, detail: text };
+  }, waitOptions('final wall result'));
 }
 
 /**
@@ -461,23 +538,34 @@ export async function driveMini1Steam(ctx, label, { holds, successText = '의문
 }
 
 /**
- * Sliding-puzzle minigame (ID2) via real tile clicks in handed order, then
+ * Sliding-puzzle minigame (ID2) via native keys in handed order, then
  * a separate answer confirm and a separate result confirm.
  */
 export async function driveMini2Slide(ctx, label, { cells, successText = '배경 완성' } = {}) {
   const { page } = ctx;
   assert.ok(Array.isArray(cells) && cells.length > 0, `${label}: cells required`);
+  const buttons = page.locator('#panel-minigame .mg-grid.c3 > button');
+  await buttons.nth(8).waitFor({ state: 'visible', timeout: 30_000 });
+  const readBoard = async () => (await buttons.allTextContents()).slice(0, 9);
+  let board = await readBoard();
+  const keypad = '789456123';
   for (const [mi, cell] of cells.entries()) {
-    await page.click(`#panel-minigame .mg-grid.c3 > button >> nth=${cell}`);
+    const empty = board.indexOf('빈칸');
+    const distance = Math.abs(empty % 3 - cell % 3) + Math.abs(Math.floor(empty / 3) - Math.floor(cell / 3));
+    assert.ok(empty >= 0 && keypad[cell] && distance === 1, `${label}: tile ${cell} is adjacent to the blank`);
+    const expected = [...board];
+    [expected[empty], expected[cell]] = [expected[cell], expected[empty]];
+    await page.keyboard.press(keypad[cell]);
+    board = await poll(page, async () => {
+      const visible = await readBoard();
+      return { ok: visible.length === 9 && visible.every((tile, i) => tile === expected[i]), value: visible,
+        detail: visible.join(',') };
+    }, { timeoutMs: 3_000, intervalMs: 25, describe: `${label}: tile move ${mi + 1}` });
     if ((mi + 1) % 6 === 0) ctx.record({ mini2Moves: `${label}:${mi + 1}/${cells.length}` });
   }
-  // Native slide surface: the first nine grid children are the tiles;
-  // the tenth is the transparent on-picture confirm cell (empty label).
-  const board = await page.evaluate(() => [...document.querySelectorAll('#panel-minigame .mg-grid.c3 > button')]
-    .slice(0, 9).map((b) => b.textContent));
   assert.deepEqual(board, ['0', '1', '2', '3', '4', '5', '6', '7', '빈칸'], `${label}: solved board before answer confirm`);
   ctx.record({ mini2Solved: label, board });
-  await minigameConfirm(ctx, `${label}:answer`);
+  await page.keyboard.press('Enter');
   const text = await poll(page, async () => {
     const t = await minigameText(page);
     if (t.includes(successText)) return { ok: true, value: t };
@@ -489,65 +577,82 @@ export async function driveMini2Slide(ctx, label, { cells, successText = '배경
 }
 
 /**
- * Slate minigame (ID3, clue viewer) via real layer selection + direction
- * buttons in handed order, then the legitimate 나가기 return (ID3 has no
+ * Slate minigame (ID3, clue viewer) via native layer keys and picture taps
+ * in handed order, then the native Escape return (ID3 has no
  * success flag; outcome must be return with no 107 bit).
  */
 export async function driveMini3Slate(ctx, label, { layers } = {}) {
   const { page } = ctx;
   assert.ok(Array.isArray(layers) && layers.length === 3, `${label}: 3 slate layers required`);
-  let moves = 0;
-  for (const move of layers) {
-    await page.click(`#panel-minigame >> button:text-is("네모 ${move.layer + 1}")`);
-    for (let n = 0; n < (move.left ?? 0); n++) {
-      await page.click('#panel-minigame >> button:text-is("←")');
-      moves += 1;
-    }
-    for (let n = 0; n < (move.up ?? 0); n++) {
-      await page.click('#panel-minigame >> button:text-is("↑")');
-      moves += 1;
-    }
-    ctx.record({ mini3Layer: `${label}:layer${move.layer}`, moves });
+  const panel = page.locator('#panel-minigame');
+  const frame = panel.locator('canvas.mg-slate');
+  const note = panel.locator('.mg-note').filter({ hasText: /^L1\(/ });
+  await note.waitFor({ state: 'attached', timeout: 30_000 });
+  await frame.scrollIntoViewIfNeeded();
+  const box = await frame.boundingBox();
+  assert.ok(box, `${label}: slate frame`);
+  const layerKeys = ['NumpadMultiply', '0', 'NumpadSubtract'];
+  const waitOptions = (stage) => ({ timeoutMs: 3_000, intervalMs: 25, describe: `${label}: ${stage}` });
+  for (const { layer } of layers) {
+    await page.keyboard.press(layerKeys[layer]);
+    const selected = panel.locator('.mg-ghost[aria-pressed="true"]').filter({ hasText: `네모 ${layer + 1}` });
+    await selected.waitFor({ state: 'attached', timeout: 3_000 });
+    // Near the picture's (60,127) origin, centering any piece clamps it to (0,0).
+    await page.mouse.click(box.x + 62 * box.width / 240, box.y + 129 * box.height / 400);
+    const pos = await poll(page, async () => {
+      const text = await note.textContent();
+      return { ok: text.includes(`L${layer + 1}(0,0)`), value: text, detail: text };
+    }, waitOptions(`slate layer ${layer + 1} at origin`));
+    ctx.record({ mini3Layer: `${label}:layer${layer}`, pos });
   }
-  const pos = await poll(page, async () => {
-    const t = await page.evaluate(() => [...document.querySelectorAll('#panel-minigame .mg-note')]
-      .map((e) => e.textContent).find((x) => x.startsWith('L1(')) ?? '');
-    if (t === 'L1(0,0) L2(0,0) L3(0,0)') return { ok: true, value: t };
-    return { ok: false, detail: `slate pos: ${t}` };
-  }, { timeoutMs: 30000, intervalMs: 200, describe: `${label} slate at origin` });
-  const slateVisible = await page.evaluate(() => !!document.querySelector('#panel-minigame canvas.mg-slate'));
-  assert.equal(slateVisible, true, `${label}: slate canvas present before return`);
-  ctx.record({ mini3Origin: label, pos, moves });
-  await page.click('#panel-minigame >> button:text-is("나가기")');
+  const pos = await note.textContent();
+  assert.equal(pos, 'L1(0,0) L2(0,0) L3(0,0)', `${label}: all slate layers at origin`);
+  ctx.record({ mini3Origin: label, pos });
+  await page.keyboard.press('Escape');
   await awaitMinigameClose(ctx, label);
 }
 
 /**
- * Digit-lock minigame (ID4/5/6) via real digit selection + up/down edits,
+ * Digit-lock minigame (ID4/5/6) via native digit selection and up/down edits,
  * then a separate answer confirm and a separate result confirm.
  */
-export async function driveLockDigits(ctx, label, { edits, answer, successText = '도어락 해제' } = {}) {
+export async function driveLockDigits(ctx, label, { edits, answer, successText } = {}) {
   const { page } = ctx;
   assert.ok(Array.isArray(edits) && edits.length > 0, `${label}: digit edits required`);
+  const panel = page.locator('#panel-minigame');
+  const cells = panel.locator('.mg-hit > button');
+  const waitForSelection = (index) => panel.getByRole('button', { name: `자릿수 ${index + 1} 올리기`, exact: true })
+    .waitFor({ state: 'visible', timeout: 3_000 });
+  let selected = 0;
+  await waitForSelection(selected);
   for (const edit of edits) {
-    await page.click(`#panel-minigame >> button:text-is("선택 ${edit.index + 1}")`);
-    // Native lock surface: one ▲/▼ pair at the selected column (transparent
-    // cells over the lock plate). Hit children are [digit0..2, up, down,
-    // confirm], so up is nth=3 and down is nth=4 regardless of the column.
-    const arrowNth = edit.dir === 'down' ? 4 : 3;
+    const direction = Math.sign(edit.index - selected);
+    for (let n = Math.abs(edit.index - selected); n > 0; n--) {
+      await page.keyboard.press(direction > 0 ? 'ArrowRight' : 'ArrowLeft');
+      selected += direction;
+      await waitForSelection(selected);
+    }
+    const cell = cells.nth(edit.index);
+    let digit = Number(await cell.textContent());
+    const down = edit.dir === 'down';
     for (let n = 0; n < edit.count; n++) {
-      await page.click(`#panel-minigame .mg-hit > button >> nth=${arrowNth}`);
+      digit = (digit + (down ? 9 : 1)) % 10;
+      await page.keyboard.press(down ? 'ArrowDown' : 'ArrowUp');
+      await poll(page, async () => {
+        const text = await cell.textContent();
+        return { ok: text === String(digit), detail: text };
+      }, { timeoutMs: 3_000, intervalMs: 25, describe: `${label}: digit ${edit.index + 1} becomes ${digit}` });
     }
   }
   // Native lock surface: the first three hit children are the digit cells.
-  const digits = await page.evaluate(() => [...document.querySelectorAll('#panel-minigame .mg-hit > button')]
-    .slice(0, 3).map((b) => b.textContent ?? ''));
-  assert.deepEqual(digits.slice(0, 3), answer.map(String), `${label}: digits before answer confirm`);
-  ctx.record({ lockDigits: label, digits: digits.slice(0, 3) });
-  await minigameConfirm(ctx, `${label}:answer`);
+  const digits = (await cells.allTextContents()).slice(0, 3);
+  assert.deepEqual(digits, answer.map(String), `${label}: digits before answer confirm`);
+  ctx.record({ lockDigits: label, digits });
+  await page.keyboard.press('Enter');
   const text = await poll(page, async () => {
     const t = await minigameText(page);
-    if (t.includes(successText)) return { ok: true, value: t };
+    const solved = successText === undefined ? /도어[록락] 해제/.test(t) : t.includes(successText);
+    if (solved) return { ok: true, value: t };
     return { ok: false, detail: `mg-text: ${t}` };
   }, { timeoutMs: 30000, intervalMs: 100, describe: `${label} lock success` });
   await minigameConfirm(ctx, `${label}:result`);
@@ -557,11 +662,19 @@ export async function driveLockDigits(ctx, label, { edits, answer, successText =
 
 /** Clear a retained item selection via the real Escape path (사용 해제). */
 export async function clearUseViaEscape(ctx, label) {
+  const isCleared = (snap) => snap.useData?.every((part) => part === -1) && snap.useData.length === 3;
+  const before = await needSnapshot(ctx.page, `${label}:before clear`);
+  // Map reload and minigame return can clear the tuple themselves. In that
+  // state Escape opens the notebook, so there is no cancel input to send.
+  if (isCleared(before)) {
+    ctx.record({ clearUse: label, useData: [...before.useData], via: 'already-clear' });
+    return before;
+  }
   await focusGame(ctx, `${label}:focus`);
   await ctx.page.keyboard.press('Escape');
   const snap = await poll(ctx.page, async () => {
     const live = await needSnapshot(ctx.page, `${label}:cleared`);
-    if (JSON.stringify([...(live.useData ?? [])]) === JSON.stringify([-1, -1, -1])) return { ok: true, value: live };
+    if (isCleared(live)) return { ok: true, value: live };
     return { ok: false, detail: `useData [${[...(live.useData ?? [])]}]` };
   }, { timeoutMs: 15000, intervalMs: 25, describe: `${label} use cleared` });
   ctx.record({ clearUse: label, useData: [...(snap.useData ?? [])] });
@@ -1605,25 +1718,37 @@ export async function cancelTransferMenu(ctx, label) {
  * acked.
  */
 async function ackMenuAcquisitions(ctx, label) {
-  let acked = 0;
-  for (;;) {
-    const pending = await ctx.page.evaluate(() => {
-      const layer = document.getElementById('acquire-layer');
-      if (!layer || layer.hidden) return 0;
-      return Number(layer.getAttribute('data-acquire-pending') ?? 0);
+  const { page } = ctx;
+  let current = await poll(page, async () => {
+    const state = await observeAcquireOk(page);
+    return state.menuOpen && Number.isInteger(state.pending) && state.pending > 0 && state.point
+      ? { ok: true, value: state }
+      : { ok: false, detail: JSON.stringify(state) };
+  }, { timeoutMs: 10000, intervalMs: 25, describe: `${label} acquisition OK appears above the open bag` });
+  const count = current.pending;
+  assert.ok(count <= 10, `${label}: unexpected acquisition queue depth ${count}`);
+  while (current.pending > 0) {
+    assert.ok(current.point && current.ownsHit,
+      `${label}: acquisition OK center hits ${current.hitLayer ?? 'no layer'}/${current.hitAction ?? 'no action'}`);
+    const before = current;
+    await page.mouse.click(before.point.x, before.point.y);
+    current = await poll(page, async () => {
+      const state = await observeAcquireOk(page);
+      assert.ok(state.menuOpen, `${label}: the bag stays open during acknowledgment`);
+      if (state.pending === before.pending) {
+        return { ok: false, detail: `still holding ${state.pending} outputs` };
+      }
+      assert.equal(state.pending, before.pending - 1, `${label}: one real OK click consumes one output`);
+      return state.pending === 0 || state.point
+        ? { ok: true, value: state }
+        : { ok: false, detail: 'next acquisition OK has not mounted' };
+    }, { timeoutMs: 10000, intervalMs: 25, describe: `${label} acquisition acknowledged` });
+    ctx.record({
+      menuAcquireAck: label, via: 'mouse', point: before.point,
+      hit: before.hitAction, layer: before.hitLayer, before: before.pending, after: current.pending,
     });
-    if (!Number.isFinite(pending) || pending <= 0) return acked;
-    // Genuine keyboard acknowledgment (never a DOM click here): the bag
-    // stays open behind the menu-owned acquisition, so its transparent
-    // slot controls paint above the acquire OK in DOM order and would
-    // intercept a direct button click. Natural Enter reaches the host's
-    // acquisition-confirm gate even over a focused/blocking slot, and the
-    // identity-guarded ack keeps it exactly one per output.
-    await ctx.page.keyboard.press('Enter');
-    await ctx.page.waitForTimeout(300);
-    acked += 1;
-    if (acked > 10) throw new Error(`${label}: acquisition queue did not drain`);
   }
+  return count;
 }
 
 /**
@@ -1905,15 +2030,34 @@ function worldVisibleInSnap(snap, world) {
 export async function navigateUntilVisible(ctx, world, label, { maxSteps = 200 } = {}) {
   await focusGame(ctx, `${label}:focus`);
   const startMap = (await needSnapshot(ctx.page, `${label}:nav-start`)).mapId;
+  let visibleCamera = null;
+  let visibleStable = 0;
   for (let i = 0; i < maxSteps; i++) {
     const snap = await needSnapshot(ctx.page, `${label}:nav-${i}`);
     assert.ok(snapshotIdle(snap), `${label}: room busy during navigation (wait=${snap.wait})`);
     assert.equal(snap.mapId, startMap, `${label}: map changed during navigation`);
     const { visible, native } = worldVisibleInSnap(snap, world);
+    const cameraKey = snap.camera ? `${snap.camera.x},${snap.camera.y}` : 'none';
     if (visible) {
-      ctx.record({ navigate: label, steps: i, native, camera: { ...snap.camera } });
-      return { steps: i, native };
+      // Camera follow can still be settling when the point first enters the
+      // view. A click sent now is re-mapped by the live camera while it
+      // scrolls, so the same world target drifts by the remaining delta.
+      // Wait for three identical camera samples (and keep the point visible)
+      // before handing the exact click to the caller; never press more keys.
+      if (cameraKey === visibleCamera) visibleStable += 1;
+      else {
+        visibleCamera = cameraKey;
+        visibleStable = 0;
+      }
+      if (visibleStable >= 2) {
+        ctx.record({ navigate: label, steps: i, native, camera: { ...snap.camera } });
+        return { steps: i, native };
+      }
+      await ctx.page.waitForTimeout(150);
+      continue;
     }
+    visibleCamera = null;
+    visibleStable = 0;
     // Move toward the target in world space so camera follow reveals it.
     const dx = world.x - snap.cursor.x;
     const dy = world.y - snap.cursor.y;
@@ -2240,8 +2384,9 @@ export async function answerBlockingChoice(ctx, label, opts) {
  * (mapEffect/yield/fade/delay/title/animation) drain on the host frame
  * loop; select/minigame/gameover/credits still time out below (no
  * autoselect, no fake resolve).
+ * An optional preparation action runs after edge contact and before OK.
  */
-export async function driveEdgeToMap(ctx, expectedMap, label, startMap) {
+export async function driveEdgeToMap(ctx, expectedMap, label, startMap, { prepareConfirm } = {}) {
   const { page } = ctx;
   const before = await needSnapshot(page, `${label}:before`);
   assert.ok(snapshotIdle(before), `${label}: room must be idle before edge (wait=${before.wait})`);
@@ -2277,6 +2422,7 @@ export async function driveEdgeToMap(ctx, expectedMap, label, startMap) {
     await page.waitForTimeout(150);
   }
   assert.ok(entered, `${label}: cursor never entered down band y>=${band} on map ${before.mapId}`);
+  await prepareConfirm?.();
   await focusGame(ctx, `${label}:confirm-focus`);
   await page.keyboard.press('Numpad5');
   ctx.record({ edgeConfirm: label, key: 'Numpad5', band });

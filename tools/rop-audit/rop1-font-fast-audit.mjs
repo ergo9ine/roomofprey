@@ -73,8 +73,11 @@ export function compareFont(records, json, fontModule) {
     const served = Buffer.from(korean ? json.koreanBytes.slice(index * 22, index * 22 + 22) : json.asciiBytes.slice(index * 11, index * 11 + 11));
     const actual = new Uint8Array(24 * 18), expected = glyphMask(bytes, korean); let fills = 0;
     const ctx = { fillStyle: '#fff', fillRect(x, y, w, h) {
-      assert.ok([x, y, w, h].every(Number.isInteger)); assert.deepEqual([w, h], [1, 1]);
-      assert.ok(x >= 0 && y >= 0 && x < 24 && y < 18); actual[y * 24 + x] = 1; fills++;
+      assert.ok([x, y, w, h].every(Number.isInteger));
+      assert.ok(w >= 1 && h >= 1 && x >= 0 && y >= 0 && x + w <= 24 && y + h <= 18);
+      for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) {
+        actual[(y + dy) * 24 + x + dx] = 1; fills++;
+      }
     } };
     const advance = font.drawGlyph(ctx, key, 3, 2, '#fff');
     const dataDifference = !bytes.equals(served) || (korean && json.unicodeKeys[index] !== key);

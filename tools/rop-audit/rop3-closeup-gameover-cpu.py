@@ -37,6 +37,7 @@ i/IMG_GO_GRA, SP_loadSpResS s/SPR_GOV + i/MGR_GOV), then EventMgr_drawGameOver
 only stub: it opens the save modal). Each frame's 565 words are hashed; the
 state / counter / sprite cell are read before the draw.
 """
+from pathlib import Path as _Path
 import hashlib
 import json
 import os
@@ -58,7 +59,7 @@ s8, s32 = G.s8, G.s32
 
 
 def binary_sha256():
-    return hashlib.sha256(open(G.BIN, 'rb').read()).hexdigest()
+    return hashlib.sha256(_Path(G.BIN).read_bytes()).hexdigest()
 
 
 def seed_words():
@@ -196,7 +197,8 @@ def write(path, vectors):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w', encoding='utf8', newline='\n') as f:
         f.write('\n'.join(lines))
-    json.load(open(path, encoding='utf8'))
+    with open(path, encoding='utf8') as _f:
+        json.load(_f)
     print('wrote', os.path.relpath(path, ROOT))
 
 

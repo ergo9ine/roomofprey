@@ -119,7 +119,8 @@ def main():
         a = [rng.randrange(-20, 300), rng.randrange(-20, 200), rng.randrange(0, 40), rng.randrange(0, 40), rng.randrange(1, 60), rng.randrange(1, 60), rng.choice(ANCH)]
         run(F, [c[2]] + a, 'DrawImageClip')
         cases[-1]['img'] = [c[0], c[1], c[3], c[4]]
-    json.dump({'generator': 'tools/rop-audit/rop4-ui-effects-cpu.py', 'cases': cases}, open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump({'generator': 'tools/rop-audit/rop4-ui-effects-cpu.py', 'cases': cases}, _f, separators=(',', ':'))
     print(len(cases), 'cases ->', OUT, os.path.getsize(OUT))
     kinds = {}
     for c in cases:

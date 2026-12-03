@@ -22,8 +22,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
-const { FUNCTION_WIDTHS_ROP4 } = await import('../../../src/game/rop4/opcode.js');
-const { ROP4_FUNCTION_ROUTES } = await import('../../../src/game/rop4/vm-rop4.js');
+const { FUNCTION_WIDTHS_ROP4 } = await import('../../../src/packs/rop4/core/opcode.js');
+const { ROP4_FUNCTION_ROUTES } = await import('../../../src/packs/rop4/core/vm.js');
 
 const W = [...FUNCTION_WIDTHS_ROP4];
 const scenario = JSON.parse(read('tests/fixtures/rop4-scenario/scenario.json'));

@@ -157,7 +157,8 @@ def gen_ops(h, cases, out):
                 it = {str(c): struct.unpack_from('<h', post['item'], ITEM_CELLS + 2 * c)[0] for c in cells}
                 per.append([r & 0xff, h.tok_pos(tok), gd, it, post['cur'][0x14]])
         rows.append([e['op'], e['operands'], per])
-    json.dump({'format': 'rop4-parity-vm-ops-v1', 'lanes': LANES, 'states': states, 'rows': rows}, open(out, 'w'), separators=(',', ':'))
+    with open(out, 'w') as _f:
+        json.dump({'format': 'rop4-parity-vm-ops-v1', 'lanes': LANES, 'states': states, 'rows': rows}, _f, separators=(',', ':'))
     return len(rows)
 
 
@@ -216,7 +217,8 @@ def gen_conds(h, cases, out):
                 row.append([fs, edges] if any(edges) else [fs])
             runs.append(row)
         banks.append(runs)
-    json.dump({'format': 'rop4-parity-vm-conds-v1', 'banks': banks}, open(out, 'w'), separators=(',', ':'))
+    with open(out, 'w') as _f:
+        json.dump({'format': 'rop4-parity-vm-conds-v1', 'banks': banks}, _f, separators=(',', ':'))
     return len(banks)
 
 
@@ -315,7 +317,8 @@ def gen_condfuzz(h, out):
                 r = h.call(ON_CONDITION, h.em, code, tok) & 0xff
                 rows.append([code, ops, r, list(h.rb(h.em + 0xeb, 4)), h.tok_pos(tok)])
         cases.append({'state': st, 'rows': rows})
-    json.dump({'format': 'rop4-parity-vm-condfuzz-v1', 'widths': COND_WIDTHS, 'cases': cases}, open(out, 'w'), separators=(',', ':'))
+    with open(out, 'w') as _f:
+        json.dump({'format': 'rop4-parity-vm-condfuzz-v1', 'widths': COND_WIDTHS, 'cases': cases}, _f, separators=(',', ':'))
     return len(cases)
 
 
@@ -355,8 +358,9 @@ def gen_condalias(h, out):
             r = h.call(ON_CONDITION, h.em, 3, tok) & 0xff
             rows.append([r, h.tok_pos(tok)])
         states.append({'writes': writes, 'tail': h.r8(h.gd + 0xff), 'end': list(h.rb(h.gd + 0x100, 11)), 'rows': rows})
-    json.dump({'format': 'rop4-parity-vm-condalias-v1', 'ids': ALIAS_IDS, 'combos': ALIAS_COMBOS, 'states': states},
-              open(out, 'w'), separators=(',', ':'))
+    with open(out, 'w') as _f:
+        json.dump({'format': 'rop4-parity-vm-condalias-v1', 'ids': ALIAS_IDS, 'combos': ALIAS_COMBOS, 'states': states},
+                  _f, separators=(',', ':'))
     return len(states)
 
 
@@ -415,7 +419,8 @@ def gen_events(h, cases, out, lim=100):
                 pos['%d,%d' % (o[2][0], e)] = [s16(h.call('Objects::GetEvtObjectGetX(signed char, short)', obj, k, e)),
                                                s16(h.call('Objects::GetEvtObjectGetY(signed char, short)', obj, k, e))]
         res.append({'ops': [[o[0], o[1]] for o in ev.ops], 'end': end, 'img': img, 'pos': pos})
-    json.dump({'format': 'rop4-parity-vm-events-v1', 'rows': res}, open(out, 'w'), separators=(',', ':'))
+    with open(out, 'w') as _f:
+        json.dump({'format': 'rop4-parity-vm-events-v1', 'rows': res}, _f, separators=(',', ':'))
     return len(res)
 
 
@@ -460,7 +465,8 @@ def gen_skips(h, cases, out):
                     break
             row[3] = seq
         rows.append(row)
-    json.dump({'format': 'rop4-parity-vm-skips-v1', 'rows': rows}, open(out, 'w'), separators=(',', ':'))
+    with open(out, 'w') as _f:
+        json.dump({'format': 'rop4-parity-vm-skips-v1', 'rows': rows}, _f, separators=(',', ':'))
     return len(rows)
 
 
@@ -520,7 +526,8 @@ def gen_cams(h, cases, out, ops=None):
             pos = [s16(h.call('Objects::GetEvtObjectGetX(signed char, short)', obj, k, e['operands'][1])),
                    s16(h.call('Objects::GetEvtObjectGetY(signed char, short)', obj, k, e['operands'][1]))]
         rows.append({'op': e['op'], 'operands': e['operands'], 'img': img, 'pos': pos, 'end': end, 'tl': tl})
-    json.dump({'format': 'rop4-parity-vm-cams-v1', 'rows': rows}, open(out, 'w'), separators=(',', ':'))
+    with open(out, 'w') as _f:
+        json.dump({'format': 'rop4-parity-vm-cams-v1', 'rows': rows}, _f, separators=(',', ':'))
     return len(rows)
 
 
@@ -592,7 +599,8 @@ def gen_curs(h, cases, out):
                        s16(h.call('Objects::GetEvtObjectGetY(signed char, short)', obj, k, c['operands'][1]))]
             rows.append({'bank': bank, 'op': c['op'], 'operands': c['operands'], 'skipAt': skip_at, 'img': img, 'pos': pos,
                          'ops': [[o[0], o[1]] for o in ev.ops], 'end': end, 'tl': tl})
-    json.dump({'format': 'rop4-parity-vm-curs-v1', 'rows': rows}, open(out, 'w'), separators=(',', ':'))
+    with open(out, 'w') as _f:
+        json.dump({'format': 'rop4-parity-vm-curs-v1', 'rows': rows}, _f, separators=(',', ':'))
     return len(rows)
 
 
@@ -628,7 +636,8 @@ def gen_banks(h, out):
             sha.update((h.rb(ptr, h.r32(lp)) if ptr else b'') + b'\0|')
         row['text'] = [scount, sha.hexdigest()]
         rows.append(row)
-    json.dump({'format': 'rop4-parity-vm-banks-v1', 'rows': rows}, open(out, 'w'), separators=(',', ':'))
+    with open(out, 'w') as _f:
+        json.dump({'format': 'rop4-parity-vm-banks-v1', 'rows': rows}, _f, separators=(',', ':'))
     return len(rows)
 
 
@@ -691,7 +700,8 @@ def gen_chains(h, out):
             sched = run_chain(h2, funcs, conds, skip_at)
             rows.append({'name': name, 'funcs': [f.hex() for f in funcs], 'conds': [c.hex() for c in conds],
                          'skipAt': skip_at, 'ops': sched})
-    json.dump({'format': 'rop4-parity-vm-chains-v1', 'rows': rows}, open(out, 'w'), separators=(',', ':'))
+    with open(out, 'w') as _f:
+        json.dump({'format': 'rop4-parity-vm-chains-v1', 'rows': rows}, _f, separators=(',', ':'))
     return len(rows)
 
 
@@ -708,7 +718,8 @@ def main():
         return 'all' in what or k in what
 
     def load(name):
-        return json.load(open(os.path.join(cdir, name)))
+        with open(os.path.join(cdir, name)) as _f:
+            return json.load(_f)
     BANK_IDS[:] = [c['bank'] for c in load('cond-cases.json')]
     # every stage starts from a FRESH host (a new-game GameData / EventMgr / Camera / Cursor):
     # the previous stage's writes must not leak into the next one's "clean" snapshot.

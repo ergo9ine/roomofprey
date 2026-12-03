@@ -31,7 +31,7 @@ DEF = os.path.join(G.ROOT, 'public', 'assets4', 'defs', 'df1535_0.json')
 # the shipped data (the fixture tests/fixtures/rop4-endingscreen/gameover-columns.json carries the same row).
 NODE_SNIPPET = (
     "import fs from 'node:fs';"
-    "import {parseRoP4SpriteDef} from './src/render/rop4/spritedef.js';"
+    "import {parseRoP4SpriteDef} from './src/packs/rop4/render/spritedef.js';"
     "const a=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));"
     "const d=parseRoP4SpriteDef(Buffer.from(a.payloadB64,'base64'));"
     "console.log(JSON.stringify(d.actions.map(x=>x.subs[0].seqs.length-1)));"

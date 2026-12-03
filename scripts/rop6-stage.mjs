@@ -45,29 +45,33 @@
  *
  * Exit codes: 0 staged / 1 proof failed / 2 missing source.
  */
-import { readFileSync, writeFileSync, mkdirSync, existsSync, unlinkSync, rmSync, openSync, closeSync, readSync, writeSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, unlinkSync, rmSync, readSync, writeSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { verifySfntHeader } from './lib/stage-pack.mjs';
+import { withFileDescriptor } from './lib/node-resources.mjs';
 import {
   DEFAULT_PACK,
   readCentralDirectory,
   displayName,
-  parseContainer,
-  decodeEntry,
+} from './rop6-pack.mjs';
+import {
+  parseFttContainer as parseContainer,
+  decodeFttEntry as decodeEntry,
   parseImageMappings,
   parseImageInfos,
   setPixelSource,
   splitSetPixels,
   decodeImageRgba,
-  FTT6_PXFMT_RGBA,
-  FTT6_IMGFLAG_TRANSPARENT,
-  FTT6_IMGFLAG_ALPHA_PLANE,
-  FTT6_ATLASFLAG_FORCE_RGBA,
-  FTT6_NO_ATLAS,
-  FTT6_CHECKSUM_BIT,
-  Ftt6Error,
-} from './rop6-pack.mjs';
+  FTT_PXFMT_RGBA as FTT6_PXFMT_RGBA,
+  FTT_IMGFLAG_TRANSPARENT as FTT6_IMGFLAG_TRANSPARENT,
+  FTT_IMGFLAG_ALPHA_PLANE as FTT6_IMGFLAG_ALPHA_PLANE,
+  FTT_ATLASFLAG_FORCE_RGBA as FTT6_ATLASFLAG_FORCE_RGBA,
+  FTT_NO_ATLAS as FTT6_NO_ATLAS,
+  FTT_CHECKSUM_BIT as FTT6_CHECKSUM_BIT,
+} from '../src/platform/primitives/ftt-container.js';
+import { isPackError } from '../src/platform/primitives/errors.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PACK = DEFAULT_PACK;
@@ -219,10 +223,10 @@ export const ROP6_AUDIO_DECISION = Object.freeze({
  * src authorities so the default `all` staging path never depends on them.
  */
 export async function rop6AudioCensus({ xlsxBytes, scriptBytes }) {
-  const { parseRoP6Tables, getRoP6SoundFileName } = await import('../src/game/rop6/tables.js');
-  const { decodeRoP6File } = await import('../src/game/rop6/script.js');
-  const { rop6SoundAction } = await import('../src/game/rop6/audio.js');
-  const { decompressLzmaAlone } = await import('../src/game/rop5/lzma.js');
+  const { parseRoP6Tables, getRoP6SoundFileName } = await import('../src/packs/rop6/core/tables.js');
+  const { decodeRoP6File } = await import('../src/packs/rop6/core/script.js');
+  const { rop6SoundAction } = await import('../src/packs/rop6/core/audio.js');
+  const { decompressLzmaAlone } = await import('../src/platform/primitives/lzma.js');
   const tables = parseRoP6Tables(xlsxBytes);
   const file = decodeRoP6File(scriptBytes, { decompress: (p) => decompressLzmaAlone(p) });
   const maxId = tables.sheets.SET_01.count; // ChPlaySound bound: 0 <= id < [engine+0x10]
@@ -269,6 +273,76 @@ export async function rop6AudioCensus({ xlsxBytes, scriptBytes }) {
     try { namedFiles.add(`${getRoP6SoundFileName(tables, id)}`); } catch { /* row out of the sheet — ChPlaySound rejects it too */ }
   }
   return { lanes, all, namedFiles, stats: { op64Commands, bandCommands } };
+}
+
+/**
+ * Pure `--audio=reachable` manifest projection over a live `all` manifest.
+ * Keeps every non-audio pin byte-identical and filters `audio/` to `reachableSet`,
+ * matching the exact JSON layout emitted by `main()` under `--audio=reachable`.
+ */
+export function buildRoP6ReachableManifest(liveManifest, reachableSet) {
+  const files = {};
+  let keptAudio = 0;
+  let prunedAudio = 0;
+  let audioBytes = 0;
+  for (const [rel, pin] of Object.entries(liveManifest.files)) {
+    if (rel.startsWith('audio/')) {
+      const name = rel.slice('audio/'.length);
+      if (!reachableSet.has(name)) {
+        prunedAudio += 1;
+        continue;
+      }
+      keptAudio += 1;
+      audioBytes += pin.bytes;
+    }
+    files[rel] = pin;
+  }
+  return {
+    ...liveManifest,
+    counts: {
+      ...liveManifest.counts,
+      rawAudioFiles: keptAudio,
+    },
+    delivery: {
+      ...liveManifest.delivery,
+      measured: {
+        ...liveManifest.delivery.measured,
+        audioBytes,
+      },
+      stagedAudio: 'reachable',
+      audioDecision: ROP6_AUDIO_DECISION,
+    },
+    raw: liveManifest.raw.map((r) => (
+      r.kind === 'audio-files'
+        ? { ...r, bytes: audioBytes, count: keptAudio, mode: 'reachable', pruned: prunedAudio }
+        : r
+    )),
+    files,
+  };
+}
+
+/**
+ * Stages a `--audio=reachable` manifest into `outDir` from an existing live
+ * `public/assets6` tree (`fromDir`), verifying every selected reachable mp3
+ * exists on disk without requiring a 1.07 GiB local `public/assets6.next/` copy.
+ */
+export async function stageRoP6ReachableManifest({ fromDir = join(ROOT, 'public/assets6'), outDir }) {
+  if (!outDir) throw new Error('stageRoP6ReachableManifest requires outDir');
+  const liveManifest = JSON.parse(readFileSync(join(fromDir, 'manifest.json'), 'utf8'));
+  const reachableSet = await rop6AudioEnumerableFiles({
+    xlsxBytes: new Uint8Array(readFileSync(join(fromDir, 'blobs/xlsx.png/container.bin'))),
+    scriptBytes: new Uint8Array(readFileSync(join(fromDir, 'blobs/script000.png/container.bin'))),
+  });
+  const nextManifest = buildRoP6ReachableManifest(liveManifest, reachableSet);
+  for (const rel of Object.keys(nextManifest.files)) {
+    if (rel.startsWith('audio/') && !existsSync(join(fromDir, rel))) {
+      throw new Error(`reachable audio file missing from live tree: ${rel}`);
+    }
+  }
+  mkdirSync(outDir, { recursive: true });
+  const manifestPath = join(outDir, 'manifest.json');
+  writeFileSync(manifestPath, JSON.stringify(nextManifest));
+  return { manifest: nextManifest, manifestPath, reachableSet };
 }
 
 /** The `--audio=reachable` selection: the NAMED SET (see ROP6_AUDIO_DECISION). */
@@ -350,8 +424,7 @@ function copyEntryTo(pack, entry, full) {
   const hash = createHash('sha256');
   const buf = Buffer.alloc(16 * 1024 * 1024);
   let done = 0;
-  const fd = openSync(full, 'w');
-  try {
+  withFileDescriptor(full, 'w', (fd) => {
     while (done < length) {
       const n = readSync(pack.fd, buf, 0, Math.min(buf.length, length - done), start + done);
       if (n <= 0) fail(`short read copying ${displayName(entry)}`);
@@ -360,38 +433,17 @@ function copyEntryTo(pack, entry, full) {
       while (written < n) written += writeSync(fd, buf, written, n - written);
       done += n;
     }
-  } finally {
-    closeSync(fd);
-  }
+  });
   return { bytes: length, sha256: hash.digest('hex') };
 }
 
-// Structural sfnt check (never a full font parse): magic 0x00010000 (glyf)
-// or 'OTTO' (CFF — the pack-6 font is CFF, unlike pack 5's TrueType pair),
-// sane table count, in-bounds tables, `OS/2` + `cmap` present, and for OTTO
-// also `CFF `.
+// Structural sfnt check via scripts/lib/stage-pack.mjs (`glyf` or `OTTO` CFF).
 function verifySfnt(bytes, what) {
-  const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const magic = b.readUInt32BE(0);
-  const flavor = magic === 0x00010000 ? 'glyf' : magic === 0x4f54544f ? 'CFF' : null;
-  if (!flavor) fail(`${what}: not an sfnt (magic 0x${magic.toString(16)})`);
-  const numTables = b.readUInt16BE(4);
-  if (numTables < 1 || numTables > 64 || 12 + numTables * 16 > b.length) {
-    fail(`${what}: bad table count ${numTables}`);
+  try {
+    return verifySfntHeader(bytes, what, { allowCff: true });
+  } catch (err) {
+    fail(err instanceof Error ? err.message : String(err));
   }
-  const tags = new Set();
-  for (let i = 0; i < numTables; i += 1) {
-    const at = 12 + i * 16;
-    const tag = b.subarray(at, at + 4).toString('ascii');
-    const offset = b.readUInt32BE(at + 8);
-    const length = b.readUInt32BE(at + 12);
-    if (offset + length > b.length) fail(`${what}: table ${tag} overruns EOF`);
-    tags.add(tag);
-  }
-  for (const need of ['OS/2', 'cmap', ...(flavor === 'CFF' ? ['CFF '] : [])]) {
-    if (!tags.has(need)) fail(`${what}: sfnt table '${need.trim()}' missing (flavor ${flavor})`);
-  }
-  return { tables: numTables, flavor };
 }
 
 // Worker read size for the pack-6 framing: raw reads outSize, lzma reads
@@ -432,7 +484,8 @@ async function main() {
     rmSync(dir, { recursive: true, force: true });
   }
   const { size, count, entries } = readCentralDirectory(PACK);
-  const pack = { fd: openSync(PACK, 'r') };
+  await withFileDescriptor(PACK, 'r', async (packFd) => {
+  const pack = { fd: packFd };
   const pngEntries = entries.filter((e) => e.nameRaw.toString('utf8').endsWith('.png'));
   const mp3Entries = entries.filter((e) => e.nameRaw.toString('utf8').endsWith('.mp3'));
   const bareEntries = entries.filter((e) => !/\.(png|mp3)$/.test(e.nameRaw.toString('utf8')));
@@ -524,7 +577,7 @@ async function main() {
     try {
       parsed = parseContainer(bytes, { name });
     } catch (err) {
-      refused.push({ name, bytes: e.usize, reason: err instanceof Ftt6Error ? err.message : String(err) });
+      refused.push({ name, bytes: e.usize, reason: isPackError(err, 'FTT_ERROR') ? err.message : String(err) });
       continue;
     }
     const fileKids = new Map();
@@ -656,7 +709,7 @@ async function main() {
       try {
         parsed = parseContainer(bytes, { name });
       } catch (err) {
-        refused.push({ name, bytes: e.usize, reason: err instanceof Ftt6Error ? err.message : String(err) });
+        refused.push({ name, bytes: e.usize, reason: isPackError(err, 'FTT_ERROR') ? err.message : String(err) });
         continue;
       }
       const diverged = [];
@@ -677,14 +730,6 @@ async function main() {
         }
       };
       scan(parsed.entries);
-      let fileKids = 0;
-      const cnt = (list) => {
-        for (const entry of list) {
-          if (entry.file) fileKids += 1;
-          else if (entry.children) cnt(entry.children);
-        }
-      };
-      cnt(parsed.entries);
       writeOut('blobs/xlsx.png/container.bin', bytes);
       opaque.push({ name, bytes, diverged });
       containers.push({
@@ -706,7 +751,7 @@ async function main() {
     try {
       parsed = parseContainer(bytes, { name });
     } catch (err) {
-      refused.push({ name, bytes: e.usize, reason: err instanceof Ftt6Error ? err.message : String(err) });
+      refused.push({ name, bytes: e.usize, reason: isPackError(err, 'FTT_ERROR') ? err.message : String(err) });
       continue;
     }
     const fileKids = new Map();
@@ -885,8 +930,8 @@ async function main() {
     files,
   };
   writeFileSync(join(OUT, 'manifest.json'), JSON.stringify(manifest));
-  closeSync(pack.fd);
   console.error(`rop6-stage: done: ${totalImages} images, ${containers.length} containers, ${opaque.length} opaque, ${refused.length} refused, ${rawStaged.length} raw groups, ${Object.keys(files).length} files pinned`);
+  });
 }
 
 // import-safe (same guard as scripts/rop6-pack.mjs:690): tests import the

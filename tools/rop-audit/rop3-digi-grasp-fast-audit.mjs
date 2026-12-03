@@ -167,7 +167,7 @@ function fingerprint(root) {
   return JSON.parse(execFileSync(process.execPath, [resolve(HERE, 'source-fingerprint.mjs'), '--root', root, '--pack', '3'], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 }));
 }
 async function census(root, load) {
-  const [{ loadRoP3Scenario }, { decodeRoP3FunctionChunk }] = await Promise.all([load('src/game/rop3/scenario.js'), load('src/game/rop3/opcode.js')]);
+  const [{ loadRoP3Scenario }, { decodeRoP3FunctionChunk }] = await Promise.all([load('src/packs/rop3/core/scenario.js'), load('src/packs/rop3/core/opcode.js')]);
   const sceneData = loadRoP3Scenario(JSON.parse(readFileSync(resolve(root, 'public/assets3/maps.json'), 'utf8')));
   const manifest = JSON.parse(readFileSync(resolve(root, 'public/assets3/manifest.json'), 'utf8'));
   const sites = []; let chunks = 0;
@@ -197,8 +197,13 @@ export async function runDigiGraspAudit(root, { measureSource = true } = {}) {
   const hashes = files.map((file) => sha(readFileSync(file)));
   const contract = readDigiGraspContract(readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32')));
   const load = (file) => import(pathToFileURL(resolve(root, file)).href);
-  const [rules, digi, painter, artContract] = await Promise.all(['src/game/rop3/minigames/index.js', 'src/game/rop3/minigames/digi.js', 'src/render/rop3/minigame.js', 'src/game/rop3/minigames/contract.js'].map(load));
-  const host = extractGaugeHost(readFileSync(resolve(root, 'src/app.js'), 'utf8')), live = createRop3MiniHost(host, rules, painter, artContract);
+  const [rules, nativeMg, painter, artContract] = await Promise.all(['src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/core/minigames/native.js', 'src/packs/rop3/render/minigame.js', 'src/packs/rop3/core/minigames/contract.js'].map(load));
+  const createDigiCommand = (rng, len) => {
+    const s = { slot: 4, rng, cmd: new Array(Math.max(7, len)).fill(-1) };
+    nativeMg.nativeArms.createRanNum(s, 0, len, 0, 11);
+    return s.cmd.slice(0, len);
+  };
+  const host = extractGaugeHost(readFileSync(resolve(root, 'src/packs/rop3/index.js'), 'utf8')), live = createRop3MiniHost(host, rules, painter, artContract);
   const checks = [], traces = [], diagnostics = { random_command_differences: 0, random_call_count_differences: 0,
     grasp_stage_differences: 0, grasp_stage_only_differences: 0, grasp_unreachable_recovery_contexts_excluded: 0 };
   const check = (id, scope) => {
@@ -212,7 +217,7 @@ export async function runDigiGraspAudit(root, { measureSource = true } = {}) {
   };
   const random = check('digi-all-unique', 'All12^3 controlled RNG prefixes x lengths3..7; cycle0..11 fallback. Compare uniqueness constraint, not identical PRNG sequence');
   for (let len = 3; len <= 7; len += 1) for (let a = 0; a < 12; a += 1) for (let b = 0; b < 12; b += 1) for (let c = 0; c < 12; c += 1) {
-    const ns = stream([a, b, c]), ws = stream([a, b, c]), expected = nativeDigiCommand(ns.rng, len), actual = digi.createCommand(ws.rng, len);
+    const ns = stream([a, b, c]), ws = stream([a, b, c]), expected = nativeDigiCommand(ns.rng, len), actual = createDigiCommand(ws.rng, len);
     assert.equal(new Set(expected).size, len);
     diagnostics.random_command_differences += +!same(expected, actual); diagnostics.random_call_count_differences += +(ns.calls() !== ws.calls());
     random({ len, prefix: [a, b, c], nativeCommand: expected, webCommand: actual }, { length: len, all_unique: true }, { length: actual.length, all_unique: new Set(actual).size === len });

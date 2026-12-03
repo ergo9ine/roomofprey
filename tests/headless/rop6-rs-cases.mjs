@@ -32,9 +32,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { rop6FieldRecord } from '../../src/game/rop6/boot.js';
-import { rop6SaveSlotView } from '../../src/game/rop6/save.js'; // [P6-C09] the v1 projection of the default episode's D file
-import { createRoP6SlmResolver } from '../../src/render/rop6/field.js';
+import { rop6FieldRecord } from '../../src/packs/rop6/core/boot.js';
+import { rop6SaveSlotView } from '../../src/packs/rop6/core/save.js'; // [P6-C09] the v1 projection of the default episode's D file
+import { createRoP6SlmResolver } from '../../src/packs/rop6/render/field.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -140,8 +140,8 @@ async function bootFresh(page, base, query) {
 
 async function screenRateCells(page) {
   return page.evaluate(async () => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const srm = await import('/src/ui/rop6/screenrate.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const srm = await import('/src/packs/rop6/ui/screen-rate.js');
     const res = await fetch('/assets6/containers/gameui.png');
     const bytes = new Uint8Array(await res.arrayBuffer());
     const parsed = ftt.parseFttContainer(bytes, { name: 'gameui.png' });
@@ -265,8 +265,8 @@ async function mintMap20(page, base) {
 /** The HUD twin rects, node-read from the shipped form-1 records (the TL
  *  talkTwinPoint precedent): the finger's FIRST strike needs no publish. */
 async function hudTwinRect(name, inputs) {
-  const hud = await import('../../src/ui/rop6/hud.js');
-  const forms = await import('../../src/ui/rop6/forms.js');
+  const hud = await import('../../src/packs/rop6/ui/hud.js');
+  const forms = await import('../../src/packs/rop6/ui/forms.js');
   const R = path.join(A6, 'blobs', 'gameui.png');
   const info = new Uint8Array(fs.readFileSync(path.join(R, '0.bin')));
   const fb = new Uint8Array(fs.readFileSync(path.join(R, '1_0.bin')));
@@ -422,7 +422,7 @@ export const cases = [
       // HARNESS-ONLY: an envelope exactly like every save written before this
       // track (the engine's own writer, no `map` extra) at block 2013.
       const wrote = await page.evaluate(async () => {
-        const save = await import('/src/game/rop6/save.js');
+        const save = await import('/src/packs/rop6/core/save.js');
         try { localStorage.clear(); } catch (e) { /* noop */ }
         const gs = save.createRoP6GameSwitch({});
         gs.setCurEpisodeIdx(0); // the hub Continue twin gates on a save epi >= 0
@@ -643,7 +643,7 @@ export const cases = [
       // D-tail Map leg (map 20) AND the Item leg (Item::SaveInven shape: slot0
       // id 31 first, slot1 id 1) — i.e. what a save with items looks like.
       const staged = await page.evaluate(async () => {
-        const save = await import('/src/game/rop6/save.js');
+        const save = await import('/src/packs/rop6/core/save.js');
         try { localStorage.clear(); } catch (e) { /* noop */ }
         const gs = save.createRoP6GameSwitch({});
         gs.setCurEpisodeIdx(0); // the hub Continue twin gates on a save epi >= 0
@@ -668,7 +668,7 @@ export const cases = [
       // The hub entry writes (ScreenRate decision = Save case 3 @0x17e0a9, A
       // only) must carry the D spans forward — the envelope still has them.
       const preCont = await page.evaluate(async () => {
-        const { rop6SaveSlotView } = await import('/src/game/rop6/save.js'); // [P6-C09] D-record keys live in dFiles
+        const { rop6SaveSlotView } = await import('/src/packs/rop6/core/save.js'); // [P6-C09] D-record keys live in dFiles
         const raw = (() => { try { return localStorage.getItem('roomofprey6.save'); } catch (e) { return null; } })();
         const env = raw ? rop6SaveSlotView(JSON.parse(raw)) : null;
         return { hasMap: !!(env && env.map), hasInv: !!(env && env.inv), invLen: env && typeof env.inv === 'string' ? env.inv.length : -1 };
@@ -731,7 +731,7 @@ export const cases = [
       // episode 1: staged through the repo's own writer (a case-0 write): keeps d_000 (the prior read) and makes the
       // K lane (the hub Continue's episode) = 1. The marker flag 10007 is set ONLY in episode 1's file.
       const staged = await page.evaluate(async () => {
-        const m = await import('/src/game/rop6/save.js');
+        const m = await import('/src/packs/rop6/core/save.js');
         const prior = JSON.parse(localStorage.getItem('roomofprey6.save'));
         const geo = prior.aGeometry || {};
         const gs = m.createRoP6GameSwitch({ charCount: geo.charCount, kSize: geo.kLen });
@@ -818,7 +818,7 @@ export const cases = [
       await drainDialogue(page, (o) => /^done:/.test(String(o.ds.rop6Play || '')), 200, 'first continue drain');
       // THE CHECKPOINT AS STORED NOW (the band's own op114 rewrote d_000 while draining)
       const cp = await page.evaluate(async () => {
-        const m = await import('/src/game/rop6/save.js');
+        const m = await import('/src/packs/rop6/core/save.js');
         const rd = m.readRoP6Save(localStorage, { epi: 0 });
         const slots = [];
         if (rd.inv) { const dv = new DataView(rd.inv.buffer, rd.inv.byteOffset, rd.inv.byteLength); for (let s = 0; s < 9; s += 1) { const id = dv.getInt16(s * 3, true); if (id === -1) break; slots.push(id); } }

@@ -42,32 +42,25 @@
  */
 
 import { eligibleRoomEdge } from '../game/player-actions.js';
+import {
+  CURSOR_SPRITE_EXAMINE,
+  CURSOR_SPRITE_FOOT,
+  ITEM_ICON_SIZES,
+  cursorCollisionRect,
+  rectsOverlapInclusive,
+} from '../game/cursor-geometry.js';
 import { safeDirectionParts } from '../resources/sprites.js';
 import { worldToScreen } from './viewport.js';
 
-/** Collision-sprite bank for the ordinary examine cursor. */
-export const CURSOR_SPRITE_EXAMINE = 'c/_SPR_C_0';
+export { CURSOR_SPRITE_EXAMINE, CURSOR_SPRITE_FOOT };
 /** Image group for the ordinary examine cursor. */
 export const CURSOR_IMAGES_EXAMINE = 'c/_IMG_C_0';
-/** Collision-sprite bank for the foot cursor. */
-export const CURSOR_SPRITE_FOOT = 'c/_SPR_C_1';
 /** Image group for the foot cursor. */
 export const CURSOR_IMAGES_FOOT = 'c/_IMG_C_1';
 /** Item-icon group: the selected item type indexes its children directly. */
 export const CURSOR_ITEM_ICON_GROUP = 'p/RMI';
 /** Native direct-draw anchor for the selected item icon. */
 export const CURSOR_ITEM_ICON_ANCHOR = 8;
-
-/**
- * Approved ROP1-B342 (S05-03): the APK's item icon is painted at (x,y) anchor 8 (Cursor_drawCursor 0x30c0c..0x30c30 -> MI_DrawImage) and measures 13..17 px from p/RMI; the port's hit rect matches that painted rect.
- * p/RMI children [w,h] for item types 0..70, derived from public/assets/manifest.json records p/RMI imageIds via manifest.imageById.
- */
-export const ITEM_ICON_SIZES = Object.freeze([
-  [13,13],[13,13],[9,15],[14,12],[14,14],[15,15],[15,15],[13,16],[14,14],[15,15],[15,14],[14,16],[14,15],[14,14],[14,11],[14,11],[14,13],[15,15],[13,13],[8,8],[7,9],[9,12],[9,12],[6,15],[13,13],[13,13],[12,10],[15,14],[13,13],[13,13],[14,14],[11,14],[14,14],[11,14],[13,13],[14,14],[13,14],[12,14],[13,13],[14,14],[14,14],[14,14],[13,14],[14,14],[10,14],[13,14],[13,13],[15,15],[15,12],[15,17],[15,15],[13,13],[13,13],[13,13],[14,11],[12,14],[9,14],[10,13],[9,9],[9,7],[9,14],[9,14],[9,14],[9,8],[9,8],[9,8],[9,8],[9,14],[9,14],[13,13],[13,13],
-]);
-
-/** Current-cursor collision rect offset/size (bytes `fcfc0d0d`). */
-export const CURSOR_COLLISION = Object.freeze({ dx: -4, dy: -4, w: 14, h: 14 });
 
 /** Expected foot hover parts (seq 0 / frame 0 / direction 1), in draw order. */
 export const FOOT_HOVER_PARTS = Object.freeze([
@@ -79,60 +72,6 @@ export const FOOT_HOVER_PARTS = Object.freeze([
 export const EXAMINE_HOVER_PARTS = Object.freeze([
   Object.freeze({ image: 0, x: -4, y: -4 }),
 ]);
-
-/** SS_LoadSpriteDataColl (0x5d604) caches the last present direction-1 A
- * rectangle in each motion, not the currently painted frame or A/B union.
- * The four cached values are signed bytes, including width/height after +1.
- */
-export function nativeSequenceCollisionRect(def, x = 0, y = 0, motion = 0) {
-  let cached = { x: 0, y: 0, w: 0, h: 0 };
-  const signedByte = value => (value << 24) >> 24;
-  for (const frame of def?.parsed?.sequences?.[motion]?.frames ?? []) {
-    const a = frame?.directions?.[0]?.collisionA;
-    if (a?.present !== true) continue;
-    cached = { x: signedByte(a.x), y: signedByte(a.y), w: signedByte(a.width), h: signedByte(a.height) };
-  }
-  return { x: x + cached.x, y: y + cached.y, w: cached.w, h: cached.h };
-}
-
-/** World-space collision rectangle. Omitted options retain the legacy path;
- * the ROP1 contact owner supplies the actual cursor bank and motion.
- */
-export function cursorCollisionRect(cursor, options = null) {
-  if (!cursor || !Number.isFinite(cursor.x) || !Number.isFinite(cursor.y)) {
-    throw new TypeError('native-cursor: integer cursor position required');
-  }
-  // Approved ROP1-B342 (S05-03): the APK measures the armed item with the hand box (-4,-4,14,14) while painting the icon at (x,y); the port now measures the painted icon rect [x,x+w) x [y,y+h).
-  // Approved ROP1-B340 (S05-01): the APK keeps the item cursor's motion-3 jump box (-4,-4,18,14) forever; the port now returns the icon rect at every motion for the armed item.
-  // Review 2026-11-19 S05-03: return the icon rect only for a valid 0..ITEM_ICON_SIZES.length-1 index; otherwise return exactly the pre-change rect (examine/foot bank or legacy).
-  if (options?.mode === 'item') {
-    const iconIndex = options.iconIndex;
-    if (Number.isInteger(iconIndex) && iconIndex >= 0 && iconIndex < ITEM_ICON_SIZES.length) {
-      const size = ITEM_ICON_SIZES[iconIndex];
-      return { x: cursor.x, y: cursor.y, w: size[0], h: size[1] };
-    }
-    // No valid icon (useData[0] = -1 after opcode 9, reachable via key 1): fall through to the examine/foot bank below with the caller's motion/spriteDefs exactly as the pre-change code did.
-  }
-  if (options) {
-    const bank = options.mode === 'foot' ? CURSOR_SPRITE_FOOT : CURSOR_SPRITE_EXAMINE;
-    const def = options.spriteDefs instanceof Map ? options.spriteDefs.get(bank) : options.spriteDefs?.[bank];
-    return nativeSequenceCollisionRect(def, cursor.x, cursor.y, options.motion ?? 0);
-  }
-  return {
-    x: cursor.x + CURSOR_COLLISION.dx,
-    y: cursor.y + CURSOR_COLLISION.dy,
-    w: CURSOR_COLLISION.w,
-    h: CURSOR_COLLISION.h,
-  };
-}
-
-/** Native inclusive overlap; zero-size targets never hit. */
-export function rectsOverlapInclusive(a, b) {
-  if (!a || !b) return false;
-  if (!(a.w > 0 && a.h > 0 && b.w > 0 && b.h > 0)) return false;
-  return b.y + b.h >= a.y && b.y <= a.y + a.h
-    && b.x + b.w >= a.x && b.x <= a.x + a.w;
-}
 
 /**
  * Presentation mode for a session snapshot (pure; never mutates).

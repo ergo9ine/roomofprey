@@ -152,20 +152,22 @@ export const NATIVE_PUZZLE_CURSOR = Object.freeze([
   [1, 0, 0x20, 1, 4, 0x3d3d3d], [1, 2, 1, 0x1f, 4, 0x3d3d3d], [0x20, 2, 1, 0x1f, 4, 0x3d3d3d], [2, 0x20, 0x1e, 1, 4, 0x3d3d3d], // @656c4/656e4/65700/6571c
 ].map((rect) => Object.freeze(rect)));
 
-export function extractFamilyHost(source) {
-  const input = extractInputHost(source), wanted = new Set(['rop2FrameOwnerOnce', 'rop2Pump', 'rop2PaintFrame', 'paintRoP2MiniFrame']), found = new Map();
-  const visit = (node) => {
+export function extractFamilyHost(source, extraSources = []) {
+  const input = extractInputHost(source, extraSources), wanted = new Set(['rop2FrameOwnerOnce', 'rop2Pump', 'rop2PaintFrame', 'paintRoP2MiniFrame']), found = new Map();
+  const visit = (text) => (node) => {
     if (!node || typeof node !== 'object') return;
     if (node.type === 'FunctionDeclaration' && wanted.has(node.id?.name)) {
       if (found.has(node.id.name)) throw new Error(`Duplicate family host seam ${node.id.name}`);
-      found.set(node.id.name, source.slice(...node.range));
+      found.set(node.id.name, text.slice(...node.range));
     }
     for (const child of Object.values(node)) {
-      if (Array.isArray(child)) { for (const c of child) if (c?.type) visit(c); }
-      else if (child?.type) visit(child);
+      if (Array.isArray(child)) { for (const c of child) if (c?.type) visit(text)(c); }
+      else if (child?.type) visit(text)(child);
     }
   };
-  visit(parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
+  for (const text of [source, ...extraSources]) {
+    visit(text)(parse(text, { ecmaVersion: 'latest', sourceType: 'module', range: true }));
+  }
   for (const name of wanted) if (!found.has(name)) throw new Error(`Missing family host seam ${name}`);
   return { source: `${input.source}\n${[...found.values()].join('\n')}`, hashes: { ...input.hashes, ...Object.fromEntries([...found].map(([name, text]) => [name, sha(text.replace(/\r\n/g, '\n'))])) } };
 }
@@ -279,8 +281,11 @@ export async function runFamilyAudit(root, { measureSource = true } = {}) {
   const raw = JSON.parse(readFileSync(resolve(root, 'public/assets2/sprites.json'), 'utf8')).sprites.find((r) => r.name === SPRITE);
   assert.ok(raw, 'Ana wire record'); const wireBytes = Buffer.from(raw.payloadHex, 'hex'), wire = readAnaWire(wireBytes);
   const load = (p) => import(pathToFileURL(resolve(root, p)).href);
-  const [rules, painter, sprite, latchModule, keysModule, cadenceModule] = await Promise.all([load('src/game/rop2/minigames/index.js'), load('src/render/rop2/minigame.js'), load('src/render/rop2/sprite.js'), load('src/ui/rop2/keylatch.js'), load('src/ui/rop2/keys.js'), load('src/game/rop2/cadence.js')]);
-  const parsed = sprite.parseSpriteRecord(wireBytes, SPRITE), host = extractFamilyHost(readFileSync(resolve(root, 'src/app.js'), 'utf8'));
+  const [rules, painter, sprite, latchModule, keysModule, cadenceModule] = await Promise.all([load('src/packs/rop2/core/minigames/index.js'), load('src/packs/rop2/render/minigame.js'), load('src/packs/rop2/render/sprite.js'), load('src/packs/rop2/ui/key-latch.js'), load('src/packs/rop2/ui/keys.js'), load('src/packs/rop2/core/cadence.js')]);
+  const parsed = sprite.parseSpriteRecord(wireBytes, SPRITE), host = extractFamilyHost(
+    readFileSync(resolve(root, 'src/packs/rop2/index.js'), 'utf8'),
+    [readFileSync(resolve(root, 'src/platform/shell/host-shell.js'), 'utf8')],
+  );
   const art = makeArt(JSON.parse(readFileSync(resolve(root, 'public/assets2/manifest.json'), 'utf8')), parsed), live = hostHarness(host, rules, painter, art, latchModule, keysModule, cadenceModule);
   const checks = [], hostTraces = [];
   const check = (id, scope) => {

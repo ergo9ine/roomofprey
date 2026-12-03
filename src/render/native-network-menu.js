@@ -324,10 +324,6 @@ export function networkMenuPlan(state, sprites, texts) {
   return Object.freeze(plan);
 }
 
-function splitNativeLines(text) {
-  return String(text).split(';');
-}
-
 /**
  * Paint one frozen plan with a Renderer.
  * `renderer` needs `{ clear(), drawSpriteParts(images, parts, x, y, a),

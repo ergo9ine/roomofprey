@@ -508,25 +508,33 @@ export const PACK1_APK = 'roomofprey1_64bit_v6.apk';
 // Unit suites whose source names the pack-1 APK (opt-in group `pack1`).
 // master tracks the APK since 4819b139; in a tree without it these suites
 // fail ENOENT, which is red (no known-red entry covers it).
-export function pack1ApkDependents(root) {
-  const out = [];
-  let names = [];
+function walkTestJs(root, relDir, out, recursive) {
+  let entries = [];
   try {
-    names = readdirSync(join(root, 'tests'));
+    entries = readdirSync(join(root, relDir), { withFileTypes: true });
   } catch {
-    return out;
+    return;
   }
-  for (const n of names.sort()) {
-    if (!n.endsWith('.test.js')) continue;
-    try {
-      const p = join(root, 'tests', n);
-      if (!statSync(p).isFile()) continue;
-      if (readFileSync(p, 'utf8').includes(PACK1_APK)) out.push(`tests/${n}`);
-    } catch {
-      // unreadable: not a dependent we can name
+  entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  for (const entry of entries) {
+    const rel = `${relDir}/${entry.name}`;
+    if (entry.isFile() && entry.name.endsWith('.test.js')) {
+      try {
+        if (readFileSync(join(root, rel), 'utf8').includes(PACK1_APK)) out.push(rel);
+      } catch {
+        /* expected: unreadable test file cannot be inspected for APK dependency */
+      }
+    } else if (recursive && entry.isDirectory() && entry.name !== '__pycache__') {
+      walkTestJs(root, rel, out, true);
     }
   }
-  return out;
+}
+
+export function pack1ApkDependents(root) {
+  const out = [];
+  walkTestJs(root, 'tests', out, false);
+  walkTestJs(root, 'tests/unit', out, true);
+  return out.sort();
 }
 
 export function distBuilt(root) {

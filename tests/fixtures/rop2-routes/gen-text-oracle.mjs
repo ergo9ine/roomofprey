@@ -7,8 +7,8 @@
  *  (part of `npm run rop2:regen`, after gen-fast-data).
  */
 import fs from 'node:fs';
-import { loadRoP2StagedModel, roP2PackState, auditFastRoute } from '../../../tests/headless/rop2-scene-model.mjs';
-import { ROP2_FAST_ROUTES, ROP2_FAST_ENDINGS } from '../../../tests/headless/rop2-fast-routes-data.mjs';
+import { loadRoP2StagedModel, roP2PackState, auditFastRoute } from '../../headless/rop2-scene-model.mjs';
+import { ROP2_FAST_ROUTES, ROP2_FAST_ENDINGS } from '../../headless/rop2-fast-routes-data.mjs';
 
 const HERE = new URL('.', import.meta.url);
 const state = roP2PackState();

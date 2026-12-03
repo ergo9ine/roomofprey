@@ -1,14 +1,5 @@
 {
   "schema": "rop6-gate-known-red/1",
   "note": "Failures the gate reports but does not count against the exit code. Every entry names ONE known failure by literal anchors (unit: file plus the whole test path - describe chain + test name as the report prints it - with an optional line narrowing it; case: lane, caseId and the failure text) and says why; a pattern can only narrow an entry, and a pattern that matches the empty string or an unrelated probe string is refused at load (exit 2). One entry consumes one failure: a second, distinct failure matching the same entry is red and names the entry and both failures. When the failure is fixed the gate flags the entry as stale (its suite ran and nothing matched): delete it then.",
-  "entries": [
-    {
-      "id": "replay-ladder-4-samples-frozen-sv4",
-      "kind": "case",
-      "lane": "replay",
-      "caseId": "rop6-replay-ladder-sampled",
-      "errorPattern": "every playable ladder sample replays.*s44:FAILED s19:FAILED.*s70:FAILED s72:FAILED",
-      "why": "Deterministic x3 (selective gate attempt + retry + solo run-20261003-204343-mzk8y 1780s; identical sample outcomes [s50/s15/s30 green, 4 H-FGR2 blocked skip loudly, s44/s19/s70/s72 FAILED]). First-ever completion anywhere (FGR had no standalone verifier; INT5 gate never ran replay; C11 killed mid-run). Four DISTINCT frozen-SV4-vs-merged-tree mechanisms, never baselined: s19 step52 tap uid5->field-tap:9:37090 (map37 stale-tap class, same fa-retarget shape as story/serial0 map-6); s44 step17 pan cam x74 vs 65 (map70; toucher panBy leaves <=12px residuals by design vs frozen exact); s70 step17 ItemBut strike hits field 266140 want hud|miss (map266 live hit-area class); s72 step1040 poke hits field 283080 want fire|miss (map283, same class). s19/s70/s72 fit device-true fa live hit areas (V-FA); s44 fits device-true FAN camera nudge + toucher tolerance. Per-sample fixes need owner diagnosis (P6-FGR fixture + P6-FA/P6-FAN behavior confirm) at 30 min/case iterations -- unreasonable for the integrator. Not product bugs: frozen SV4 expectations vs device-true merged behavior. Owner: P6-FGR (+P6-FA/P6-FAN confirm) (INT61 record C25/C30)."
-    }
-  ]
+  "entries": []
 }

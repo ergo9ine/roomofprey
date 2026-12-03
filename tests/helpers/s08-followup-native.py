@@ -20,129 +20,129 @@ def project(width, height, x, y):
 
 
 def arm_keys(entry, x, y, args):
-    machine = native['load'](native['guest'], native['UC_ARCH_ARM'])
-    word = lambda at, value: machine.mem_write(at, struct.pack('<I', value & 0xffffffff))
-    pointer = lambda slot: struct.unpack('<I', machine.mem_read(0x766b0 + slot, 4))[0]
-    word(pointer(0x7c0) + 0x44, 240)
-    word(pointer(0x7c0) + 0x48, 400)
-    word(pointer(0x7cc), x)
-    word(pointer(0x52c), y)
-    callback, stop = 0x400f1000, 0x400f0000
-    word(pointer(0x1c0), callback)
-    keys = []
+    with native['load_elf_session'](native['guest'], native['UC_ARCH_ARM'], native['UC_MODE_ARM']) as machine:
+        word = lambda at, value: machine.mem_write(at, struct.pack('<I', value & 0xffffffff))
+        pointer = lambda slot: struct.unpack('<I', machine.mem_read(0x766b0 + slot, 4))[0]
+        word(pointer(0x7c0) + 0x44, 240)
+        word(pointer(0x7c0) + 0x48, 400)
+        word(pointer(0x7cc), x)
+        word(pointer(0x52c), y)
+        callback, stop = 0x400f1000, 0x400f0000
+        word(pointer(0x1c0), callback)
+        keys = []
 
-    def observe(uc, address, size, user):
-        key = uc.reg_read(native['UC_ARM_REG_R0'])
-        keys.append(key if key < 0x80000000 else key - 0x100000000)
-        uc.reg_write(native['UC_ARM_REG_PC'], uc.reg_read(native['UC_ARM_REG_LR']))
+        def observe(uc, address, size, user):
+            key = uc.reg_read(native['UC_ARM_REG_R0'])
+            keys.append(key if key < 0x80000000 else key - 0x100000000)
+            uc.reg_write(native['UC_ARM_REG_PC'], uc.reg_read(native['UC_ARM_REG_LR']))
 
-    machine.hook_add(native['UC_HOOK_CODE'], observe, begin=callback, end=callback)
-    machine.reg_write(native['UC_ARM_REG_SP'], 0x40080000)
-    machine.reg_write(native['UC_ARM_REG_LR'], stop)
-    for name, value in zip(['R0', 'R1', 'R2', 'R3'], args):
-        machine.reg_write(native['UC_ARM_REG_' + name], value)
-    machine.emu_start(entry, stop, count=10000)
-    assert machine.reg_read(native['UC_ARM_REG_PC']) == stop
-    return keys
+        machine.hook_add(native['UC_HOOK_CODE'], observe, begin=callback, end=callback)
+        machine.reg_write(native['UC_ARM_REG_SP'], 0x40080000)
+        machine.reg_write(native['UC_ARM_REG_LR'], stop)
+        for name, value in zip(['R0', 'R1', 'R2', 'R3'], args):
+            machine.reg_write(native['UC_ARM_REG_' + name], value)
+        machine.emu_start(entry, stop, count=10000)
+        assert machine.reg_read(native['UC_ARM_REG_PC']) == stop
+        return keys
 
 
 def ending_selection(x, y):
-    machine = native['load'](native['guest'], native['UC_ARCH_ARM'])
-    pointer = lambda slot: struct.unpack('<I', machine.mem_read(0x766b0 + slot, 4))[0]
-    word = lambda at, value: machine.mem_write(at, struct.pack('<I', value))
-    stop = 0x400f0000
+    with native['load_elf_session'](native['guest'], native['UC_ARCH_ARM'], native['UC_MODE_ARM']) as machine:
+        pointer = lambda slot: struct.unpack('<I', machine.mem_read(0x766b0 + slot, 4))[0]
+        word = lambda at, value: machine.mem_write(at, struct.pack('<I', value))
+        stop = 0x400f0000
 
-    def call(entry, *args):
-        machine.reg_write(native['UC_ARM_REG_SP'], 0x40080000)
-        machine.reg_write(native['UC_ARM_REG_LR'], stop)
-        for name, value in zip(['R0', 'R1', 'R2', 'R3'], args):
-            machine.reg_write(native['UC_ARM_REG_' + name], value)
-        machine.emu_start(entry, stop, count=10000)
-        assert machine.reg_read(native['UC_ARM_REG_PC']) == stop
+        def call(entry, *args):
+            machine.reg_write(native['UC_ARM_REG_SP'], 0x40080000)
+            machine.reg_write(native['UC_ARM_REG_LR'], stop)
+            for name, value in zip(['R0', 'R1', 'R2', 'R3'], args):
+                machine.reg_write(native['UC_ARM_REG_' + name], value)
+            machine.emu_start(entry, stop, count=10000)
+            assert machine.reg_read(native['UC_ARM_REG_PC']) == stop
 
-    word(pointer(0x7c0) + 0x44, 240)
-    word(pointer(0x7c0) + 0x48, 400)
-    # KeywordMenu_init(1) 0x4ca14 initializes the shipped ending table
-    # (18 entries, five columns, 30/page); OnMsgOpen sets 12x14 hit extents.
-    call(0x4ca14, 1)
-    menu = pointer(0x59c)
-    call(0x51554, menu, 12, 14, 20)
-    word(pointer(0x7cc), x)
-    word(pointer(0x52c), y)
-    call(0x4c07c, 65, 120)
-    return machine.mem_read(menu + 3, 1)[0]
+        word(pointer(0x7c0) + 0x44, 240)
+        word(pointer(0x7c0) + 0x48, 400)
+        # KeywordMenu_init(1) 0x4ca14 initializes the shipped ending table
+        # (18 entries, five columns, 30/page); OnMsgOpen sets 12x14 hit extents.
+        call(0x4ca14, 1)
+        menu = pointer(0x59c)
+        call(0x51554, menu, 12, 14, 20)
+        word(pointer(0x7cc), x)
+        word(pointer(0x52c), y)
+        call(0x4c07c, 65, 120)
+        return machine.mem_read(menu + 3, 1)[0]
 
 
 def press_trace():
-    machine = native['load'](native['guest'], native['UC_ARCH_ARM'])
-    pointer = lambda slot: struct.unpack('<I', machine.mem_read(0x766b0 + slot, 4))[0]
-    stop, callback = 0x400f0000, 0x400f1000
-    machine.mem_write(pointer(0x1c0), struct.pack('<I', callback))
-    keys = []
+    with native['load_elf_session'](native['guest'], native['UC_ARCH_ARM'], native['UC_MODE_ARM']) as machine:
+        pointer = lambda slot: struct.unpack('<I', machine.mem_read(0x766b0 + slot, 4))[0]
+        stop, callback = 0x400f0000, 0x400f1000
+        machine.mem_write(pointer(0x1c0), struct.pack('<I', callback))
+        keys = []
 
-    def observe(uc, address, size, user):
-        key = uc.reg_read(native['UC_ARM_REG_R0'])
-        keys.append(key if key < 0x80000000 else key - 0x100000000)
-        uc.reg_write(native['UC_ARM_REG_PC'], uc.reg_read(native['UC_ARM_REG_LR']))
+        def observe(uc, address, size, user):
+            key = uc.reg_read(native['UC_ARM_REG_R0'])
+            keys.append(key if key < 0x80000000 else key - 0x100000000)
+            uc.reg_write(native['UC_ARM_REG_PC'], uc.reg_read(native['UC_ARM_REG_LR']))
 
-    machine.hook_add(native['UC_HOOK_CODE'], observe, begin=callback, end=callback)
+        machine.hook_add(native['UC_HOOK_CODE'], observe, begin=callback, end=callback)
 
-    def call(entry, *args):
-        machine.reg_write(native['UC_ARM_REG_SP'], 0x40080000)
-        machine.reg_write(native['UC_ARM_REG_LR'], stop)
-        for name, value in zip(['R0', 'R1', 'R2', 'R3'], args):
-            machine.reg_write(native['UC_ARM_REG_' + name], value)
-        machine.emu_start(entry, stop, count=10000)
-        assert machine.reg_read(native['UC_ARM_REG_PC']) == stop
+        def call(entry, *args):
+            machine.reg_write(native['UC_ARM_REG_SP'], 0x40080000)
+            machine.reg_write(native['UC_ARM_REG_LR'], stop)
+            for name, value in zip(['R0', 'R1', 'R2', 'R3'], args):
+                machine.reg_write(native['UC_ARM_REG_' + name], value)
+            machine.emu_start(entry, stop, count=10000)
+            assert machine.reg_read(native['UC_ARM_REG_PC']) == stop
 
-    def point():
-        return [struct.unpack('<i', machine.mem_read(pointer(slot), 4))[0] for slot in [0x7cc, 0x52c]]
+        def point():
+            return [struct.unpack('<i', machine.mem_read(pointer(slot), 4))[0] for slot in [0x7cc, 0x52c]]
 
-    # Execute the installed callbacks and event19/20 dispatch, not substitutes.
-    call(0x4df7c)  # MainFrame_ElementPointXY
-    call(0x56964, 19, 69, 121)
-    down = point()
-    call(0x56964, 19, 100, 200)
-    second_down = point()
-    call(0x56964, 20, 200, 300)
-    release = point()
-    call(0x4da1c)  # MainFrame_ElementAnyPointOK
-    call(0x56964, 19, 1, 2)
-    any_down = list(keys)
-    call(0x56964, 20, 200, 300)
-    return dict(down=down, secondDown=second_down, release=release,
-                anyDown=any_down, anyRelease=list(keys))
+        # Execute the installed callbacks and event19/20 dispatch, not substitutes.
+        call(0x4df7c)  # MainFrame_ElementPointXY
+        call(0x56964, 19, 69, 121)
+        down = point()
+        call(0x56964, 19, 100, 200)
+        second_down = point()
+        call(0x56964, 20, 200, 300)
+        release = point()
+        call(0x4da1c)  # MainFrame_ElementAnyPointOK
+        call(0x56964, 19, 1, 2)
+        any_down = list(keys)
+        call(0x56964, 20, 200, 300)
+        return dict(down=down, secondDown=second_down, release=release,
+                    anyDown=any_down, anyRelease=list(keys))
 
 
 def char_scroll_selection(x, y):
-    machine = native['load'](native['guest'], native['UC_ARCH_ARM'])
-    pointer = lambda slot: struct.unpack('<I', machine.mem_read(0x766b0 + slot, 4))[0]
-    word = lambda at, value: machine.mem_write(at, struct.pack('<I', value))
-    stop = 0x400f0000
+    with native['load_elf_session'](native['guest'], native['UC_ARCH_ARM'], native['UC_MODE_ARM']) as machine:
+        pointer = lambda slot: struct.unpack('<I', machine.mem_read(0x766b0 + slot, 4))[0]
+        word = lambda at, value: machine.mem_write(at, struct.pack('<I', value))
+        stop = 0x400f0000
 
-    def call(entry, *args):
-        machine.reg_write(native['UC_ARM_REG_SP'], 0x40080000)
-        machine.reg_write(native['UC_ARM_REG_LR'], stop)
-        for name, value in zip(['R0', 'R1', 'R2', 'R3'], args):
-            machine.reg_write(native['UC_ARM_REG_' + name], value)
-        machine.emu_start(entry, stop, count=10000)
-        assert machine.reg_read(native['UC_ARM_REG_PC']) == stop
-        return machine.reg_read(native['UC_ARM_REG_R0'])
+        def call(entry, *args):
+            machine.reg_write(native['UC_ARM_REG_SP'], 0x40080000)
+            machine.reg_write(native['UC_ARM_REG_LR'], stop)
+            for name, value in zip(['R0', 'R1', 'R2', 'R3'], args):
+                machine.reg_write(native['UC_ARM_REG_' + name], value)
+            machine.emu_start(entry, stop, count=10000)
+            assert machine.reg_read(native['UC_ARM_REG_PC']) == stop
+            return machine.reg_read(native['UC_ARM_REG_R0'])
 
-    lcd, menu = pointer(0x7c0), pointer(0x8c8)
-    word(lcd + 0x44, 240)
-    word(lcd + 0x48, 400)
-    word(lcd + 0x50, 200)
-    # The seven-entry/five-per-page list, with the original key callback
-    # and unchanged list/icon/scrollbar first-match dispatch.
-    call(0x5152c, menu, 1, 1, 7)
-    call(0x51788, menu, 5)
-    call(0x51554, menu, 92, 11, 21)
-    word(pointer(0x1c0), 0x2fa00)  # CharMenu_KeyPressed
-    word(pointer(0x7cc), x)
-    word(pointer(0x52c), y)
-    call(0x2f604, 68, 120)
-    return dict(selected=machine.mem_read(menu + 3, 1)[0], page=call(0x517ac, menu))
+        lcd, menu = pointer(0x7c0), pointer(0x8c8)
+        word(lcd + 0x44, 240)
+        word(lcd + 0x48, 400)
+        word(lcd + 0x50, 200)
+        # The seven-entry/five-per-page list, with the original key callback
+        # and unchanged list/icon/scrollbar first-match dispatch.
+        call(0x5152c, menu, 1, 1, 7)
+        call(0x51788, menu, 5)
+        call(0x51554, menu, 92, 11, 21)
+        word(pointer(0x1c0), 0x2fa00)  # CharMenu_KeyPressed
+        word(pointer(0x7cc), x)
+        word(pointer(0x52c), y)
+        call(0x2f604, 68, 120)
+        return dict(selected=machine.mem_read(menu + 3, 1)[0], page=call(0x517ac, menu))
 
 
 cases = [(393, 873, 197, 331), (393, 873, 147, 478.5),

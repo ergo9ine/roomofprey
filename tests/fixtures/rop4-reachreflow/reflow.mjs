@@ -31,11 +31,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { FUNCTION_WIDTHS_ROP4 } from '../../../src/game/rop4/opcode.js';
-import { loadRoP4Scenario } from '../../../src/game/rop4/scenario.js';
-import { resolveEvtIdx, condFuncRefs } from '../../../src/game/rop4/events4.js';
-import { findOp80Targets } from '../../../src/game/rop4/mapfile4.js';
-import { parseRoP4ConditionChunk } from '../../../src/game/rop4/cond.js';
+import { FUNCTION_WIDTHS_ROP4 } from '../../../src/packs/rop4/core/opcode.js';
+import { loadRoP4Scenario } from '../../../src/packs/rop4/core/scenario.js';
+import { resolveEvtIdx, condFuncRefs } from '../../../src/packs/rop4/core/events.js';
+import { findOp80Targets } from '../../../src/packs/rop4/core/map-file.js';
+import { parseRoP4ConditionChunk } from '../../../src/packs/rop4/core/cond.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..', '..', '..');

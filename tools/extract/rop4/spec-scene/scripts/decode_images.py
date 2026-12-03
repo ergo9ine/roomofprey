@@ -17,7 +17,8 @@ OUT = pathlib.Path(__file__).resolve().parents[5] / ".analysis" / "rop4" / "spec
 PY = None
 
 def load_manifest():
-    return json.load(open('.analysis/rop4/assets/manifest.json', encoding='utf-8'))
+    with open('.analysis/rop4/assets/manifest.json', encoding='utf-8') as _f:
+        return json.load(_f)
 
 def s16(b, o): return struct.unpack_from('<h', b, o)[0]
 def u16(b, o): return struct.unpack_from('<H', b, o)[0]
@@ -193,7 +194,8 @@ def main():
            'sizes': {}, 'records': details}
     for n, d in details.items():
         pass
-    json.dump(out, open(OUT / 'images-census.json', 'w', encoding='utf-8'), indent=1)
+    with open(OUT / 'images-census.json', 'w', encoding='utf-8') as _f:
+        json.dump(out, _f, indent=1)
     print('CENSUS', dict(census))
     print('FAILS', len(fails))
     for f in fails[:25]:

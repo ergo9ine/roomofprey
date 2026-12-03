@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import vm from 'node:vm';
-import { ROP3_OPTION_SPEED } from '../../src/render/rop3/optmenu.js';
+import { ROP3_OPTION_SPEED } from '../../src/packs/rop3/render/optmenu.js';
 import { bootPack3 } from './rop3-boot-fixture.js';
 
-const source = readFileSync(new URL('../../src/app.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../../src/packs/rop3/index.js', import.meta.url), 'utf8');
 const { parse } = createRequire(import.meta.resolve('eslint'))('espree');
 const names = new Set([
   'rop3Pump', 'rop3GameSlice', 'rop3PaintFrame', 'rop3RenderRoomWithBand',

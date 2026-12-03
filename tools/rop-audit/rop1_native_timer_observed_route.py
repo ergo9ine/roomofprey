@@ -30,8 +30,8 @@ SUCCESS = 'EARNED_ID6_WRONG_RETURN_REENTRY_SUCCESS_RETURN_OBSERVED'
 EXPECTED_ABI = {'code': 4, 'r0': 66, 'lr': 10}
 OWN_FILES = ('tools/rop-audit/rop1_native_timer_observed_route.py',
              'tools/rop-audit/rop1_native_timer_observer.py',
-             'tests/test_rop1_native_timer_observed_route.py',
-             'tests/test_rop1_native_timer_observer.py')
+             'tests/python/test_rop1_native_timer_observed_route.py',
+             'tests/python/test_rop1_native_timer_observer.py')
 
 
 def require(ok, message):

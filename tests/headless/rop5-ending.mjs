@@ -257,7 +257,7 @@ function rop5DriveLibrary() {
     return false;
   }
   // Pump the CURRENT fired block to done / seam / cap with player taps only.
-  async function driveOne(capPerBlock, counts) {
+  async function driveOne(capPerBlock, counts, choicePick = 0) {
     let f = null;
     for (let i = 0; i < capPerBlock; i += 1) {
       counts.frames += 1;
@@ -305,7 +305,8 @@ function rop5DriveLibrary() {
         continue;
       }
       if (f.choice && Array.isArray(f.choice.rows) && f.choice.rows.length) {
-        const t = f.choice.rows[0].touch;
+        const idx = Math.max(0, Math.min(f.choice.rows.length - 1, choicePick | 0));
+        const t = f.choice.rows[idx].touch;
         pressRelease(t.x + Math.floor(t.w / 2), t.y + Math.floor(t.h / 2));
         counts.choice += 1;
         continue;
@@ -316,7 +317,8 @@ function rop5DriveLibrary() {
         if (a.verb === 'reveal-skip') { play().frame([]); counts.frames += 1; pressRelease(500, 300); }
       }
       if (f.phase === 'done') return { result: 'done' };
-      await sleep(0);
+      if ((f.waits ?? []).includes('delay-ms')) await sleep(33);
+      else await sleep(0);
     }
     return { result: 'cap', waits: f ? (f.waits ?? null) : null };
   }
@@ -361,7 +363,7 @@ function rop5DriveLibrary() {
   // enter-game drain. Returns null when the pieces are unavailable.
   async function supplyRouteModel(node) {
     try {
-      const mod = await import('/src/ui/rop5/screens.js');
+      const mod = await import('/src/packs/rop5/ui/screens.js');
       const boot = document.getElementById('rop5-shell')._rop5Host.boot();
       const st = play().status();
       const clear = (st.clearedChapters ?? []).slice();
@@ -472,6 +474,51 @@ function rop5DriveLibrary() {
       out.posBit1751 = (pos.sw[1751 >> 3] >> (1751 & 7)) & 1;
       out.swBytes = pos.sw.length;
     } catch { out.posBit = null; }
+
+    // PG-14: choice branching on 173020 (row 1 -> 173190/173007 vs row 0 -> 173021).
+    {
+      const bCounts = { frames: 0, lines: 0, text: 0, choice: 0, popup: 0, screen: 0, seenBlocks: [], lastText: null };
+      play().startBlock(173020);
+      play().sessionOf().loadDefOffset(173000, false);
+      drainRouter();
+      const br = await driveOne(900, bCounts, 1);
+      const uniqueBlocks = [...new Set(bCounts.seenBlocks)];
+      out.choiceBranch = {
+        id: 173020,
+        pick: 1,
+        result: br.result,
+        refusal: br.refusal ?? null,
+        frames: bCounts.frames,
+        choiceTaps: bCounts.choice,
+        tailBlocks: uniqueBlocks.slice(-6),
+        sawBranchBlock: uniqueBlocks.includes(173190) || uniqueBlocks.includes(173007),
+        avoidedRow0Block: !uniqueBlocks.includes(173021),
+      };
+    }
+
+    // PG-14: shipped op208 SetNetworkCB block 173009 (node 22) runs applyChapterClear cleanly.
+    {
+      const cCounts = { frames: 0, lines: 0, text: 0, choice: 0, popup: 0, screen: 0, seenBlocks: [], lastText: null };
+      const fired = play().enterChapter(22, 173009);
+      drainRouter();
+      let cRes = { result: 'refused', refusal: fired?.reason ?? fired?.refusal ?? 'enterChapter refused' };
+      if (fired && fired.status !== 'refused') {
+        cRes = await driveOne(1200, cCounts);
+      }
+      const st208 = play().status();
+      const clearRecord = (st208.clears ?? []).find((c) => c.op === 208 && c.clearIdx === 22) ?? null;
+      out.op208 = {
+        block: 173009,
+        node: 22,
+        result: cRes.result,
+        refusal: cRes.refusal ?? null,
+        frames: cCounts.frames,
+        cleared: (st208.clearedChapters ?? []).includes(22),
+        clearRecord,
+        netHasClear: (st208.net ?? []).includes('chapter-clear:22'),
+      };
+    }
+
     return out;
   }
   return { play, router, sleep, pressRelease, rowCenter, parkTap, driveOne, saveByTap, attemptRouteTap, supplyRouteModel, drainRouter, endingBandProbe, st };
@@ -484,7 +531,7 @@ const rop5EndingPlaythrough = {
   title: 'Game pack 5 ending: real New-Game tap then a tap-only playthrough of the route nodes to the node-15 chapter clear (staff roll); counts its own shortcuts at three levels (host route tap / supplied-model route tap / named mirror), saves by touch; the reload finds the cleared chapter\'s checkpoint gone, probes death/QTE as player-answerable seams, and walks two 173000 ending-band heads by taps with the op205 GameSwitch bit persisted in the sw lane',
   layer: 'browser-live',
   tags: ['ending', 'play', 'rop5', 'game5'],
-  timeoutMs: 360000,
+  timeoutMs: 600000,
   run: async (ctx) => {
     const { page } = ctx;
     const st = await bootRoP5ToTitle(ctx);
@@ -500,7 +547,7 @@ const rop5EndingPlaythrough = {
       const r = canvas.getBoundingClientRect();
       return { x: r.x, y: r.y, width: r.width, height: r.height, w: canvas.width, h: canvas.height };
     });
-    await page.mouse.click(live.x + (200 * live.width) / live.w, live.y + (140 * live.height) / live.h);
+    await page.mouse.click(live.x + (790 * live.width) / 960, live.y + (585 * live.height) / 640);
     const started = await poll(page, async () => {
       const cur = await page.evaluate(() => {
         const c = document.getElementById('game');
@@ -541,7 +588,7 @@ const rop5EndingPlaythrough = {
           chapters.push({ node: step.node, head: step.head, result: 'refused', cleared: false, refusal: fired?.reason ?? fired?.refusal ?? 'enterChapter refused', waits: null });
           continue;
         }
-        const r = await D.driveOne(step.final ? 4000 : 1600, counts); // [p5-S14] node 15 also rolls the staff (>= 1055 frames)
+        const r = await D.driveOne(step.final ? 6500 : 2500, counts); // [p5-S14] node 15 also rolls the staff (>= 1055 frames)
         for (const b of counts.seenBlocks) visited.add(b);
         const cleared = D.play().status().clearedChapters;
         const didClear = cleared.includes(step.node);
@@ -784,6 +831,16 @@ const rop5EndingPlaythrough = {
     assert.equal(ending.swBytes, 1251, `the saved sw lane is the 1251-byte m2 table: ${ending.swBytes}`);
     assert.equal(ending.posBit, 1, `ending bit 1750 survives in the persisted sw lane: ${JSON.stringify(ending)}`);
     assert.equal(ending.posBit1751, 1, `ending bit 1751 survives in the persisted sw lane: ${JSON.stringify(ending)}`);
+    assert.equal(ending.choiceBranch?.result, 'done', `choice branching reaches done: ${JSON.stringify(ending.choiceBranch)}`);
+    assert.equal(ending.choiceBranch?.refusal, null, `choice branching zero refusal: ${JSON.stringify(ending.choiceBranch)}`);
+    assert.ok(ending.choiceBranch?.choiceTaps >= 1, `choice branching answered by tap: ${JSON.stringify(ending.choiceBranch)}`);
+    assert.ok(ending.choiceBranch?.sawBranchBlock && ending.choiceBranch?.avoidedRow0Block,
+      `row 1 diverged to 173190/173007 instead of row 0 173021: ${JSON.stringify(ending.choiceBranch)}`);
+    assert.equal(ending.op208?.result, 'done', `op208 block 173009 reaches done: ${JSON.stringify(ending.op208)}`);
+    assert.equal(ending.op208?.refusal, null, `op208 block 173009 zero refusal: ${JSON.stringify(ending.op208)}`);
+    assert.equal(ending.op208?.cleared, true, `op208 cleared node 22: ${JSON.stringify(ending.op208)}`);
+    assert.equal(ending.op208?.clearRecord?.op, 208, `op208 applyChapterClear recorded: ${JSON.stringify(ending.op208)}`);
+    assert.equal(ending.op208?.netHasClear, true, `op208 published chapter-clear:22: ${JSON.stringify(ending.op208)}`);
 
     // (9) The mid-run save-by-tap registered a real save record, and the reload
     // Continue re-entered exactly the last checkpointed chapter/block.

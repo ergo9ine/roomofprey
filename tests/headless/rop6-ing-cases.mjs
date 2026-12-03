@@ -40,7 +40,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRoP6GameSwitch, serializeRoP6Save } from '../../src/game/rop6/save.js';
+import { createRoP6GameSwitch, serializeRoP6Save } from '../../src/packs/rop6/core/save.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -231,8 +231,8 @@ async function bootFresh(page, base, query) {
 
 async function screenRateCells(page) {
   return page.evaluate(async () => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const srm = await import('/src/ui/rop6/screenrate.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const srm = await import('/src/packs/rop6/ui/screen-rate.js');
     const res = await fetch('/assets6/containers/gameui.png');
     const bytes = new Uint8Array(await res.arrayBuffer());
     const parsed = ftt.parseFttContainer(bytes, { name: 'gameui.png' });
@@ -251,11 +251,11 @@ async function screenRateCells(page) {
 
 /** HARNESS-ONLY: a fresh-store save (New-Game-equivalent flags) through the
  *  repo's own writer. Its only role: the hub's Continue twin enters play. */
-function mintSave(block) {
+function mintSave(block, extra = {}) {
   const gs = createRoP6GameSwitch({});
   gs.epiNum = 0;
   const pos = new TextEncoder().encode(JSON.stringify({ block, frame: 0 }));
-  return JSON.stringify(serializeRoP6Save(gs, pos, 0));
+  return JSON.stringify(serializeRoP6Save(gs, pos, 0, extra));
 }
 
 /** Production entry: fresh storage -> boot -> title / ScreenRate / hub ->
@@ -279,7 +279,7 @@ async function enterNewGame(page, base, input) {
     return v.ds.rop6State === 'mainmenu' ? { ok: true, value: v } : { ok: false, detail: 'state=' + v.ds.rop6State };
   }, 60000, 'hub mounts');
   await tapDesign(page, 247, 340, input, 700); // the hub episode twin (SW HUB.episode)
-  await tapDesign(page, 74, 20, input, 900); // the first goal (SW entry-new)
+  await tapDesign(page, 641, 361, input, 900); // anchored entry-new twin
   s = await poll(page, async () => {
     const v = await oracle(page);
     return v.ds.rop6State === 'play' ? { ok: true, value: v } : { ok: false, detail: 'state=' + v.ds.rop6State };
@@ -327,8 +327,8 @@ async function hubContinue(page, base, input, query) {
 /** The HUD twin rects, node-read from the shipped form-1 records (the TL
  *  talkTwinPoint precedent): the finger's FIRST strike needs no publish. */
 async function hudTwinRect(name, inputs) {
-  const hud = await import('../../src/ui/rop6/hud.js');
-  const forms = await import('../../src/ui/rop6/forms.js');
+  const hud = await import('../../src/packs/rop6/ui/hud.js');
+  const forms = await import('../../src/packs/rop6/ui/forms.js');
   const R = path.join(A6, 'blobs', 'gameui.png');
   const info = new Uint8Array(fs.readFileSync(path.join(R, '0.bin')));
   const fb = new Uint8Array(fs.readFileSync(path.join(R, '1_0.bin')));
@@ -510,6 +510,19 @@ const KEY_WRONG = [
   ['경남 조직의 어떤 일을 말하는 거지?', 'LIE'], // 8394 L -> 8398 -> CALL 8356 (bad end)
 ];
 
+/** PG6-31 Form-36 tutorial overlay pauses Talent clocks until dismissed by tap. */
+async function dismissTutorialIfShown(page, ds, input = 'touch', settleMs = 50) {
+  if (String(ds.rop6Tutorial || '') === '') return false;
+  await tapDesign(page, 640, 384, input, settleMs);
+  await poll(page, async () => {
+    const v = await oracle(page);
+    return String(v.ds.rop6Tutorial || '') === ''
+      ? { ok: true, value: v }
+      : { ok: false, detail: `tutorial=${v.ds.rop6Tutorial}` };
+  }, 10000, 'Form 36 tutorial dismisses');
+  return true;
+}
+
 /** The finger over the live Talent form (the TL playTalent shape): the open
  *  pair answers by the key, print-window lines advance, `stop(obs)` ends. */
 async function playTalent(page, input, key, stop, maxMs) {
@@ -529,6 +542,7 @@ async function playTalent(page, input, key, stop, maxMs) {
     if (line && obs.lines[obs.lines.length - 1] !== line) obs.lines.push(line);
     const block = ds.rop6Block || '';
     if (block && obs.blocks[obs.blocks.length - 1] !== block) obs.blocks.push(block);
+    if (await dismissTutorialIfShown(page, ds, input)) continue;
     if (stop(obs, ds, tl)) return obs;
     const hits = parseHits(ds.rop6TalentHits);
     if (hits.length === 2 && tl && tl.sel && tl.sel.ph === 'open') {
@@ -574,6 +588,7 @@ async function walkTalent(page, key, stop, maxMs, { stops = [], hook = null } = 
     const line = ds.rop6TalentLine || '';
     if (line && obs.lines[obs.lines.length - 1] !== line) obs.lines.push(line);
     if (ds.rop6Block && obs.blocks[obs.blocks.length - 1] !== ds.rop6Block) obs.blocks.push(ds.rop6Block);
+    if (await dismissTutorialIfShown(page, ds, 'touch')) continue;
     if (stop(obs, ds, tl)) return obs;
     if (hook && await hook(obs, ds, tl)) continue;
     if (tl && tl.talk && tl.talk.stop === 'armed' && swipedLine !== line && stops.some((q) => line.indexOf(q) >= 0)) {
@@ -622,12 +637,13 @@ const rop6IngTalentCancel = {
     await enterPlay(page, base, 'touch', 8350, 8000);
     // (1) a talent line types: Cancel; the typed run holds (EFont::DrawTypingString reads gClEFont+0x3b @0x1e52c4)
     const c1 = await poll(page, async () => {
-      const v = await oracle(page);
+      let v = await oracle(page);
+      if (await dismissTutorialIfShown(page, v.ds, 'touch')) v = await oracle(page);
       const tl = liveTl(v.ds);
       const c = cancelRect(v.ds);
-      if (c && tl && tl.talk && tl.talk.ph === 'type' && !v.ds.rop6TalentHits) return { ok: true, value: c };
+      if (String(v.ds.rop6Tutorial || '') === '' && c && tl && tl.talk && tl.talk.ph === 'type' && !v.ds.rop6TalentHits) return { ok: true, value: c };
       if (String(v.ds.rop6Waits || '').split(',').indexOf('text') >= 0) await tapDesign(page, 640, 300, 'touch', 200);
-      return { ok: false, detail: `cancel=${v.ds.rop6TalentCancel || '-'} talk=${tl && tl.talk ? tl.talk.ph : '-'} waits=${v.ds.rop6Waits || '-'} block=${v.ds.rop6Block || '-'}` };
+      return { ok: false, detail: `cancel=${v.ds.rop6TalentCancel || '-'} talk=${tl && tl.talk ? tl.talk.ph : '-'} waits=${v.ds.rop6Waits || '-'} tut=${v.ds.rop6Tutorial || '-'} block=${v.ds.rop6Block || '-'}` };
     }, 180000, 'a talent line types with the cancel twin up');
     await tapDesign(page, c1.x + (c1.w >> 1), c1.y + (c1.h >> 1), 'touch', 1);
     let s = await waitModal(page);
@@ -641,12 +657,13 @@ const rop6IngTalentCancel = {
     assert.ok(r1.closing - r1.open >= 60 && r1.stOpen === r1.stEnd, JSON.stringify(r1));
     // (2) Q1 at digit 9: Cancel, a drag under the modal, 300+ ticks, Restart
     const c2 = await poll(page, async () => {
-      const v = await oracle(page);
+      let v = await oracle(page);
+      if (await dismissTutorialIfShown(page, v.ds, 'touch')) v = await oracle(page);
       const tl = liveTl(v.ds);
       const c = cancelRect(v.ds);
-      if (c && tl && tl.sel && tl.sel.ph === 'open' && parseHits(v.ds.rop6TalentHits).length === 2) return { ok: true, value: c };
+      if (String(v.ds.rop6Tutorial || '') === '' && c && tl && tl.sel && tl.sel.ph === 'open' && parseHits(v.ds.rop6TalentHits).length === 2) return { ok: true, value: c };
       if (String(v.ds.rop6Waits || '').split(',').indexOf('text') >= 0) await tapDesign(page, 640, 300, 'touch', 200);
-      return { ok: false, detail: `sel=${tl && tl.sel ? tl.sel.ph : '-'} waits=${v.ds.rop6Waits || '-'}` };
+      return { ok: false, detail: `sel=${tl && tl.sel ? tl.sel.ph : '-'} waits=${v.ds.rop6Waits || '-'} tut=${v.ds.rop6Tutorial || '-'}` };
     }, 180000, 'Q1 opens');
     await tapDesign(page, c2.x + (c2.w >> 1), c2.y + (c2.h >> 1), 'touch', 1);
     s = await waitModal(page);
@@ -693,11 +710,13 @@ const rop6IngTalentCancel26365 = {
     const errs = collectErrors(page);
     await enterPlay(page, base, 'touch', 26351, 26000);
     await playTalent(page, 'touch', KEY_26365, (o) => o.presses.length >= 2, 300000);
+    await dismissTutorialIfShown(page, (await oracle(page)).ds, 'touch');
     const c = cancelRect((await oracle(page)).ds);
     assert.ok(c, 'the cancel twin is published');
     const pt = await page.evaluate(([lx, ly]) => { const r = document.getElementById('game').getBoundingClientRect(); return { x: r.left + (lx * r.width) / 1280, y: r.top + (ly * r.height) / 768 }; }, [c.x + (c.w >> 1), c.y + (c.h >> 1)]);
     // the attack lasts 12 guest ticks (~0.4 s): wait for state 10 per animation frame and tap at once
     await page.waitForFunction(() => { try { return JSON.parse(document.getElementById('game').dataset.rop6TalentLive || 'null').st === 10; } catch { return false; } }, null, { polling: 'raf', timeout: 120000 });
+    await dismissTutorialIfShown(page, (await oracle(page)).ds, 'touch', 30);
     await page.touchscreen.tap(pt.x, pt.y);
     const s = await waitModal(page);
     assert.equal(s.ds.rop6TalentTap, 'cancel:paused');
@@ -707,11 +726,12 @@ const rop6IngTalentCancel26365 = {
     assert.deepEqual([r.stOpen, r.stEnd], [10, 10], 'the attack is still running when the popup dies');
     assert.ok(r.closing - r.open >= 50, JSON.stringify(r));
     const after = await poll(page, async () => {
-      const v = await oracle(page);
+      let v = await oracle(page);
+      if (await dismissTutorialIfShown(page, v.ds, 'touch')) v = await oracle(page);
       if ((v.ds.rop6TalentLine || '').indexOf('네 정보를 잠깐 확인해 봤어.') >= 0) return { ok: true, value: v };
       if (String(v.ds.rop6Waits || '').split(',').indexOf('text') >= 0) await tapDesign(page, 640, 300, 'touch', 200);
       const tl = liveTl(v.ds);
-      return { ok: false, detail: `block=${v.ds.rop6Block} st=${tl ? tl.st : '-'} line=${v.ds.rop6TalentLine || '-'}` };
+      return { ok: false, detail: `block=${v.ds.rop6Block} st=${tl ? tl.st : '-'} line=${v.ds.rop6TalentLine || '-'} tut=${v.ds.rop6Tutorial || '-'}` };
     }, 120000, 'the attack ends and the scene reaches 26370');
     assert.ok(String(after.ds.rop6Cross || '').indexOf('verdict:talent:26365') >= 0, `Q364 LIE fired 26365 (${after.ds.rop6Cross})`);
     assert.deepEqual(errs, [], 'no page errors on the attack path');
@@ -734,6 +754,7 @@ const rop6IngTalentCancel26440 = {
     await enterPlay(page, base, 'touch', 26351, 26000);
     let held = null;
     const hook = async (obs, ds, tl) => {
+      if (String(ds.rop6Tutorial || '') !== '') return false;
       if (held || !tl || !tl.talk || tl.talk.stop !== null) return false;
       if ((ds.rop6TalentLine || '').indexOf('상황을 한 번 정리할까.') < 0) return false;
       if (tl.talk.ph !== 'type' && tl.talk.ph !== 'tail') return false;
@@ -771,7 +792,8 @@ const rop6IngTalentCancel26440 = {
 async function drainResumed(page) {
   const texts = [];
   const end = await poll(page, async () => {
-    const v = await oracle(page);
+    let v = await oracle(page);
+    if (await dismissTutorialIfShown(page, v.ds, 'touch')) v = await oracle(page);
     const p = String(v.ds.rop6Play || '');
     if (p.indexOf('refused:') === 0 || p.indexOf('done:') === 0) return { ok: true, value: v };
     if (String(v.ds.rop6Waits || '').split(',').indexOf('text') >= 0) {
@@ -779,7 +801,7 @@ async function drainResumed(page) {
       if (t && texts[texts.length - 1] !== t) texts.push(t);
       await tapDesign(page, 640, 300, 'touch', 200);
     }
-    return { ok: false, detail: `play=${p} block=${v.ds.rop6Block} waits=${v.ds.rop6Waits}` };
+    return { ok: false, detail: `play=${p} block=${v.ds.rop6Block} waits=${v.ds.rop6Waits} tut=${v.ds.rop6Tutorial || '-'}` };
   }, 240000, 'the resumed scene stops or ends');
   return { end, texts };
 }
@@ -797,14 +819,16 @@ const rop6IngDeathContinue = {
     await installAssets6Shim(page);
     const errs = collectErrors(page);
     await enterPlay(page, base, 'touch', 8350, 8000);
-    // [p6-INT6] ING x TLC: op116 is A-only (TLC-F1, Save case 2 @0x1f0cb0 — no D write), so the
-    // death save carries the STORED D-tail Map leg forward and invents none. A ?block entry writes
-    // no D (no op114 on the path), and a death with no prior D is unreachable on device (real play
-    // always crosses op114s before any death can). Stage the reachable precondition: a prior D with
-    // the entry-armed hub map 1, exactly what an earlier map-1 op114 would have written. The proof
-    // below (op116 carries it; Continue fires the saved map's band) still runs through the real engine.
-    await page.evaluate(() => localStorage.setItem('roomofprey6.save', '{"format":"roomofprey6.save/1","map":"AQAAAP////8="}'));
-    const seeded = await page.evaluate(async () => (await import('/src/game/rop6/save.js')).readRoP6SaveMapTail(localStorage));
+    // [p6-INT6] + [P6-C01] + [P6-C09]: op116 is A-only (Save case 2 @0x1f0cb0 = SaveAData(3,6)
+    // only — never writes d/vm/map/vars/inv, leaving the episode's stored d_000 checkpoint intact).
+    // A ?block entry writes no D (no op114 on the path), and a death with no prior D is unreachable
+    // on device (real play always crosses op114s before any death can). Stage the reachable
+    // precondition: a valid prior d_000 checkpoint with the entry-armed hub map 1 (what an
+    // earlier map-1 op114 would have written). The proof below (op116 preserves the stored D
+    // checkpoint without overwriting vm/map; Continue fires the saved map's band) runs through the
+    // real engine.
+    await page.evaluate((sv) => localStorage.setItem('roomofprey6.save', sv), mintSave(8350, { map: { id: 1, sub: -1 } }));
+    const seeded = await page.evaluate(async () => (await import('/src/packs/rop6/core/save.js')).readRoP6SaveMapTail(localStorage));
     assert.deepEqual(seeded, { id: 1, sub: -1 }, 'the staged prior-D leg reads back before the death play');
     // six wrong cycles by touch: the first five spend a stage each (8356 +
     // auto-retry), the sixth finds no stage left and runs 8354 (the TL unit
@@ -818,27 +842,28 @@ const rop6IngDeathContinue = {
     assert.ok(obs.stages[obs.stages.length - 1] === 0, `all five stages spent (${obs.stages.join('>')})`);
     // the game-over scene drains by text taps to done (op116 saves on the way; op77 exits)
     const end = await poll(page, async () => {
-      const v = await oracle(page);
+      let v = await oracle(page);
+      if (await dismissTutorialIfShown(page, v.ds, 'touch')) v = await oracle(page);
       const p = String(v.ds.rop6Play || '');
       if (p.indexOf('done:') === 0) return { ok: true, value: v };
       if (p.indexOf('refused:') === 0) return { ok: false, detail: 'REFUSED ' + p };
       if (String(v.ds.rop6Waits || '').split(',').indexOf('text') >= 0) await tapDesign(page, 640, 300, 'touch', 200);
-      return { ok: false, detail: `play=${p} block=${v.ds.rop6Block} waits=${v.ds.rop6Waits}` };
+      return { ok: false, detail: `play=${p} block=${v.ds.rop6Block} waits=${v.ds.rop6Waits} tut=${v.ds.rop6Tutorial || '-'}` };
     }, 240000, 'the game-over scene drains to done');
     assert.equal(end.ds.rop6TalentLive || '', '', 'the form is dead after op153 (SetDead)');
     assert.equal(end.ds.rop6Popup || '', '', 'death shows no popup (device-exact: no caller but talent-cancel)');
     assert.match(String(end.ds.rop6Save || ''), /^saved:8354$/, `the game over saved at the fired leg (${end.ds.rop6Save})`);
     // OBSERVATION: the position + Map leg the game wrote, read back through the repo's reader
     const wrote = await page.evaluate(async () => {
-      const m = await import('/src/game/rop6/save.js');
+      const m = await import('/src/packs/rop6/core/save.js');
       const { vm, map } = m.readRoP6Save(localStorage);
       return { map, pos: vm && vm.length ? JSON.parse(new TextDecoder().decode(vm)) : null };
     });
-    assert.equal(wrote.pos && wrote.pos.block, 8354, `the save is positioned at 8354 (${JSON.stringify(wrote.pos)})`);
-    assert.deepEqual(wrote.map, { id: 1, sub: -1 }, `the A-only op116 write carries the stored D-tail leg forward (TLC-F1; the staged prior-D map 1 — a production walk to map 8 would carry 8) (${JSON.stringify(wrote.map)})`);
+    assert.equal(wrote.pos && wrote.pos.block, 8350, `A-only op116 keeps the prior op114 D position untouched [P6-C01] (${JSON.stringify(wrote.pos)})`);
+    assert.deepEqual(wrote.map, { id: 1, sub: -1 }, `the A-only op116 write carries the stored d_000 D-tail leg forward (TLC-F1 + P6-C01/C09; staged prior-D map 1 — a production walk to map 8 would carry 8) (${JSON.stringify(wrote.map)})`);
     // the retry is Continue: reload with no ?block, hub Continue by touch = the DEVICE continue
     const s = await hubContinue(page, base, 'touch', '');
-    assert.equal(s.ds.rop6Resume, '8354:saved', 'the boot reads the saved position');
+    assert.equal(s.ds.rop6Resume, '8350:saved', 'the boot reads the preserved prior D position');
     assert.equal(s.ds.rop6ResumeMap, '1:-1', 'the boot reads the Map leg');
     assert.equal(s.ds.rop6ResumeLane, 'device:1:2000->2000:map-first-band', 'the DEVICE continue fires the saved map band — never the saved block');
     const dev = await drainResumed(page);
@@ -906,7 +931,7 @@ const rop6IngReturnHub = {
     assert.match(String(hub.v.ds.rop6Mainmenu || ''), /^hub:\d+:nosave$/, `the hub mounted with no last-save record (${hub.v.ds.rop6Mainmenu || '-'})`);
     assert.equal(hub.v.ds.rop6MainmenuCont || '', '', '[P6-C08] no Continue line: SetLastSaveEpiNumAndClear(0,-1,0,0) @0x198cd2 -> MainMenu::__Init beq.w @0x1e33ca hides [0x130]');
     const disk = await page.evaluate(async () => {
-      const m = await import('/src/game/rop6/save.js');
+      const m = await import('/src/packs/rop6/core/save.js');
       const raw = JSON.parse(localStorage.getItem('roomofprey6.save'));
       const rd = m.readRoP6Save(localStorage);
       return { names: Object.keys(raw.dFiles || {}), slot4: rd.gs.lastDSave, rec: rd.gs.getLastSaveEpiNumAndClear(), epis: m.readRoP6SaveContinueEpis(localStorage) };

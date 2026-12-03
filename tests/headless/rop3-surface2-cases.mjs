@@ -47,22 +47,22 @@ import {
   readRoP3HostState, rop3AnswerWaitsUntil, rop3Goto, rop3IsIdle, rop3MainMenuStartPoint, rop3StartMenuRowPoint,
   rop3TapFrame, waitRoP3InGame, waitRoP3Title,
 } from './rop3-host-play.mjs';
-import { loadRoP3Scenario } from '../../src/game/rop3/scenario.js';
-import { RoP3GameSession, ROP3_ITEM_SLOT_COUNT } from '../../src/game/rop3/vm-rop3.js';
+import { loadRoP3Scenario } from '../../src/packs/rop3/core/scenario.js';
+import { RoP3GameSession, ROP3_ITEM_SLOT_COUNT } from '../../src/packs/rop3/core/vm.js';
 import { ROP3_PACK } from '../../src/game/registry.js';
 import {
   encodeProfileSave, encodeRunSave, encodeItemSave, defaultProfileSave,
-} from '../../src/game/rop3/saves3.js';
-import { loadTouchLayouts } from '../../src/resources/rop3/touch-layout.js';
-import { loadShellTexts } from '../../src/resources/rop3/texts.js';
+} from '../../src/packs/rop3/core/saves.js';
+import { loadTouchLayouts } from '../../src/packs/rop3/resources/touch-layout.js';
+import { loadShellTexts } from '../../src/packs/rop3/resources/texts.js';
 import {
   loadRoP3Catalogs, getCharName, getKeywordCategory, roP3RowCount,
-} from '../../src/resources/rop3/catalogs3.js';
-import { endingCellXY, ROP3_ENDING_MENU } from '../../src/render/rop3/collection.js';
-import { ROP3_CHAR_ACTS, charTapOutcome } from '../../src/render/rop3/secondary.js';
-import { ROP3_KEYWORD } from '../../src/render/rop3/keyword.js';
-import { hudZoneMap } from '../../src/render/rop3/hud.js';
-import { SUC_SWITCH, FAIL_SWITCH } from '../../src/game/rop3/minigames/contract.js';
+} from '../../src/packs/rop3/resources/catalogs.js';
+import { endingCellXY, ROP3_ENDING_MENU } from '../../src/packs/rop3/render/collection.js';
+import { ROP3_CHAR_ACTS, charTapOutcome } from '../../src/packs/rop3/render/secondary.js';
+import { ROP3_KEYWORD } from '../../src/packs/rop3/render/keyword.js';
+import { hudZoneMap } from '../../src/packs/rop3/render/hud.js';
+import { SUC_SWITCH, FAIL_SWITCH } from '../../src/packs/rop3/core/minigames/contract.js';
 
 const root = new URL('../..', import.meta.url);
 
@@ -176,12 +176,20 @@ async function continueSeeded(ctx, mapId, { label = 'rop3-s2-seed', idle = true,
   await waitTitlePhase(ctx, 'start', label);
   await rop3WaitStartReady(ctx.page);
   const sp = rop3StartMenuRowPoint(1);
+  const preStart = await readRoP3HostState(page);
   await rop3TapFrame(ctx, sp.x, sp.y, `${label}:start-continue`, { touch: true });
+  if (preStart.titlePhase !== 'confirm') {
+    await page.waitForTimeout(160);
+    const afterFirst = await readRoP3HostState(page);
+    if (afterFirst.titlePhase === 'start') {
+      await rop3TapFrame(ctx, sp.x, sp.y, `${label}:start-continue-confirm`, { touch: true });
+    }
+  }
   const confirmed = await poll(page, async () => {
     const st = await readRoP3HostState(page);
     if (st.titlePhase === 'confirm') return { ok: true, value: st };
-    if (st.map !== null || (st.state !== null && st.state !== 'title')) return { ok: true, value: st };
-    return { ok: false, detail: `titlePhase=${st.titlePhase}` };
+    if (st.state !== null && st.state !== 'title') return { ok: true, value: st };
+    return { ok: false, detail: `titlePhase=${st.titlePhase} state=${st.state}` };
   }, { timeoutMs: 15000, intervalMs: 80, describe: `${label}: continue confirm` });
   if (confirmed.titlePhase === 'confirm') {
     await page.keyboard.press('Enter');
@@ -324,7 +332,7 @@ const keywordListOpen = {
     // grid (keywordCellXY). Fresh browser profile earns no keywords -> every
     // cell is a dot; a synthetic switch==2 id proves the art+overlay arm.
     const paint = await page.evaluate(async (ids) => {
-      const { describeKeywordDraw, keywordCellXY, ROP3_KEYWORD } = await import('/src/render/rop3/keyword.js');
+      const { describeKeywordDraw, keywordCellXY, ROP3_KEYWORD } = await import('/src/packs/rop3/render/keyword.js');
       const cx = Math.floor(document.getElementById('game').width / 2);
       const cy = Math.floor(document.getElementById('game').height / 2);
       const plan = describeKeywordDraw({ CX: cx, CY: cy, inGame: false, ids, cursor: 0, getSwitch: () => 0 });
@@ -524,7 +532,7 @@ const collectionEndingGrid = {
     assert.equal(sel.collectionAct, `gallery:${target}`, 'the grid tap resolved the cell through endingHitAct @0x8cec0 (not a bank-zone guess)');
     // A locked selected cell shows the locked footer marker, not real art.
     const paint = await page.evaluate(async ({ cx, cy, cursor }) => {
-      const { describeEndingGalleryDraw, paintEndingPlan, endingCellXY } = await import('/src/render/rop3/collection.js');
+      const { describeEndingGalleryDraw, paintEndingPlan, endingCellXY } = await import('/src/packs/rop3/render/collection.js');
       const getEndSwitch = () => 0; // fresh profile: nothing unlocked
       const getEndTitle = (i) => `end-${i}`;
       const plan = describeEndingGalleryDraw({ CX: cx, CY: cy, cursor, getEndSwitch, getEndTitle });

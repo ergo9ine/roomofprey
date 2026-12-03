@@ -39,14 +39,14 @@
  * Exit: 0 written / 2 source records missing / 1 identity check failed.
  */
 import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs';
-import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   composeKoreanGlyphBytes, ksIndexForPair,
   KS_COUNT, KS_LEAD_MIN, KS_LEAD_MAX, KS_TRAIL_MIN, KS_TRAIL_MAX,
 } from '../src/render/font.js';
-import { rop2NormalizeHfkRows } from '../src/render/rop2/font.js';
+import { rop2NormalizeHfkRows } from '../src/packs/rop2/render/font.js';
+import { sha256Hex as sha, stripHnfContainer } from './lib/extract-common.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RECORDS = path.join(ROOT, '.analysis', 'rop2', 'analysis', 'records');
@@ -55,7 +55,6 @@ const RECORDS = path.join(ROOT, '.analysis', 'rop2', 'analysis', 'records');
 const NEED = {
   't/HCT': 1098, 't/CTT': 1097, 't/HFE': 1099, 't/HFK': 1100, 't/HIT': 1101, 't/T844': 1102,
 };
-const HNF_HEADER = [0x48, 0x4e, 0x46]; // "HNF"
 
 function readRecord(idx) {
   const pfx = String(idx).padStart(4, '0');
@@ -64,17 +63,8 @@ function readRecord(idx) {
   return new Uint8Array(readFileSync(path.join(RECORDS, file)));
 }
 function stripHnf(bytes, cols, rows, what) {
-  if (bytes.length < 6 || HNF_HEADER.some((m, i) => bytes[i] !== m)) {
-    throw new Error(`font2: ${what} is not HNF-magic`);
-  }
-  const headerLen = bytes[3] === 0x00 && bytes.length - (cols * 2) * rows >= 9 ? 9 : 6;
-  const payload = bytes.subarray(headerLen);
-  const variant = bytes[3], w = bytes[4], h = bytes[5];
-  if (w !== cols || h !== rows) throw new Error(`font2: ${what} geometry ${w}x${h} != ${cols}x${rows}`);
-  void variant;
-  return payload;
+  return stripHnfContainer(bytes, cols, rows, { label: 'font2', what, checkNineByteSpan: true });
 }
-function sha(bytes) { return createHash('sha256').update(bytes).digest('hex'); }
 
 function build() {
   if (!readdirSync) throw new Error('font2: node fs required');

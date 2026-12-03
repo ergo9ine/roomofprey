@@ -25,7 +25,7 @@
  * streams additionally enforce branch-depth and total-node caps against
  * malformed input.
  */
-import { BinaryReader } from '../core/binary.js';
+import { BinaryReader } from '../platform/primitives/binary.js';
 
 /** Native Script stores cumulative positions as signed int16: reject more. */
 export const SCRIPT_CUMULATIVE_LIMIT = 32767;
@@ -105,13 +105,15 @@ export function normalizeGeometry(geometry) {
 export class ScriptDecodeError extends RangeError {
   constructor({
     mapId = null, chunkId = null, byteOffset = null, opcode = null, hex = null,
-    message = null, cause = undefined,
+    message = null, cause = undefined, code = 'SCRIPT_DECODE', kind = null,
   } = {}) {
     super(
       message ?? `Script decode failure at map ${mapId} chunk ${chunkId} offset ${byteOffset}`,
       cause === undefined ? undefined : { cause },
     );
     this.name = 'ScriptDecodeError';
+    this.code = code;
+    this.kind = kind;
     this.mapId = mapId;
     this.chunkId = chunkId;
     this.byteOffset = byteOffset;
@@ -120,16 +122,18 @@ export class ScriptDecodeError extends RangeError {
   }
 }
 
-/** Thrown for unknown opcodes/codes instead of skipping or faking progress. */
-export class UnsupportedOpcodeError extends ScriptDecodeError {
-  constructor({ kind, mapId = null, chunkId = null, byteOffset = null, opcode = null, hex = null } = {}) {
-    super({
-      mapId, chunkId, byteOffset, opcode, hex,
-      message: `Unsupported ${kind} opcode ${opcode} at map ${mapId} chunk ${chunkId} offset ${byteOffset}`,
-    });
-    this.name = 'UnsupportedOpcodeError';
-    this.kind = kind;
-  }
+/** Factory for unknown opcodes/codes instead of skipping or faking progress. */
+export function createUnsupportedOpcodeError({ kind, mapId = null, chunkId = null, byteOffset = null, opcode = null, hex = null } = {}) {
+  return new ScriptDecodeError({
+    code: 'UNSUPPORTED_OPCODE',
+    kind,
+    mapId,
+    chunkId,
+    byteOffset,
+    opcode,
+    hex,
+    message: `Unsupported ${kind} opcode ${opcode} at map ${mapId} chunk ${chunkId} offset ${byteOffset}`,
+  });
 }
 
 /**
@@ -164,7 +168,7 @@ export function functionWidth(opcode, context = {}, geometry = null) {
   const g = normalizeGeometry(geometry);
   if (!Number.isInteger(opcode) || opcode < 0 || opcode > g.functionOpcodeMax) {
     const { mapId, chunkId } = contextFields(context);
-    throw new UnsupportedOpcodeError({
+    throw createUnsupportedOpcodeError({
       kind: 'function', mapId, chunkId, byteOffset: context?.byteOffset ?? null, opcode,
     });
   }
@@ -176,7 +180,7 @@ export function conditionWidth(code, context = {}, geometry = null) {
   const g = normalizeGeometry(geometry);
   if (!Number.isInteger(code) || code < 0 || code > g.conditionCodeMax) {
     const { mapId, chunkId } = contextFields(context);
-    throw new UnsupportedOpcodeError({
+    throw createUnsupportedOpcodeError({
       kind: 'condition', mapId, chunkId, byteOffset: context?.byteOffset ?? null, opcode: code,
     });
   }

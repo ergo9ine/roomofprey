@@ -58,7 +58,8 @@ class Env(ResGuest):
 
     def __init__(self):
         super().__init__()
-        self.vfs = vfs = zipfile.ZipFile(APK).read('assets/data.vfs.mp3')
+        with zipfile.ZipFile(APK) as _apk:
+            self.vfs = vfs = _apk.read('assets/data.vfs.mp3')
         self.recs = []
         o = 0
         while o < len(vfs):
@@ -121,7 +122,8 @@ class Env(ResGuest):
         self.w32(cell, self.impl)
         self.stub('SDK::GetInstance', lambda mu: self.ret(cell))
         self.call('SDKImpl::loadResourceData', self.impl)
-        man = json.load(open(os.path.join(ROOT, '.analysis', 'rop4', 'assets', 'manifest.json')))
+        with open(os.path.join(ROOT, '.analysis', 'rop4', 'assets', 'manifest.json')) as _f:
+            man = json.load(_f)
         self.rbyname = {r['name']: r for r in man['records'] if r.get('name')}
 
     def payload(self, rid):
@@ -160,7 +162,8 @@ def raw_image_ok(b):
 def write(name, obj):
     os.makedirs(OUTDIR, exist_ok=True)
     p = os.path.join(OUTDIR, name)
-    json.dump(obj, open(p, 'w'), separators=(',', ':'))
+    with open(p, 'w') as _f:
+        json.dump(obj, _f, separators=(',', ':'))
     print('wrote', p, os.path.getsize(p), 'bytes')
 
 
@@ -355,7 +358,8 @@ def run_defs(e):
 
 # ----------------------------------------------------------------------------- script banks
 def run_banks(e):
-    sc = json.load(open(os.path.join(ROOT, 'public', 'assets4', 'scenario.json')))
+    with open(os.path.join(ROOT, 'public', 'assets4', 'scenario.json')) as _f:
+        sc = json.load(_f)
     ids = [b['assetId'] for b in sc['scenes'] + sc['systemBanks']]
     out = []
     for aid in ids:

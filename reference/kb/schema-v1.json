@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "roomofprey-apk-kb-v1",
+  "description": "Canonical schema contract for tracked compact 6-APK behavior knowledge base artifacts under reference/kb/rop{1..6}/.",
+  "type": "object",
+  "properties": {
+    "format": { "const": "roomofprey-apk-kb-v1" },
+    "pack": { "type": "integer", "minimum": 1, "maximum": 6 },
+    "slug": { "type": "string", "pattern": "^rop[1-6]$" },
+    "apk": {
+      "type": "object",
+      "required": ["name", "bytes", "sha256"],
+      "properties": {
+        "name": { "type": "string" },
+        "bytes": { "type": "integer", "minimum": 1 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "container": {
+      "type": "object",
+      "required": ["entry", "bytes", "sha256"],
+      "properties": {
+        "entry": { "type": "string" },
+        "bytes": { "type": "integer", "minimum": 1 },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    },
+    "guests": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["role", "entry", "bytes", "sha256", "arch", "dominantMode"]
+      }
+    },
+    "bridge": {
+      "type": "object",
+      "required": ["role", "entry", "bytes", "sha256", "arch", "dynsymCount", "jniExportsCount"]
+    },
+    "dex": {
+      "type": "object",
+      "required": ["entry", "bytes", "sha256", "classCount", "methodCount", "hostClassCount", "nativeMethodCount"]
+    },
+    "kbFiles": {
+      "type": "object",
+      "required": [
+        "symbols.json",
+        "dwarf.json",
+        "dex-bridge.json",
+        "strings.json",
+        "xrefs-summary.json",
+        "opcodes-and-formats.json",
+        "assets-index.json"
+      ]
+    }
+  },
+  "required": ["format", "pack", "slug", "apk", "container", "guests", "bridge", "dex", "kbFiles"]
+}

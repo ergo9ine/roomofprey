@@ -117,31 +117,51 @@ export function rowUnionOfAll(koreanBytes) {
   return union;
 }
 
+function isSingleChar(ch) {
+  if (typeof ch !== 'string') return false;
+  const len = ch.length;
+  if (len === 1) return true;
+  if (len === 2) {
+    const hi = ch.charCodeAt(0);
+    const lo = ch.charCodeAt(1);
+    return hi >= 0xd800 && hi <= 0xdbff && lo >= 0xdc00 && lo <= 0xdfff;
+  }
+  return false;
+}
+
+function isByteList(value, length) {
+  return (Array.isArray(value) || value instanceof Uint8Array) && value.length === length;
+}
+
 function checkFontDataShape(d) {
   if (!d || typeof d !== 'object' || d.schemaVersion !== 1) {
     throw new TypeError('font: fontData.schemaVersion 1 required');
   }
-  if (!(Array.isArray(d.asciiBytes) && d.asciiBytes.length === RFTE_LENGTH)) {
+  if (!isByteList(d.asciiBytes, RFTE_LENGTH)) {
     throw new TypeError(`font: asciiBytes must be an array of length ${RFTE_LENGTH}`);
   }
-  if (!(Array.isArray(d.koreanBytes) && d.koreanBytes.length === KS_COUNT * 22)) {
+  if (!isByteList(d.koreanBytes, KS_COUNT * 22)) {
     throw new TypeError(`font: koreanBytes must be an array of length ${KS_COUNT * 22}`);
   }
   if (!(Array.isArray(d.unicodeKeys) && d.unicodeKeys.length === KS_COUNT)) {
     throw new TypeError(`font: unicodeKeys must be an array of length ${KS_COUNT}`);
   }
-  for (let i = 0; i < d.asciiBytes.length; i++) {
-    const v = d.asciiBytes[i];
-    if (!Number.isInteger(v) || v < 0 || v > 255) throw new RangeError(`font: asciiBytes[${i}] out of range`);
+  if (!(d.asciiBytes instanceof Uint8Array)) {
+    for (let i = 0; i < d.asciiBytes.length; i++) {
+      const v = d.asciiBytes[i];
+      if (!Number.isInteger(v) || v < 0 || v > 255) throw new RangeError(`font: asciiBytes[${i}] out of range`);
+    }
   }
-  for (let i = 0; i < d.koreanBytes.length; i++) {
-    const v = d.koreanBytes[i];
-    if (!Number.isInteger(v) || v < 0 || v > 255) throw new RangeError(`font: koreanBytes[${i}] out of range`);
+  if (!(d.koreanBytes instanceof Uint8Array)) {
+    for (let i = 0; i < d.koreanBytes.length; i++) {
+      const v = d.koreanBytes[i];
+      if (!Number.isInteger(v) || v < 0 || v > 255) throw new RangeError(`font: koreanBytes[${i}] out of range`);
+    }
   }
   const seen = new Set();
   for (let i = 0; i < d.unicodeKeys.length; i++) {
     const k = d.unicodeKeys[i];
-    if (typeof k !== 'string' || [...k].length !== 1) throw new TypeError(`font: unicodeKeys[${i}] must be one char`);
+    if (!isSingleChar(k)) throw new TypeError(`font: unicodeKeys[${i}] must be one char`);
     if (seen.has(k)) throw new RangeError(`font: duplicate unicode key at ${i}`);
     seen.add(k);
   }
@@ -165,9 +185,9 @@ export function extentForChar(ch) {
 
 // Shim so extentForChar works without a font instance: ASCII iff code 32..126.
 function glyphForCharShim(ch) {
-  if (typeof ch !== 'string' || [...ch].length !== 1) throw new TypeError('font: ch must be a single character');
-  const code = ch.codePointAt(0);
-  if (code >= ASCII_MIN && code <= ASCII_MAX) return 'ascii';
+  if (!isSingleChar(ch)) throw new TypeError('font: ch must be a single character');
+  const code = ch.charCodeAt(0);
+  if (ch.length === 1 && code >= ASCII_MIN && code <= ASCII_MAX) return 'ascii';
   return 'korean';
 }
 
@@ -180,54 +200,69 @@ export function createBitmapFont(fontData, { asciiBaselineShift = ASCII_BASELINE
   checkFontDataShape(fontData);
   if (!Number.isInteger(asciiBaselineShift)) throw new TypeError('font: asciiBaselineShift must be an integer');
   const asciiShift = asciiBaselineShift;
-  const ascii = Uint8Array.from(fontData.asciiBytes);
-  const korean = Uint8Array.from(fontData.koreanBytes);
+  const ascii = fontData.asciiBytes instanceof Uint8Array
+    ? fontData.asciiBytes.slice()
+    : Uint8Array.from(fontData.asciiBytes);
+  const korean = fontData.koreanBytes instanceof Uint8Array
+    ? fontData.koreanBytes.slice()
+    : Uint8Array.from(fontData.koreanBytes);
   const keys = Object.freeze([...fontData.unicodeKeys]);
-  const byChar = new Map();
-  for (let i = 0; i < keys.length; i++) byChar.set(keys[i], i);
 
-  function glyphForIndex(idx) {
-    checkIndex(idx);
-    return Object.freeze({
+  const koreanGlyphs = new Array(KS_COUNT);
+  const byChar = new Map();
+  for (let i = 0; i < KS_COUNT; i++) {
+    const ch = keys[i];
+    const desc = Object.freeze({
       kind: 'korean',
-      index: idx,
-      unicode: keys[idx],
-      bytes: korean.slice(idx * 22, idx * 22 + 22),
+      index: i,
+      unicode: ch,
+      bytes: korean.subarray(i * 22, i * 22 + 22),
       advance: KOREAN_ADVANCE,
+    });
+    koreanGlyphs[i] = desc;
+    byChar.set(ch, desc);
+  }
+
+  const asciiGlyphs = new Array(ASCII_COUNT);
+  for (let i = 0; i < ASCII_COUNT; i++) {
+    const code = ASCII_MIN + i;
+    const base = i * ASCII_ROWS;
+    asciiGlyphs[i] = Object.freeze({
+      kind: 'ascii',
+      char: String.fromCharCode(code),
+      code,
+      rowBytes: ascii.subarray(base, base + ASCII_ROWS),
+      advance: ASCII_ADVANCE,
     });
   }
 
-  function glyphForChar(ch) {
-    if (typeof ch !== 'string' || [...ch].length !== 1) {
+  function glyphForIndex(idx) {
+    checkIndex(idx);
+    return koreanGlyphs[idx];
+  }
+
+  function lookupGlyph(ch) {
+    if (!isSingleChar(ch)) {
       throw new TypeError('font: ch must be a single character');
     }
-    if (byChar.has(ch)) {
-      const idx = byChar.get(ch);
-      return Object.freeze({
-        kind: 'korean',
-        index: idx,
-        unicode: ch,
-        bytes: korean.slice(idx * 22, idx * 22 + 22),
-        advance: KOREAN_ADVANCE,
-      });
+    const ko = byChar.get(ch);
+    if (ko !== undefined) return ko;
+    if (ch.length === 1) {
+      const code = ch.charCodeAt(0);
+      if (code >= ASCII_MIN && code <= ASCII_MAX) return asciiGlyphs[code - ASCII_MIN];
     }
-    const code = ch.codePointAt(0);
-    if (code >= ASCII_MIN && code <= ASCII_MAX) {
-      const base = (code - ASCII_MIN) * ASCII_ROWS;
-      return Object.freeze({
-        kind: 'ascii',
-        char: ch,
-        code,
-        rowBytes: ascii.slice(base, base + ASCII_ROWS),
-        advance: ASCII_ADVANCE,
-      });
-    }
+    return null;
+  }
+
+  function glyphForChar(ch) {
+    const g = lookupGlyph(ch);
+    if (g !== null) return g;
     return Object.freeze({ kind: 'missing', char: ch, advance: KOREAN_ADVANCE });
   }
 
   function missingGlyph(ch) {
-    const g = glyphForChar(ch);
-    if (g.kind !== 'missing') throw new RangeError(`font: glyph present for ${JSON.stringify(ch)}`);
+    const g = lookupGlyph(ch);
+    if (g !== null) throw new RangeError(`font: glyph present for ${JSON.stringify(ch)}`);
     const cp = ch.codePointAt(0);
     return Object.freeze({
       char: ch,
@@ -237,16 +272,17 @@ export function createBitmapFont(fontData, { asciiBaselineShift = ASCII_BASELINE
   }
 
   function advanceForChar(ch) {
-    return glyphForChar(ch).advance;
+    const g = lookupGlyph(ch);
+    return g !== null ? g.advance : KOREAN_ADVANCE;
   }
 
   function hasChar(ch) {
-    return glyphForChar(ch).kind !== 'missing';
+    return lookupGlyph(ch) !== null;
   }
 
   function extentForCharBound(ch) {
-    const g = glyphForChar(ch);
-    if (g.kind === 'ascii') return ASCII_EXTENT;
+    const g = lookupGlyph(ch);
+    if (g !== null && g.kind === 'ascii') return ASCII_EXTENT;
     return KOREAN_EXTENT;
   }
 
@@ -255,11 +291,52 @@ export function createBitmapFont(fontData, { asciiBaselineShift = ASCII_BASELINE
     let width = 0;
     const items = [];
     for (const ch of text) {
-      const g = glyphForChar(ch);
-      items.push(Object.freeze({ char: ch, kind: g.kind, advance: g.advance, x: width }));
-      width += g.advance;
+      const g = lookupGlyph(ch);
+      const kind = g !== null ? g.kind : 'missing';
+      const advance = g !== null ? g.advance : KOREAN_ADVANCE;
+      items.push(Object.freeze({ char: ch, kind, advance, x: width }));
+      width += advance;
     }
     return Object.freeze({ width, items: Object.freeze(items) });
+  }
+
+  function blitGlyphDescriptor(ctx, g, x, y, color) {
+    ctx.fillStyle = color;
+    if (g === null) {
+      drawFallbackBox(ctx, x, y, KOREAN_ADVANCE, KOREAN_ROWS, color);
+      return KOREAN_ADVANCE;
+    }
+    if (g.kind === 'korean') {
+      const bytes = g.bytes;
+      for (let row = 0; row < KOREAN_ROWS; row++) {
+        const word = (bytes[2 * row] << 8) | bytes[2 * row + 1];
+        if (word === 0) continue;
+        let col = 0;
+        while (col < KOREAN_COLS) {
+          if ((word & (0x8000 >> col)) === 0) { col += 1; continue; }
+          const start = col;
+          col += 1;
+          while (col < KOREAN_COLS && (word & (0x8000 >> col)) !== 0) col += 1;
+          ctx.fillRect(x + start, y + row, col - start, 1);
+        }
+      }
+      return KOREAN_ADVANCE;
+    }
+    const rowBytes = g.rowBytes;
+    const baseY = y + asciiShift;
+    for (let row = 0; row < ASCII_ROWS; row++) {
+      const byte = rowBytes[row];
+      if (byte === 0) continue;
+      let col = 0;
+      while (col < ASCII_COLS) {
+        if ((byte & (0x80 >> col)) === 0) { col += 1; continue; }
+        const start = col;
+        col += 1;
+        while (col < ASCII_COLS && (byte & (0x80 >> col)) !== 0) col += 1;
+        ctx.fillRect(x + start, baseY + row, col - start, 1);
+      }
+    }
+    return ASCII_ADVANCE;
   }
 
   function drawGlyph(ctx, ch, x, y, color = '#ffffff') {
@@ -267,28 +344,7 @@ export function createBitmapFont(fontData, { asciiBaselineShift = ASCII_BASELINE
       throw new TypeError('font: ctx must be a Canvas2D context');
     }
     if (!Number.isInteger(x) || !Number.isInteger(y)) throw new TypeError('font: x/y must be integers');
-    const g = glyphForChar(ch);
-    ctx.fillStyle = color;
-    if (g.kind === 'korean') {
-      for (let row = 0; row < KOREAN_ROWS; row++) {
-        const word = (g.bytes[2 * row] << 8) | g.bytes[2 * row + 1];
-        for (let col = 0; col < KOREAN_COLS; col++) {
-          if (word & (0x8000 >> col)) ctx.fillRect(x + col, y + row, 1, 1);
-        }
-      }
-      return KOREAN_ADVANCE;
-    }
-    if (g.kind === 'ascii') {
-      for (let row = 0; row < ASCII_ROWS; row++) {
-        const byte = g.rowBytes[row];
-        for (let col = 0; col < ASCII_COLS; col++) {
-          if (byte & (0x80 >> col)) ctx.fillRect(x + col, y + asciiShift + row, 1, 1);
-        }
-      }
-      return ASCII_ADVANCE;
-    }
-    drawFallbackBox(ctx, x, y, KOREAN_ADVANCE, KOREAN_ROWS, color);
-    return KOREAN_ADVANCE;
+    return blitGlyphDescriptor(ctx, lookupGlyph(ch), x, y, color);
   }
 
   function drawFallbackBox(ctx, x, y, w, h, color) {
@@ -306,16 +362,29 @@ export function createBitmapFont(fontData, { asciiBaselineShift = ASCII_BASELINE
 
   function drawLine(ctx, text, x, y, opts = {}) {
     if (typeof text !== 'string') throw new TypeError('font: text must be a string');
+    if (!ctx || typeof ctx.fillRect !== 'function' || typeof ctx.fillStyle === 'undefined') {
+      throw new TypeError('font: ctx must be a Canvas2D context');
+    }
+    if (!Number.isInteger(x) || !Number.isInteger(y)) throw new TypeError('font: x/y must be integers');
     const { color = '#ffffff', align = 'left', boxWidth = null } = opts;
     if (align !== 'left' && align !== 'center') throw new RangeError("font: align must be 'left' or 'center'");
-    const m = measureLine(text);
-    let pen = x;
-    if (align === 'center') {
-      if (!Number.isInteger(boxWidth) || boxWidth < 0) throw new TypeError('font: boxWidth integer required for center');
-      pen += (boxWidth - m.width) >> 1;
+    if (align === 'center' && (!Number.isInteger(boxWidth) || boxWidth < 0)) {
+      throw new TypeError('font: boxWidth integer required for center');
     }
-    for (const it of m.items) drawGlyph(ctx, it.char, pen + it.x, y, color);
-    return Object.freeze({ width: m.width, drawn: m.items.length });
+    const glyphs = [];
+    const xs = [];
+    let width = 0;
+    for (const ch of text) {
+      const g = lookupGlyph(ch);
+      glyphs.push(g);
+      xs.push(width);
+      width += g !== null ? g.advance : KOREAN_ADVANCE;
+    }
+    const pen = align === 'center' ? x + ((boxWidth - width) >> 1) : x;
+    for (let i = 0; i < glyphs.length; i++) {
+      blitGlyphDescriptor(ctx, glyphs[i], pen + xs[i], y, color);
+    }
+    return Object.freeze({ width, drawn: glyphs.length });
   }
 
   function drawTextPage(ctx, lines, x, y, opts = {}) {
@@ -340,8 +409,8 @@ export function createBitmapFont(fontData, { asciiBaselineShift = ASCII_BASELINE
     data: Object.freeze({
       schemaVersion: 1,
       metrics: Object.freeze({ ...(fontData.metrics || {}) }),
-      asciiBytes: Object.freeze([...fontData.asciiBytes]),
-      koreanBytes: Object.freeze([...fontData.koreanBytes]),
+      asciiBytes: ascii,
+      koreanBytes: korean,
       unicodeKeys: keys,
     }),
     glyphForChar,

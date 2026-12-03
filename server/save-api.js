@@ -1,4 +1,5 @@
 import { isCloudSaveKey } from '../src/storage/cloud-saves.js';
+import { safeReturnTo } from './lib/http-redirect.js';
 
 export const SAVE_API_LIMITS = Object.freeze({
   bodyBytes: 8 * 1024 * 1024,
@@ -49,25 +50,13 @@ export function authenticatedUser(request) {
   return { id, email, name: headerValue(request, 'oai-authenticated-user-full-name', 1024, nameEncoded) || email };
 }
 
-function safeReturnTo(url) {
-  const value = url.searchParams.get('returnTo') ?? url.searchParams.get('return_to') ?? '/';
-  if (!value.startsWith('/') || value.startsWith('//') || value.length > 2048 || /[\\\u0000-\u001f\u007f]/.test(value)) return '/';
-  try {
-    const target = new URL(value, url.origin);
-    if (target.origin !== url.origin || target.username || target.password) return '/';
-    if (['/signin-with-chatgpt', '/signout-with-chatgpt', '/callback'].includes(target.pathname)) return '/';
-    return `${target.pathname}${target.search}${target.hash}`;
-  } catch {
-    return '/';
-  }
-}
-
 async function readJson(request) {
   const length = request.headers.get('Content-Length');
   if (length && Number(length) > SAVE_API_LIMITS.bodyBytes) throw new ApiError(413, 'save_request_too_large');
   if (!request.body) throw new ApiError(400, 'invalid_save_request');
   const reader = request.body.getReader();
-  const chunks = [];
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const parts = [];
   let size = 0;
   try {
     while (true) {
@@ -78,17 +67,15 @@ async function readJson(request) {
         await reader.cancel();
         throw new ApiError(413, 'save_request_too_large');
       }
-      chunks.push(value);
+      parts.push(decoder.decode(value, { stream: true }));
     }
-    const bytes = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    parts.push(decoder.decode());
+    return JSON.parse(parts.join(''));
   } catch (error) {
     if (error instanceof ApiError) throw error;
+    if (error instanceof RangeError && error.message === 'body_too_large') {
+      throw new ApiError(413, 'save_request_too_large');
+    }
     throw new ApiError(400, 'invalid_save_request');
   } finally {
     reader.releaseLock();
@@ -103,14 +90,21 @@ function validateChanges(payload) {
     || !payload.changes || typeof payload.changes !== 'object' || Array.isArray(payload.changes)) {
     throw new ApiError(400, 'invalid_save_request');
   }
-  const changes = Object.entries(payload.changes);
-  if (changes.length > SAVE_API_LIMITS.changes) throw new ApiError(413, 'too_many_save_changes');
-  for (const [key, value] of changes) {
+  const entries = Object.entries(payload.changes);
+  if (entries.length > SAVE_API_LIMITS.changes) throw new ApiError(413, 'too_many_save_changes');
+  const changes = [];
+  for (const [key, value] of entries) {
     if (!isCloudSaveKey(key)) throw new ApiError(400, 'invalid_save_key');
     if (value !== null && typeof value !== 'string') throw new ApiError(400, 'invalid_save_value');
-    if (typeof value === 'string' && encoder.encode(value).byteLength > SAVE_API_LIMITS.valueBytes) {
-      throw new ApiError(413, 'save_value_too_large');
+    let entryBytes = 0;
+    if (typeof value === 'string') {
+      const valueBytes = encoder.encode(value).byteLength;
+      if (valueBytes > SAVE_API_LIMITS.valueBytes) {
+        throw new ApiError(413, 'save_value_too_large');
+      }
+      entryBytes = encoder.encode(key).byteLength + valueBytes;
     }
+    changes.push({ key, value, entryBytes });
   }
   return changes;
 }
@@ -134,26 +128,65 @@ async function readSnapshot(db, userId) {
   return { revision, entries };
 }
 
-async function writeChanges(db, userId, payload, changes) {
-  const snapshot = await readSnapshot(db, userId);
-  if (snapshot.revision !== payload.baseRevision) throw new ApiError(409, 'revision_conflict');
-  if (changes.length === 0) return snapshot.revision;
-  const nextEntries = { ...snapshot.entries };
-  for (const [key, value] of changes) {
-    if (value === null) delete nextEntries[key];
-    else nextEntries[key] = value;
-  }
+async function readQuotaState(db, userId) {
+  // One metadata query fetches revision + per-row UTF-8 byte lengths without
+  // pulling up to 16 MB of untouched save values out of SQLite/D1 on every PUT.
+  const result = await db.prepare(`
+    SELECT a.revision, e.storage_key,
+           LENGTH(CAST(e.storage_key AS BLOB)) AS key_bytes,
+           LENGTH(CAST(e.value AS BLOB)) AS value_bytes
+    FROM save_accounts AS a LEFT JOIN save_entries AS e ON e.user_id = a.user_id
+    WHERE a.user_id = ?
+  `).bind(userId).all();
+  if (result.success === false || !Array.isArray(result.results)) throw new Error('Save read failed');
+  const revision = result.results[0]?.revision ?? 0;
+  if (!Number.isSafeInteger(revision) || revision < 0) throw new Error('Invalid saved revision');
+  const entryBytesByKey = new Map();
   let totalBytes = 0;
-  for (const [key, value] of Object.entries(nextEntries)) {
-    totalBytes += encoder.encode(key).byteLength + encoder.encode(value).byteLength;
-    if (totalBytes > SAVE_API_LIMITS.totalBytes) throw new ApiError(413, 'save_account_too_large');
+  for (const row of result.results) {
+    if (row.storage_key === null) continue;
+    const keyBytes = Number(row.key_bytes);
+    const valueBytes = Number(row.value_bytes);
+    if (typeof row.storage_key !== 'string'
+      || !Number.isSafeInteger(keyBytes) || keyBytes < 0
+      || !Number.isSafeInteger(valueBytes) || valueBytes < 0) {
+      throw new Error('Invalid saved entry');
+    }
+    if (isCloudSaveKey(row.storage_key)) {
+      const rowBytes = keyBytes + valueBytes;
+      const prev = entryBytesByKey.get(row.storage_key);
+      if (prev !== undefined) totalBytes -= prev;
+      entryBytesByKey.set(row.storage_key, rowBytes);
+      totalBytes += rowBytes;
+    }
   }
+  return { revision, totalBytes, entryBytesByKey };
+}
+
+async function writeChanges(db, userId, payload, changes) {
+  const quota = await readQuotaState(db, userId);
+  if (quota.revision !== payload.baseRevision) throw new ApiError(409, 'revision_conflict');
+  if (changes.length === 0) return quota.revision;
+  let totalBytes = quota.totalBytes;
+  for (const { key, value, entryBytes } of changes) {
+    const prevBytes = quota.entryBytesByKey.get(key) ?? 0;
+    if (value === null) {
+      if (prevBytes > 0) {
+        totalBytes -= prevBytes;
+        quota.entryBytesByKey.delete(key);
+      }
+    } else {
+      totalBytes += entryBytes - prevBytes;
+      quota.entryBytesByKey.set(key, entryBytes);
+    }
+  }
+  if (totalBytes > SAVE_API_LIMITS.totalBytes) throw new ApiError(413, 'save_account_too_large');
   const timestamp = new Date().toISOString();
   const statements = [db.prepare(`
     INSERT OR IGNORE INTO save_accounts (user_id, revision, updated_at)
     SELECT ?, 0, ? WHERE ? = 0
   `).bind(userId, timestamp, payload.baseRevision)];
-  for (const [key, value] of changes) {
+  for (const { key, value } of changes) {
     if (value === null) {
       statements.push(db.prepare(`
         DELETE FROM save_entries WHERE user_id = ? AND storage_key = ?

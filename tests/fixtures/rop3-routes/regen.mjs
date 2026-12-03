@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { vmHash, vmSourceFiles } from './vm-hash.mjs';
+import { vmHash, vmSourceFiles } from '../lib/vm-hash.mjs';
 import { CONTENT_FILE } from './chain-paths.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
@@ -42,11 +42,11 @@ fs.writeFileSync(path.join(HERE, 'endings-meta.json'), JSON.stringify({
 
 run('extract-invariants.mjs');
 
-const hash = vmHash();
+const hash = vmHash('rop3');
 fs.writeFileSync(path.join(HERE, 'vm-stamp.json'), JSON.stringify({
   note: 'sha256 fingerprint of the VM source set that produced every replay-derived oracle in this directory. tests/rop3-routes.test.js fails when the sources drift without `npm run rop3:regen`.',
   hash,
-  files: vmSourceFiles(),
+  files: vmSourceFiles('rop3'),
 }, null, 1) + '\n');
 console.log(`stamped vm-hash ${hash.slice(0, 16)}… into vm-stamp.json`);
 console.log('review the diff, then run: node --test tests/rop3-routes.test.js tests/rop3-ending-invariants.test.js');

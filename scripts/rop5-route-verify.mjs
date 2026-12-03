@@ -146,10 +146,10 @@ export function classifyRefusal(r) {
 
 /** Boot once per worker: decode script000 + parse the router forms. */
 export async function buildDeps() {
-  const bootMod = await import('../src/game/rop5/boot.js');
+  const bootMod = await import('../src/packs/rop5/core/boot.js');
   const { createRoP5Boot, createRoP5PlayLoop, rop5RouterForms } = bootMod;
-  const { createRoP5FormRouter } = await import('../src/ui/rop5/router.js');
-  const { createRoP5MapEdgeTable } = await import('../src/render/rop5/field.js');
+  const { createRoP5FormRouter } = await import('../src/packs/rop5/ui/router.js');
+  const { createRoP5MapEdgeTable } = await import('../src/packs/rop5/render/field.js');
   const boot = await createRoP5Boot({ fetchJson, fetchBytes, surface: SURFACE, hosts: {} });
   const forms = await rop5RouterForms(fetchBytes);
   // [p5-GA] FB H2: build the staged map-edge table once (LoadField @0x14f145
@@ -197,9 +197,14 @@ export function walkRoute(deps, {
   const router = createRoP5FormRouter({
     forms, surface: SURFACE, save: (info) => play.doSave({ ...info, via: 'router' }), audio: null,
   });
+  const stagedArt = {
+    loadSetBytes: (setNo) => {
+      try { return fetchBytesSync(`blobs/sprite.png/1_${setNo}.bin`); } catch { return null; }
+    },
+  };
   play = createRoP5PlayLoop({
     boot, tables: boot.tables, audio: stubAudio(), surface: SURFACE,
-    storage: memStorage(), measure, now: () => clock, rng: makeRng(rngSeed), router, mapEdge,
+    storage: memStorage(), measure, now: () => clock, rng: makeRng(rngSeed), router, mapEdge, art: stagedArt,
   });
 
   const tap = (x, y) => {
@@ -328,6 +333,41 @@ export function walkRoute(deps, {
     nodes,
     counts,
     choicesTaken,
+    clears: st.clears.slice(),
+  };
+}
+
+/** Verify PG-14 choice branching on shipped multi-choice head 173010 across policies 0/1/2. */
+export function verifyChoiceBranching(deps) {
+  const branches = [0, 1, 2].map((pick) => {
+    const r = walkRoute(deps, { route: [{ node: 22, head: 173010 }], choicePolicy: () => pick });
+    const n = r.nodes[0];
+    return {
+      pick,
+      stop: n.stop,
+      seam: n.seam,
+      choices: r.choicesTaken,
+      blockSet: r.blockSet,
+    };
+  });
+  const distinctBlockSets = new Set(branches.map((b) => JSON.stringify(b.blockSet))).size;
+  return { head: 173010, branches, distinctBlockSets };
+}
+
+/** Verify PG-14 op208 (SetNetworkCB) chapter clear executes applyChapterClear cleanly with zero refusal. */
+export function verifyOp208Clear(deps, head = 173009, node = 22) {
+  const r = walkRoute(deps, { route: [{ node, head }] });
+  const n = r.nodes[0];
+  const clearRecord = (r.clears ?? []).find((c) => c.op === 208 && c.clearIdx === node) ?? null;
+  return {
+    node,
+    head,
+    stop: n.stop,
+    seam: n.seam,
+    cleared: r.clearedChapters.includes(node),
+    clearRecord,
+    netHasClear: r.netTail.includes(`chapter-clear:${node}`),
+    frames: r.counts.frames,
   };
 }
 
@@ -375,11 +415,25 @@ if (isMainThread && process.argv[1] && path.resolve(process.argv[1]).endsWith('r
   const flag = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
   if (argv.includes('--anchor')) {
     const t0 = Date.now();
-    const r = walkRoute(await buildDeps(), {});
+    const deps = await buildDeps();
+    const r = walkRoute(deps, {});
+    const choiceBranching = verifyChoiceBranching(deps);
+    const op208Clear = verifyOp208Clear(deps);
     const ms = Date.now() - t0;
-    console.log(JSON.stringify({ anchor: true, ms, ...r }, null, 2));
+    if (r.clearedCount !== 16 || r.endingSignal !== 'chapter-clear:15') {
+      throw new Error(`anchor failed: cleared=${r.clearedCount}/16 endingSignal=${r.endingSignal}`);
+    }
+    if (choiceBranching.distinctBlockSets < 3 || choiceBranching.branches.some((b) => b.stop !== 'done' || b.seam !== null || b.choices.length < 1)) {
+      throw new Error(`choice branching failed: ${JSON.stringify(choiceBranching)}`);
+    }
+    if (op208Clear.stop !== 'done' || op208Clear.seam !== null || !op208Clear.cleared || !op208Clear.clearRecord || !op208Clear.netHasClear) {
+      throw new Error(`op208 clear failed: ${JSON.stringify(op208Clear)}`);
+    }
+    console.log(JSON.stringify({ anchor: true, ms, ...r, choiceBranching, op208Clear }, null, 2));
     console.log(`\ncleared ${r.clearedCount}/16 nodes, ${r.blocks} blocks, ${r.counts.text} text taps, ${r.counts.frames} frames in ${ms} ms`);
     console.log(`ending signal: ${r.endingSignal ?? '(none)'}`);
+    console.log(`choice branching: head=${choiceBranching.head} distinct=${choiceBranching.distinctBlockSets}/3`);
+    console.log(`op208 clear: head=${op208Clear.head} node=${op208Clear.node} op=${op208Clear.clearRecord.op} clearIdx=${op208Clear.clearRecord.clearIdx}`);
   } else {
     const rep = await runSweep({
       workers: Number(flag('--workers', 0)) || undefined,

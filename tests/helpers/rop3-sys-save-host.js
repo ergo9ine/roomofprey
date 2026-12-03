@@ -30,14 +30,14 @@ import vm from 'node:vm';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
-import { createRoP3SavesAdapter } from '../../src/ui/rop3/saves.js';
-import { loadTouchLayouts } from '../../src/resources/rop3/touch-layout.js';
-import { ROP3_SYS_ROWS, leafPagePlan, ROP3_QUITGAME_TAP } from '../../src/render/rop3/secondary.js';
-import { isMovingPaperMot, rop3HelpKey, rop3HelpTap, rop3HelpPageScroll } from '../../src/render/rop3/menu.js';
+import { createRoP3SavesAdapter } from '../../src/packs/rop3/ui/saves.js';
+import { loadTouchLayouts } from '../../src/packs/rop3/resources/touch-layout.js';
+import { ROP3_SYS_ROWS, leafPagePlan, ROP3_QUITGAME_TAP } from '../../src/packs/rop3/render/secondary.js';
+import { isMovingPaperMot, rop3HelpKey, rop3HelpTap, rop3HelpPageScroll } from '../../src/packs/rop3/render/menu.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(HERE, '..', '..');
-const SOURCE = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');
+const SOURCE = fs.readFileSync(path.join(ROOT, 'src', 'packs', 'rop3', 'index.js'), 'utf8');
 const SHELL_RECORDS = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets3', 'shell-records.json'), 'utf8'));
 const CONTENT = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', 'assets3', 'content.json'), 'utf8'));
 

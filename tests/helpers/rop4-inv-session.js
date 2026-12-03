@@ -4,14 +4,14 @@
  *  own collision rectangles (the same path a player's finger takes). */
 import fs from 'node:fs';
 import path from 'node:path';
-import { createInventory } from '../../src/ui/rop4/frames/inventory.js';
-import { createInvSeam } from '../../src/game/rop4/invseam4.js';
-import { createLiveInvCells } from '../../src/game/rop4/invlive4.js';
-import { createInvTables4 } from '../../src/game/rop4/invtables4.js';
-import { createCollectGame } from '../../src/game/rop4/collect4.js';
-import { emptyCommonLanes4 } from '../../src/game/rop4/common4.js';
-import { isItemCursor4 } from '../../src/game/rop4/cursortype4.js';
-import { createMxFont, createCp949Encoder } from '../../src/render/rop4/mxtext.js';
+import { createInventory } from '../../src/packs/rop4/ui/frames/inventory.js';
+import { createInvSeam } from '../../src/packs/rop4/core/inventory-seam.js';
+import { createLiveInvCells } from '../../src/packs/rop4/core/inventory-live-cells.js';
+import { createInvTables4 } from '../../src/packs/rop4/core/inventory-tables.js';
+import { createCollectGame } from '../../src/packs/rop4/core/collection.js';
+import { emptyCommonLanes4 } from '../../src/packs/rop4/core/common-record.js';
+import { isItemCursor4 } from '../../src/packs/rop4/core/cursor-type.js';
+import { createMxFont, createCp949Encoder } from '../../src/packs/rop4/render/mxtext.js';
 import { makeHudHost } from './rop4-hud-host.js';
 import { ROOT } from './rop4-ui-assets.js';
 

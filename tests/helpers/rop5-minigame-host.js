@@ -1,7 +1,7 @@
 import fs from 'node:fs';
-import { createRoP5Boot, createRoP5PlayLoop } from '../../src/game/rop5/boot.js';
-import { createRop5AssetLoader } from '../../src/render/rop5/assets.js';
-import { createRoP5ArtMount } from '../../src/render/rop5/mount.js';
+import { createRoP5Boot, createRoP5PlayLoop } from '../../src/packs/rop5/core/boot.js';
+import { createRop5AssetLoader } from '../../src/packs/rop5/resources/assets.js';
+import { createRoP5ArtMount } from '../../src/packs/rop5/resources/mount.js';
 
 export const readMinigameBytes = (url) => new Uint8Array(fs.readFileSync(new URL(`../../public/assets5/${url.replace(/^assets5\//, '')}`, import.meta.url)));
 const fetchJson = (url) => JSON.parse(fs.readFileSync(new URL(`../../public/assets5/${url.replace(/^assets5\//, '')}`, import.meta.url), 'utf8'));

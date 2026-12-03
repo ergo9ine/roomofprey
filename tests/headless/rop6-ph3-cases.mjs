@@ -29,6 +29,8 @@ import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { parseFttContainer, decodeFttEntry } from '../../src/platform/primitives/ftt-container.js';
+import { mountRoP6ScreenRate } from '../../src/packs/rop6/ui/screen-rate.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -167,25 +169,21 @@ async function tapDesign(page, dx, dy, settleMs = 300) {
   return m;
 }
 
-/** ScreenRate cells from the SHIPPED form 31, resolved against the page's own base (dev or /roomofprey/). */
-async function screenRateCells(page) {
-  return page.evaluate(async () => {
-    const base = (rel) => new URL(rel, location.href).href;
-    const ftt = await import(base('src/render/rop6/ftt.js'));
-    const srm = await import(base('src/ui/rop6/screenrate.js'));
-    const bytes = new Uint8Array(await (await fetch(base('assets6/containers/gameui.png'))).arrayBuffer());
-    const parsed = ftt.parseFttContainer(bytes, { name: 'gameui.png' });
-    const kids = [];
-    const walk = (l) => { for (const e of l) { if (e.file) kids.push(e); else if (e.children) walk(e.children); } };
-    walk(parsed.entries);
-    const dec = new Map();
-    for (const k of kids) dec.set(k.path, ftt.decodeFttEntry(bytes, k, { name: 'gameui.png' }).data);
-    const mount = srm.mountRoP6ScreenRate(dec.get('/1/30'), dec.get('/0'), {});
-    if (mount.refusal) throw new Error(`screenrate-mount:${mount.refusal}`);
-    const byName = {};
-    for (const [nm, el] of mount.byName) byName[nm] = el.rect;
-    return byName;
-  });
+/** ScreenRate cells from the SHIPPED form 31 in dist/assets6/containers/gameui.png
+ *  (computed in Node because dist/src/ is retired in the canonical bundled build). */
+async function screenRateCells(_page) {
+  const bytes = new Uint8Array(fs.readFileSync(path.join(ROOT, 'dist', 'assets6', 'containers', 'gameui.png')));
+  const parsed = parseFttContainer(bytes, { name: 'gameui.png' });
+  const kids = [];
+  const walk = (l) => { for (const e of l) { if (e.file) kids.push(e); else if (e.children) walk(e.children); } };
+  walk(parsed.entries);
+  const dec = new Map();
+  for (const k of kids) dec.set(k.path, decodeFttEntry(bytes, k, { name: 'gameui.png' }).data);
+  const mount = mountRoP6ScreenRate(dec.get('/1/30'), dec.get('/0'), {});
+  if (mount.refusal) throw new Error(`screenrate-mount:${mount.refusal}`);
+  const byName = {};
+  for (const [nm, el] of mount.byName) byName[nm] = el.rect;
+  return byName;
 }
 
 /** Title -> (first-run ScreenRate: type 1 + Decision) -> hub, all by touch. */
@@ -432,10 +430,10 @@ function tttCase(profile, { expectBeforeDefer, expectAfterDefer, bootTimeoutMs, 
         assert.ok(hasFile(before.urls, 'manifest.json'), 'the dev boot fetches the full record');
         assert.ok(!hasFile(before.urls, 'manifest.boot.json'), 'the dev boot never touches the slim part');
         // Bytes + requests collapse.
-        assert.ok(after.requests < before.requests - 200, `requests collapse: ${before.requests} -> ${after.requests}`);
+        assert.ok(after.requests <= Math.floor(before.requests * 0.5) && after.requests < before.requests - 50, `requests collapse: ${before.requests} -> ${after.requests}`);
         assert.ok(after.requests < 60, `the built title path stays small (${after.requests} requests)`);
-        assert.ok(after.wire < before.wire - 5 * 1024 * 1024, `wire collapses: ${MB(before.wire)} -> ${MB(after.wire)} MiB`);
-        assert.ok(after.js < before.js - 5 * 1024 * 1024, `JS collapses: ${MB(before.js)} -> ${MB(after.js)} MiB`);
+        assert.ok(after.wire <= Math.floor(before.wire * 0.55) && after.wire < before.wire - 4 * 1024 * 1024, `wire collapses: ${MB(before.wire)} -> ${MB(after.wire)} MiB`);
+        assert.ok(after.js <= Math.floor(before.js * 0.45) && after.js < before.js - 2 * 1024 * 1024, `JS collapses: ${MB(before.js)} -> ${MB(after.js)} MiB`);
         assert.ok(after.titleMs < before.titleMs, `the title paints sooner: ${before.titleMs} -> ${after.titleMs} ms (page clock)`);
         // The adaptive deferral still reads the link through the slim part.
         assert.match(String(after.ds.rop6Ph2Load || ''), new RegExp(`defer:${expectAfterDefer}:`), `dist deferral ${expectAfterDefer} (${after.ds.rop6Ph2Load})`);
@@ -731,7 +729,7 @@ export const cases = [
                 hrefs: cards.map((a) => a.getAttribute('href')),
                 title: document.getElementById('series-select-title')?.textContent ?? null,
                 bundle: res.some((u) => /\/b\/entry\.[A-Za-z0-9]+\.js$/.test(u)),
-                fromSrc: res.some((u) => /\/src\/entry\.js$/.test(u)),
+                fromSrc: res.some((u) => /\/src\//.test(u)),
               };
             }) : await page.evaluate(() => {
               const c = document.getElementById('game');

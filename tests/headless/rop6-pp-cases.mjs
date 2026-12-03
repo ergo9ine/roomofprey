@@ -21,7 +21,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { rop6SaveSlotView } from '../../src/game/rop6/save.js';
+import { rop6SaveSlotView } from '../../src/packs/rop6/core/save.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const A6 = path.join(ROOT, 'public', 'assets6');
@@ -295,8 +295,8 @@ async function bootFresh(page, base, query) {
 
 async function screenRateCells(page) {
   return page.evaluate(async () => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const srm = await import('/src/ui/rop6/screenrate.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const srm = await import('/src/packs/rop6/ui/screen-rate.js');
     const res = await fetch('/assets6/containers/gameui.png');
     const bytes = new Uint8Array(await res.arrayBuffer());
     const parsed = ftt.parseFttContainer(bytes, { name: 'gameui.png' });
@@ -489,7 +489,7 @@ const rop6PpB2EpisodeNewgame = {
     const px = await pixels(page);
     assert.equal(s.ds.rop6State, 'episode', 'episode screen opens');
     assert.ok(px.changed > 0, `M2: episode paints (changed=${px.changed})`);
-    await tapDesign(page, 74, 20, 'touch', 900);
+    await tapDesign(page, 641, 361, 'touch', 900);
     const e = await oracle(page);
     assert.equal(e.ds.rop6State, 'play', 'B2: entry-new enters play by touch');
     assert.equal(e.ds.rop6Block, '21000', 'New Game starts at block 21000');
@@ -545,7 +545,7 @@ const rop6PpCellsSkipBacklog = {
     const h = await driveToHub(page, baseUrl, 'touch');
     assert.equal(h.ds.rop6State, 'mainmenu', 'hub reached');
     await tapDesign(page, 247, 340, 'touch', 700);
-    await tapDesign(page, 74, 20, 'touch', 900);
+    await tapDesign(page, 641, 361, 'touch', 900);
     let s = await oracle(page);
     assert.equal(s.ds.rop6State, 'play', 'in play');
     for (let i = 0; i < 30; i += 1) {
@@ -635,7 +635,7 @@ async function parkOnChoice(page, timeoutMs) {
 async function stagedPlay(page, base, block) {
   await page.goto(`${base}/?game=6`, { waitUntil: 'domcontentloaded' });
   await page.evaluate(async (N) => {
-    const save = await import('/src/game/rop6/save.js');
+    const save = await import('/src/packs/rop6/core/save.js');
     try { localStorage.clear(); } catch { /* noop */ }
     const gs = save.createRoP6GameSwitch({});
     gs.setCurEpisodeIdx(0);
@@ -726,7 +726,7 @@ async function continueWalk(page, base, saveBytes, answerRow) {
     const a = await oracle(page);
     const pa = await pixels(page);
     const key2 = `${a.ds.rop6Block || '?'}|${(a.ds.rop6Text || '').slice(0, 40)}|${a.ds.rop6Waits || ''}`;
-    if (key2 === key && pa.changed === 0) deadTaps += 1; else deadTaps = 0;
+    if (key2 === key && (pa.changed === 0 || (waits.length === 0 && a.ds.rop6Fire === 'tap:fire:' + block))) deadTaps += 1; else deadTaps = 0;
     if (deadTaps >= 4) {
       // H-LX1-4: sweep ALL 12 points and record every hit (no first-hit
       // break — the break hid uid3 behind the first touch). Text drains
@@ -879,7 +879,7 @@ const rop6PpLandscapeEntry = {
     const h = await driveToHub(page, baseUrl, 'touch');
     assert.equal(h.ds.rop6State, 'mainmenu', 'landscape hub reached');
     await tapDesign(page, 247, 340, 'touch', 700);
-    await tapDesign(page, 74, 20, 'touch', 900);
+    await tapDesign(page, 641, 361, 'touch', 900);
     const e = await oracle(page);
     assert.equal(e.ds.rop6State, 'play', 'landscape entry-new enters play');
     // [p6-VD] 21002's first line sits behind op121(1) + op121(2) + op120(16) + op121(2): 27 guest ticks before F1/F2,
@@ -912,7 +912,7 @@ const rop6PpDesktopEntry = {
     const h = await driveToHub(page, baseUrl, 'mouse');
     assert.equal(h.ds.rop6State, 'mainmenu', 'desktop hub reached');
     await tapDesign(page, 247, 340, 'mouse', 700);
-    await tapDesign(page, 74, 20, 'mouse', 900);
+    await tapDesign(page, 641, 361, 'mouse', 900);
     const e = await oracle(page);
     assert.equal(e.ds.rop6State, 'play', 'desktop entry-new enters play');
     assert.equal(e.ds.rop6Block, '21000', 'desktop New Game at 21000');
@@ -1045,7 +1045,7 @@ const rop6PpHubCharacterLandscape = {
 
 const rop6PpHubEvent = {
   id: 'rop6-pp-hub-event',
-  title: 'P6-PP hub event: QA-entry open, offline empty mount dismisses on a touch, hub restored',
+  title: 'P6-PP hub event: QA-entry open, live Form 41 mount handles slot tap and closes via CloseBtn, hub restored',
   layer: 'browser-live',
   tags: ['mobile', 'touch', 'rop6', 'game6', 'pp', 'hub'],
   contextOptions: { ...MOBILE_CONTEXT_OPTIONS },
@@ -1057,10 +1057,23 @@ const rop6PpHubEvent = {
     const h = await driveToHubInspect(page, baseUrl);
     assert.equal(h.ds.rop6State, 'mainmenu', 'hub reached');
     await openHubScreen(page, 'event', 'event');
+    await poll(page, async () => {
+      const cur = await oracle(page);
+      const ready = String(cur.ds.rop6Forms || '').split(',').includes('40:r');
+      return cur.ds.rop6MainmenuScreen === 'event:mounted' || (cur.ds.rop6MainmenuScreen === 'event:pending' && ready)
+        ? { ok: true, value: cur }
+        : { ok: false, detail: `screen=${cur.ds.rop6MainmenuScreen || '-'} forms=${cur.ds.rop6Forms || '-'}` };
+    }, 30000, 'PG6-09 Form 41 upgrades to mounted/ready');
     await tapDesign(page, 640, 384, 'touch', 500, false);
     const s = await oracle(page);
-    assert.equal(s.ds.rop6EventTap || '', 'dismiss-empty', 'empty mount dismisses on touch');
-    assert.equal(s.ds.rop6MainmenuScreen || '', '', 'dismiss restores the hub');
+    assert.equal(s.ds.rop6EventTap || '', 'event-slot', 'PG6-09 live Form 41 BannerSlot0 routes without closing');
+    assert.ok(/^event(:mounted|:pending)?$/.test(s.ds.rop6MainmenuScreen || ''), `slot tap keeps EventPopup open (${s.ds.rop6MainmenuScreen || '-'})`);
+    const closeBtn = parseHits(s.ds.rop6EventHits || '').find((x) => x.name === 'm_pnlTouch_CloseBtn');
+    assert.ok(closeBtn, `m_pnlTouch_CloseBtn published (${s.ds.rop6EventHits || '-'})`);
+    await tapDesign(page, closeBtn.x + (closeBtn.w >> 1), closeBtn.y + (closeBtn.h >> 1), 'touch', 500, false);
+    const c = await oracle(page);
+    assert.equal(c.ds.rop6EventTap || '', 'event-close', 'CloseBtn dismisses mounted EventPopup');
+    assert.equal(c.ds.rop6MainmenuScreen || '', '', 'dismiss restores the hub');
     assert.deepEqual(errs, [], 'no page errors on the event path');
     return { coverage: { maps: [], endings: [], features: ['rop6-pp-hub-event'] }, restored: true };
   },
@@ -1411,7 +1424,7 @@ const rop6PpWall4000Staging = {
     assert.equal(f.ds.rop6InvenTap || '', `select:${selSlot}`, 'slot tap selects item 1');
     const use = parseHits(f.ds.rop6InvenHits || '').find((h) => /use/i.test(h.name));
     assert.ok(use, 'USE twin publishes for the selected slot');
-    assert.equal(use.x, 8, `USE twin on-screen at x=8 (${use.name}@${use.x},${use.y})`);
+    assert.equal(use.x, 327, `[P6-C18] USE twin on-screen at anchored x=327 (${use.name}@${use.x},${use.y})`);
     await tapDesign(page, use.x + (use.w >> 1), use.y + (use.h >> 1), 'touch', 500);
     f = await oracle(page);
     assert.equal(f.ds.rop6InvenTap || '', `use:${selSlot}:armed`, 'USE tap arms item 1');
@@ -1437,7 +1450,7 @@ const rop6PpWall4000Staging = {
     await tapDesign(page, s2.x + (s2.w >> 1), s2.y + (s2.h >> 1), 'touch', 450);
     f = await oracle(page);
     const use2 = parseHits(f.ds.rop6InvenHits || '').find((h) => /use/i.test(h.name));
-    assert.ok(use2 && use2.x === 8, 'USE twin still on-screen for item 2');
+    assert.ok(use2 && use2.x === 327, `[P6-C18] USE twin still on-screen at anchored x=327 for item 2 (${use2 && `${use2.x},${use2.y}`})`);
     await tapDesign(page, use2.x + (use2.w >> 1), use2.y + (use2.h >> 1), 'touch', 500);
     f = await oracle(page);
     assert.equal(f.ds.rop6InvenTap || '', 'use:0:armed', 'USE tap arms item 2 in slot 0');
@@ -1581,7 +1594,7 @@ const rop6PpWall4000Staging = {
       }
       const hits = await page.evaluate(async ([list]) => {
         try {
-          const f = await import('/src/render/rop6/field.js');
+          const f = await import('/src/packs/rop6/render/field.js');
           const play = document.getElementById('rop6-shell')._rop6Host.play;
           return list.map(([x, y]) => {
             try {
@@ -1695,7 +1708,7 @@ const rop6PpWall4000Staging = {
     await tapDesign(page, t2.x + (t2.w >> 1), t2.y + (t2.h >> 1), 'touch', 450);
     f = await oracle(page);
     const uu2 = parseHits(f.ds.rop6InvenHits || '').find((h) => /use/i.test(h.name));
-    assert.ok(uu2 && uu2.x === 8, 'USE twin on-screen for item 2');
+    assert.ok(uu2 && uu2.x === 327, `[P6-C18] USE twin on-screen at anchored x=327 for item 2 (${uu2 && `${uu2.x},${uu2.y}`})`);
     await tapDesign(page, uu2.x + (uu2.w >> 1), uu2.y + (uu2.h >> 1), 'touch', 500);
     f = await oracle(page);
     assert.equal(f.ds.rop6InvenTap || '', 'use:0:armed', 'USE tap arms item 2');
@@ -1745,6 +1758,7 @@ const rop6PpWall4000Staging = {
     };
     const openInvenQuiet = async () => {
       const g = await hudQuiet();
+      if ((g.ds.rop6Inven || '').startsWith('shown')) return g;
       const ib = parseHits(g.ds.rop6HudHits || '').find((h) => h.name === '_pnlTItemBut');
       assert.ok(ib, `ItemBut shows at quiet (${g.ds.rop6HudHits || ''})`);
       await tapDesign(page, ib.x + (ib.w >> 1), ib.y + (ib.h >> 1), 'touch', 500);
@@ -1953,10 +1967,18 @@ const rop6PpWall4000Staging = {
       await tapDesign(page, addTwin.x + (addTwin.w >> 1), addTwin.y + (addTwin.h >> 1), 'touch', 500);
       f = await oracle(page);
       assert.ok((f.ds.rop6InvenTap || '').indexOf(`add:`) === 0, `merge tap merges (${f.ds.rop6InvenTap || ''})`);
-      const gg = parseHits(f.ds.rop6InvenHits || '').find((h) => h.name === '_sgGoGame');
-      if (gg) {
-        await tapDesign(page, gg.x + (gg.w >> 1), gg.y + (gg.h >> 1), 'touch', 400);
+      if (/:itempop:/.test(f.ds.rop6InvenTap || '')) {
+        const popHits = parseHits(f.ds.rop6ItemPopHits || '');
+        const all = popHits.find((h) => h.name === '_pnlTAll') || popHits[0];
+        await tapDesign(page, all ? all.x + (all.w >> 1) : 640, all ? all.y + (all.h >> 1) : 384, 'touch', 450);
         f = await oracle(page);
+      }
+      if ((f.ds.rop6Inven || '').indexOf('shown:') === 0) {
+        const gg = parseHits(f.ds.rop6InvenHits || '').find((h) => h.name === '_sgGoGame');
+        if (gg) {
+          await tapDesign(page, gg.x + (gg.w >> 1), gg.y + (gg.h >> 1), 'touch', 400);
+          f = await oracle(page);
+        }
       }
       f = await drainFrontier();
       slots = await heldQuiet();

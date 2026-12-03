@@ -24,6 +24,7 @@ answered by the host. Each case seeds the framebuffer with a xorshift32 stream
 routine and records sha256 of the resulting 565 framebuffer (little-endian
 words), the number of words that changed and their bounding box.
 """
+from pathlib import Path as _Path
 import hashlib
 import json
 import os
@@ -158,7 +159,7 @@ def main():
         json.dump({
             'generator': 'tools/rop-audit/rop4-primitives-cpu.py',
             'guest': os.path.relpath(RG.BIN, ROOT),
-            'guestSha256': hashlib.sha256(open(RG.BIN, 'rb').read()).hexdigest(),
+            'guestSha256': hashlib.sha256(_Path(RG.BIN).read_bytes()).hexdigest(),
             'framebuffer': {'width': W, 'height': H, 'format': 'rgb565le', 'seed': 'xorshift32 13/17/5, word = state >>> 16'},
             'cases': cases,
             'blendTable': table.hex(),

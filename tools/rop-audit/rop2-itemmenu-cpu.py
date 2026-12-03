@@ -26,6 +26,7 @@ leave the item menu (GameMenu_select / GameMenu_SetElementFunc /
 GameFrame_SetElementFunc / GameMenu_Close / CharInfoMenu_OnMsgOpen /
 Collection_OnMsgOpen / QuickMenu_*), which end a scenario.
 """
+from pathlib import Path as _Path
 import io
 import json
 import os
@@ -35,12 +36,15 @@ import sys
 
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
+from uc_session import UcSession
 from unicorn import arm_const as A
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 BIN = os.path.join(ROOT, '.analysis', 'rop2', 'native', 'assets', 'guest', 'libroomofprey2.arm32')
-SYMS = json.load(open(os.path.join(ROOT, '.analysis', 'rop2', 'native', 'guest-symbols2.json')))['symbols']
-CONTENT = json.load(open(os.path.join(ROOT, 'public', 'assets2', 'content.json'), encoding='utf8'))
+with open(os.path.join(ROOT, '.analysis', 'rop2', 'native', 'guest-symbols2.json')) as _f:
+    SYMS = json.load(_f)['symbols']
+with open(os.path.join(ROOT, 'public', 'assets2', 'content.json'), encoding='utf8') as _f:
+    CONTENT = json.load(_f)
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, 'tests', 'fixtures', 'rop2-parity-items-menus', 'itemmenu-vectors.json')
 MEMCPY_GOT, MEMSET_GOT = 0x8bd7c, 0x8be24
 
@@ -80,11 +84,11 @@ class Guest:
     STACK, HEAP, RET, SENT = 0x10000000, 0x20000000, 0x3FF00000, 0x3FE00000
 
     def __init__(self):
-        raw = open(BIN, 'rb').read()
+        raw = _Path(BIN).read_bytes()
         elf = ELFFile(io.BytesIO(raw))
         loads = [s for s in elf.iter_segments() if s['p_type'] == 'PT_LOAD']
         top = max(s['p_vaddr'] + s['p_memsz'] for s in loads)
-        self.uc = uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+        self.uc = uc = UcSession(UC_ARCH_ARM, UC_MODE_ARM)
         uc.mem_map(0, (top + 0xFFFF) & ~0xFFF)
         self.image = []
         for seg in loads:

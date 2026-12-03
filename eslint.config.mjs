@@ -1,30 +1,64 @@
 // Permanent static gate: bug-finding rules only, no style churn.
 //
-// Ownership: maintenance-tools (OpenCode). The runner owner installs the
-// exact Node-compatible `eslint` + `globals` dev packages and wires the
-// qa:* presets; this file must not be edited to add stylistic rules,
-// auto-fix, broad suppressions, or arbitrary named globals.
-//
-// Covered rules (all "error", never auto-fixed by tooling here):
-// - no-undef: catches typos and missing imports (e.g. a use of
-//   INITIAL_BG_RESOLUTION without importing it from resources/maps.js).
-// - no-dupe-args, no-unreachable, no-global-assign: classic bug shapes.
+// Split contract (E9):
+// - CORE_BUG_RULES (4 rules) apply to tests/**/*.js|mjs, preserving all
+//   .gitattributes byte-sealed audit tests and closure-extraction suites.
+// - STRICT_BUG_RULES (25 zero-churn bug-finding rules) apply to src/**/*.js,
+//   server/**/*.js, scripts/**/*.mjs, eslint.config.mjs, and
+//   eslint.standards.config.mjs.
+// - Progressive style, naming, arity, error-shape, and complexity standards
+//   live separately in eslint.standards.config.mjs (`npm run qa:standards`).
 //
 // Environments are per-layer and accurate:
 // - src/**/*.js: browser globals (app/renderer touch document/window;
 //   game/resource/storage modules are browser-safe pure JS).
+// - server/**/*.js: Node + Web Fetch globals (HTTP/SQLite local save service & Worker API).
 // - scripts/**/*.mjs: Node globals (runners use fs/child_process/http).
 // - tests/**/*.js|mjs: Node + browser (unit suites run browser-safe
 //   modules under Node, some with DOM shims).
-// - eslint.config.mjs itself: Node globals (flat-config module).
+// - eslint*.config.mjs: Node globals (flat-config modules).
 import { createRequire } from 'node:module';
 import globals from 'globals';
 
-const BUG_RULES = Object.freeze({
+export const CORE_BUG_RULES = Object.freeze({
   'no-undef': 'error',
   'no-dupe-args': 'error',
   'no-unreachable': 'error',
   'no-global-assign': 'error',
+});
+
+export const STRICT_BUG_RULES = Object.freeze({
+  ...CORE_BUG_RULES,
+  eqeqeq: ['error', 'smart'],
+  'no-var': 'error',
+  'no-dupe-keys': 'error',
+  'no-duplicate-case': 'error',
+  'no-dupe-class-members': 'error',
+  'no-redeclare': 'error',
+  'no-self-assign': 'error',
+  'no-self-compare': 'error',
+  'no-constant-condition': ['error', { checkLoops: 'allExceptWhileTrue' }],
+  'no-fallthrough': 'error',
+  'no-unsafe-finally': 'error',
+  'no-async-promise-executor': 'error',
+  'no-cond-assign': 'error',
+  'default-case-last': 'error',
+  'array-callback-return': 'error',
+  'no-constructor-return': 'error',
+  'no-constant-binary-expression': 'error',
+  'no-eval': 'error',
+  'no-implied-eval': 'error',
+  'no-new-func': 'error',
+  'no-template-curly-in-string': 'error',
+});
+
+const SERVER_WEB_GLOBALS = Object.freeze({
+  Request: 'readonly',
+  Response: 'readonly',
+  Headers: 'readonly',
+  URL: 'readonly',
+  TextEncoder: 'readonly',
+  TextDecoder: 'readonly',
 });
 
 const PARSER = Object.freeze({ ecmaVersion: 'latest', sourceType: 'module' });
@@ -46,33 +80,42 @@ export default [
       'public/**',
       '**/__pycache__/**',
       '.serena/**',
+      'scratch/**',
+      '.venv-audit/**',
+      '.cache/**',
+      'reference/**',
     ],
   },
   {
     files: ['src/**/*.js'],
     languageOptions: { ...PARSER, globals: { ...globals.browser } },
-    rules: { ...BUG_RULES },
+    rules: { ...STRICT_BUG_RULES },
+  },
+  {
+    files: ['server/**/*.js'],
+    languageOptions: { ...PARSER, globals: { ...globals.node, ...SERVER_WEB_GLOBALS } },
+    rules: { ...STRICT_BUG_RULES },
   },
   {
     files: ['scripts/**/*.mjs'],
     languageOptions: { ...PARSER, globals: { ...globals.node } },
-    rules: { ...BUG_RULES },
+    rules: { ...STRICT_BUG_RULES },
   },
   {
     files: ['tests/**/*.js', 'tests/**/*.mjs'],
     languageOptions: { ...PARSER, globals: { ...globals.browser, ...globals.node } },
-    rules: { ...BUG_RULES },
+    rules: { ...CORE_BUG_RULES },
   },
   {
-    files: ['eslint.config.mjs'],
+    files: ['eslint.config.mjs', 'eslint.standards.config.mjs'],
     languageOptions: { ...PARSER, globals: { ...globals.node } },
-    rules: { ...BUG_RULES },
+    rules: { ...STRICT_BUG_RULES },
   },
-  // The only stale directive left in a stamped file: src/game/rop3 is hashed into tests/fixtures/rop3-routes/vm-stamp.json, so deleting
+  // The only stale directive left in a stamped file: src/packs/rop3/core is hashed into tests/fixtures/rop3-routes/vm-stamp.json, so deleting
   // the dead `eslint-disable-line no-shadow` comment would force `npm run rop3:regen` for zero behaviour. The rule is not enabled anywhere
   // (see the header), so the directive is inert; do not report it for this one file. Other files still report unused directives.
   {
-    files: ['src/game/rop3/minigames/native.js'],
+    files: ['src/packs/rop3/core/minigames/native.js'],
     linterOptions: { reportUnusedDisableDirectives: 'off' },
   },
   // Workflow-tool scripts (tools/rop-audit/*.workflow.js, also written by generate-workflow.mjs) are not plain modules: the tool runs the

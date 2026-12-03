@@ -12,6 +12,7 @@ face (1-bit glyphs), so a glyph is a bitmap. Baked codes: ASCII 0x21..0x7e and e
 2-byte code used by any served text (scenario banks, catalogs, text banks) plus all KS X 1001
 Hangul (0xb0a1..0xc8fe) and symbol rows (0xa1a1..0xacfe).
 """
+from pathlib import Path as _Path
 import hashlib
 import json
 import os
@@ -37,13 +38,14 @@ def used_codes():
                 i += 2
             else:
                 i += 1
-    s = json.load(open(os.path.join(ROOT, 'public', 'assets4', 'scenario.json'), encoding='utf8'))
+    with open(os.path.join(ROOT, 'public', 'assets4', 'scenario.json'), encoding='utf8') as _f:
+        s = json.load(_f)
     for bank in s['scenes'] + s['systemBanks']:
         for e in bank['strings']['entries']:
             add_bytes(bytes.fromhex(e['hex']))
     for name in ('content.json', 'textbanks.json'):
         p = os.path.join(ROOT, 'public', 'assets4', name)
-        txt = open(p, encoding='utf8').read()
+        txt = _Path(p).read_text(encoding='utf8')
         for ch in set(txt):
             if ord(ch) > 0x7f:
                 try:
@@ -127,7 +129,8 @@ def main():
         'modes': out_modes,
     }
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    json.dump(out, open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump(out, _f, separators=(',', ':'))
     print('wrote', OUT, {m: len(v) for m, v in out_modes.items()})
 
 

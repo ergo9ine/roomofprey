@@ -137,7 +137,7 @@ export async function runPrimitiveAudit(root, { measureSource = true } = {}) {
   const hashes = tools.map((f) => sha(readFileSync(f)));
   const native = readReviewedRop2Native(readFileSync(resolve(root, '.analysis/rop2/native/assets/guest/libroomofprey2.arm32'))), c = readPrimitiveContract(native);
   const load = (p) => import(pathToFileURL(resolve(root, p)).href);
-  const [rules, painter, effects] = await Promise.all([load('src/game/rop2/minigames/index.js'), load('src/render/rop2/minigame.js'), load('src/render/rop2/effects.js')]);
+  const [rules, painter, effects] = await Promise.all([load('src/packs/rop2/core/minigames/index.js'), load('src/packs/rop2/render/minigame.js'), load('src/packs/rop2/render/effects.js')]);
   const manifest = JSON.parse(readFileSync(resolve(root, 'public/assets2/manifest.json'), 'utf8'));
   const record = manifest.records.find((r) => r.name === 'i/IMG_MINI_02'); assert.ok(record);
   const byId = new Map(manifest.images.map((i) => [i.id, i]));

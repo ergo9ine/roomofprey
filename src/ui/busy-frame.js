@@ -185,7 +185,7 @@ function isBezelPointerTarget(event, surface) {
  * the completed frame. The replay is transport only: guest handlers sample
  * their own clocks on delivery, like nativeKeyHandleEvent 0x653f8..0x6540c.
  */
-export function installBusyFrameInput({ owner, frame, isGuestKey, pointerTarget, gesture }) {
+export function installBusyFrameInput({ owner, frame, isGuestKey, pointerTarget, gesture, signal = null }) {
   const replayed = new WeakSet();
   const deferredPointers = new Map();
   const fields = ['key', 'code', 'repeat', 'location', 'ctrlKey', 'altKey', 'metaKey',
@@ -397,25 +397,49 @@ export function installBusyFrameInput({ owner, frame, isGuestKey, pointerTarget,
       replayTarget?.dispatchEvent(replay);
     });
   };
-  for (const type of ['keydown', 'keyup', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
-    owner.addEventListener(type, capture, { capture: true });
+  const captureTypes = ['keydown', 'keyup', 'pointerdown', 'pointermove', 'pointerup', 'pointercancel'];
+  const listenerOpts = signal ? { capture: true, signal } : { capture: true };
+  for (const type of captureTypes) {
+    owner.addEventListener(type, capture, listenerOpts);
   }
-  owner.addEventListener('click', event => {
+  const onClick = event => {
     // A browser compatibility click is not a second Android touch callback.
     if (event.detail > 0 && deferredPointers.delete(event.pointerId ?? 1)) {
       event.preventDefault?.(); event.stopImmediatePropagation?.();
     }
-  }, { capture: true });
+  };
+  owner.addEventListener('click', onClick, listenerOpts);
+  let installedFlush = null;
   if (gesture && typeof frame.setPauseTouchFlush === 'function') {
     // pauseGuestForActivity 0x3d1a4: cancelActiveTouches first, inside the
     // pause request, before HideNotify. The releases are queued behind the
     // current callback (or delivered at once when no callback is running).
-    frame.setPauseTouchFlush(() => {
+    installedFlush = () => {
       for (const entry of gesture.cancel()) {
         if (typeof frame.queuePauseTouch === 'function') {
           frame.queuePauseTouch(() => dispatchSyntheticUp(entry));
         }
       }
-    });
+    };
+    frame.setPauseTouchFlush(installedFlush);
   }
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    for (const type of captureTypes) {
+      try { owner.removeEventListener?.(type, capture, { capture: true }); } catch { /* best-effort */ }
+    }
+    try { owner.removeEventListener?.('click', onClick, { capture: true }); } catch { /* best-effort */ }
+    deferredPointers.clear();
+    if (installedFlush && typeof frame.setPauseTouchFlush === 'function') {
+      frame.setPauseTouchFlush(null);
+      installedFlush = null;
+    }
+  };
+  if (signal) {
+    if (signal.aborted) dispose();
+    else signal.addEventListener?.('abort', dispose, { once: true });
+  }
+  return dispose;
 }

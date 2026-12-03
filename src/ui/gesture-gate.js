@@ -157,8 +157,9 @@ export function observeHostLayout(target, onChange, { signal } = {}) {
  * Callers use the SAME gate in target handlers and minigame mounts. Synthetic
  * UPs take a separate live delivery path, before the owner applies pause effects.
  */
-export function installHostGestureBoundary({ owner, gesture, frame, isLive, point, release, signal }) {
+export function installHostGestureBoundary({ owner, gesture, frame, isLive, point, release, ignore = null, signal }) {
   const rejectedClicks = new Set();
+  const ignored = event => typeof ignore === 'function' && Boolean(ignore(event));
   const stop = event => { event.preventDefault?.(); event.stopImmediatePropagation?.(); };
   const deliverRelease = (entry, event) => {
     // DEX GameSurface.onSizeChanged (0x3d070) -> cancelActiveTouches (0x3cad0):
@@ -177,6 +178,7 @@ export function installHostGestureBoundary({ owner, gesture, frame, isLive, poin
     for (const entry of gesture.cancel()) deliverRelease(entry);
   };
   const down = event => {
+    if (ignored(event)) return;
     if (!isLive()) { rejectedClicks.add(event.pointerId ?? 1); stop(event); return; }
     if (event.button > 0) return;
     if (event.rop1GestureOutcome) {
@@ -196,6 +198,7 @@ export function installHostGestureBoundary({ owner, gesture, frame, isLive, poin
     else rejectedClicks.delete(event.pointerId ?? 1);
   };
   const move = event => {
+    if (ignored(event)) return;
     if (!isLive()) { stop(event); return; }
     if (event.rop1MoveOutcome) {
       if (!event.rop1MoveOutcome.deliver) stop(event);
@@ -208,6 +211,22 @@ export function installHostGestureBoundary({ owner, gesture, frame, isLive, poin
     if (!p || !gesture.pointerMove(event, p.x, p.y).deliver) stop(event);
   };
   const up = event => {
+    if (ignored(event)) {
+      if (!isLive() && !(event.rop1PauseRelease === true && frame?.guestPaused !== true)) return;
+      if (event.rop1UpOutcome) {
+        const outcome = event.rop1UpOutcome;
+        if (!outcome.deliver || outcome.delivered || event.rop1UpDelivered) return;
+        outcome.delivered = true;
+        event.rop1UpDelivered = true;
+        deliverRelease({ id: event.pointerId ?? 1, x: outcome.x, y: outcome.y }, event);
+        return;
+      }
+      const result = gesture.pointerUp(event);
+      if (!result.deliver || event.rop1UpDelivered) return;
+      event.rop1UpDelivered = true;
+      deliverRelease({ id: event.pointerId ?? 1, x: result.x, y: result.y }, event);
+      return;
+    }
     // Visibility can change before the lifecycle callback. Preserve tracking
     // for its stored-coordinate flush; a late lift after that flush is empty.
     if (!isLive()) {
@@ -238,6 +257,14 @@ export function installHostGestureBoundary({ owner, gesture, frame, isLive, poin
     deliverRelease({ id: event.pointerId ?? 1, x: p?.x ?? result.x, y: p?.y ?? result.y }, event);
   };
   const cancel = event => {
+    if (ignored(event)) {
+      const result = gesture.pointerUp(event);
+      if (result.deliver && !event.rop1UpDelivered) {
+        event.rop1UpDelivered = true;
+        deliverRelease({ id: event.pointerId ?? 1, x: result.x, y: result.y }, event);
+      }
+      return;
+    }
     // Synthetic UP delivery has its own pre-pause path. An already-paused
     // owner has flushed the map, so subsequent cancels remain silent.
     flush();
@@ -246,6 +273,7 @@ export function installHostGestureBoundary({ owner, gesture, frame, isLive, poin
   const click = event => {
     // Enter/Space and assistive activation do not belong to a pointer gesture.
     if (event.detail === 0) return;
+    if (ignored(event)) return;
     if (rejectedClicks.delete(event.pointerId ?? 1)) stop(event);
   };
   const listeners = [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', cancel], ['click', click]];

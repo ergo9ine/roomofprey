@@ -202,8 +202,8 @@ async function bootFresh(page, base, query) {
 
 async function screenRateCells(page) {
   return page.evaluate(async () => {
-    const ftt = await import('/src/render/rop6/ftt.js');
-    const srm = await import('/src/ui/rop6/screenrate.js');
+    const ftt = await import('/src/platform/primitives/ftt-container.js');
+    const srm = await import('/src/packs/rop6/ui/screen-rate.js');
     const res = await fetch('/assets6/containers/gameui.png');
     const bytes = new Uint8Array(await res.arrayBuffer());
     const parsed = ftt.parseFttContainer(bytes, { name: 'gameui.png' });
@@ -238,7 +238,7 @@ function collectErrors(page) {
 async function enterStagedBlock(page, base, block) {
   await page.goto(base + '/?game=6', { waitUntil: 'domcontentloaded' });
   await page.evaluate(async (N) => {
-    const save = await import('/src/game/rop6/save.js');
+    const save = await import('/src/packs/rop6/core/save.js');
     try { localStorage.clear(); } catch (e) { /* noop */ }
     const gs = save.createRoP6GameSwitch({});
     gs.setCurEpisodeIdx(0); // the hub-continue twin gates on save epi >= 0 (mainmenu.js:302)
@@ -381,8 +381,9 @@ async function tabRingTarget(page, timeoutMs = 30000) {
 async function waitForFingerMoment(page, want, timeoutMs) {
   return page.waitForFunction((w) => {
     const c = document.getElementById('game');
-    const m = /^x0:(-?\d+):bar:(-?\d+):win:(-?\d+),(\d+):mk:(-?\d+):dir:(-?1):step:(\d+):inw:([01]):/.exec(String(c && c.dataset.rop6TqTiming || ''));
+    const m = /^x0:(-?\d+):bar:(-?\d+):win:(-?\d+),(\d+):mk:(-?\d+):dir:(-?1):step:(\d+):inw:([01]):art:(\d+):stand:(\d+):draws:(\d+):frm:(\d+)$/.exec(String(c && c.dataset.rop6TqTiming || ''));
     if (!m || String(c.dataset.rop6Verdict || '') !== 'qte:timing:0') return null;
+    if (+m[12] < 10) return null; // PG6-30: 9-cut appear phase (frames 1..9) ignores input before phase 1
     const winX = +m[3]; const winW = +m[4]; const mk = +m[5]; const dir = +m[6]; const step = +m[7]; const inw = m[8] === '1';
     let ok = false;
     if (w === 'win') ok = inw && (dir === 1 ? mk <= winX + 2 * step : mk >= winX + winW - 2 * step);
@@ -499,33 +500,37 @@ const rop6TqTiming5017 = {
       const f = await fingerOnTiming(page, cdp, 'win', 0);
       const p = parsePress(f.press);
       winTries.push({ attempt, seen: f.seen, press: p });
-      if (p && p.inw === false && Array.isArray(p.verdicts) && p.verdicts[0] && p.verdicts[0].verdict === 2) continue; // latency: the down met the marker outside
+      if (p && p.inw === false) continue; // latency: the down met the marker outside (30f hold ends in lose)
       win = { art, f, p };
     }
     assert.ok(win, `a finger landed on the drawn window within 3 stagings (${JSON.stringify(winTries)})`);
+    assert.equal(win.p.phase, 1, 'WIN down met active phase 1 (past 9-cut appear)');
     assert.equal(win.p.inw, true, 'the down met the marker inside the window');
-    assert.deepEqual(win.p.verdicts, [{ kind: 'qte', verdict: 1, scp: 19, refusal: null }], 'WIN fires scp 19 (u32@16 of op137 @5133)');
+    assert.deepEqual(win.p.verdicts, [], 'PG6-30: WIN enters phase 2 and holds 30 frames before firing scp 19');
     assert.equal(win.f.liftFire, 'tap:qte:timing:down', 'the lift is spent (never a second tap)');
     const winFire = await poll(page, async () => {
       const o = await oracle(page);
       const f = lastQteFire(o.ds);
-      return f ? { ok: true, value: f } : { ok: false, detail: 'cross=' + o.ds.rop6Cross };
-    }, 30000, 'the win fire chases');
+      return f ? { ok: true, value: { ...f, tick: Number(o.ds.rop6TqTick) } } : { ok: false, detail: 'cross=' + o.ds.rop6Cross };
+    }, 30000, 'the win fire chases after 30f ResultCommon hold');
     assert.equal(winFire.scp, 19, `the win fire is band + 19 (${JSON.stringify(winFire)})`);
+    assert.ok(winFire.tick >= win.f.pressTick + 29, `PG6-30: win fire waited for 30f ResultCommon hold (press=${win.f.pressTick}, fire=${winFire.tick})`);
     // ---- LOSE: a finger while the drawn marker is away from the window.
     await enterStagedBlock(page, baseUrl, 5017);
     await drainToTiming(page, cdp, '5017 lose', 80);
     const l = await fingerOnTiming(page, cdp, 'lose', 0);
     const lp = parsePress(l.press);
+    assert.equal(lp.phase, 1, 'LOSE down met active phase 1 (past 9-cut appear)');
     assert.equal(lp.inw, false, 'the down met the marker outside the window');
-    assert.deepEqual(lp.verdicts, [{ kind: 'qte', verdict: 2, scp: 120, refusal: null }], 'LOSE fires scp 120 (u32@20 of op137 @5133)');
+    assert.deepEqual(lp.verdicts, [], 'PG6-30: LOSE enters phase 3 and holds 30 frames before firing scp 120');
     assert.equal(l.liftFire, 'tap:qte:timing:down', 'the lift is spent');
     const loseFire = await poll(page, async () => {
       const o = await oracle(page);
       const f = lastQteFire(o.ds);
-      return f ? { ok: true, value: f } : { ok: false, detail: 'cross=' + o.ds.rop6Cross };
-    }, 30000, 'the lose fire chases');
+      return f ? { ok: true, value: { ...f, tick: Number(o.ds.rop6TqTick) } } : { ok: false, detail: 'cross=' + o.ds.rop6Cross };
+    }, 30000, 'the lose fire chases after 30f ResultCommon hold');
     assert.equal(loseFire.scp, 120, `the lose fire is band + 120 (${JSON.stringify(loseFire)})`);
+    assert.ok(loseFire.tick >= l.pressTick + 29, `PG6-30: lose fire waited for 30f ResultCommon hold (press=${l.pressTick}, fire=${loseFire.tick})`);
     assert.deepEqual(errs, [], 'no page errors on the 5017 timing path');
     return {
       coverage: { maps: [5], endings: [], features: ['rop6-tq-timing-5017'] },
@@ -564,17 +569,25 @@ const rop6TqTimingMap8 = {
       const f = await fingerOnTiming(page, cdp, 'win', hold);
       const p = parsePress(f.press);
       tries.push({ attempt, seen: f.seen, press: p, hold, pressTick: f.pressTick, heldTo: f.heldTo, liftFire: f.liftFire });
-      if (p && p.inw === false && Array.isArray(p.verdicts) && p.verdicts[0] && p.verdicts[0].verdict === 2) continue; // latency miss at the down
+      if (p && p.inw === false) continue; // latency miss at the down (30f hold ends in lose)
       won = { f, p, hold };
     }
     assert.ok(won, `8103 won within 3 stagings (${JSON.stringify(tries)})`);
+    assert.equal(won.p.phase, 1, '8103 down met active phase 1 (past 9-cut appear)');
     assert.equal(won.p.inw, true, '8103: the down met the marker inside the window');
-    assert.deepEqual(won.p.verdicts, [{ kind: 'qte', verdict: 1, scp: 16, refusal: null }], '8103 WIN judged at the touch-down: scp 16');
+    assert.deepEqual(won.p.verdicts, [], 'PG6-30: 8103 WIN enters phase 2 and holds 30 frames before firing scp 16');
     // The hold outlasts any in-window run (ceil(winW/step) + 4 ticks): wherever the
     // marker met the down, a lift-judged press would have met it OUTSIDE the window.
     assert.ok(won.f.heldTo - won.f.pressTick >= won.hold, `the finger stayed down ${won.hold}+ ticks past the down (tick ${won.f.pressTick} -> ${won.f.heldTo})`);
     assert.equal(won.f.liftFire, 'tap:qte:timing:down', 'the late lift is spent (no re-judge, no text advance)');
-    // The band is real here: the win chases 8000 + 16.
+    // Wait for 8103's 30f ResultCommon hold to finish and chase 8016 BEFORE draining to 8104.
+    const w8103 = await poll(page, async () => {
+      const o = await oracle(page);
+      return String(o.ds.rop6Cross || '').includes('verdict:qte:8016')
+        ? { ok: true, value: { o, tick: Number(o.ds.rop6TqTick) } }
+        : { ok: false, detail: `cross=${o.ds.rop6Cross} tick=${o.ds.rop6TqTick}` };
+    }, 60000, '8103 win chased 8016 after 30f hold');
+    assert.ok(w8103.tick >= won.f.pressTick + 29, `PG6-30: 8103 waited for 30f ResultCommon hold (press=${won.f.pressTick}, fire=${w8103.tick})`);
     const d2 = await drainToTiming(page, cdp, '8104', 120);
     assert.ok(String(d2.o.ds.rop6Cross || '').includes('verdict:qte:8016'), `8103 win chased 8016 (${d2.o.ds.rop6Cross})`);
     const t1 = parseTiming(d2.o.ds.rop6TqTiming);
@@ -582,16 +595,20 @@ const rop6TqTimingMap8 = {
     assert.ok(Math.abs(t1.step - 20) <= 3, `8104 step ~20 design units per tick (${t1.step})`);
     const l = await fingerOnTiming(page, cdp, 'lose', 0);
     const lp = parsePress(l.press);
+    assert.equal(lp.phase, 1, '8104 down met active phase 1 (past 9-cut appear)');
     assert.equal(lp.inw, false, '8104: the down met the marker outside the window');
-    assert.deepEqual(lp.verdicts, [{ kind: 'qte', verdict: 2, scp: 19, refusal: null }], '8104 LOSE: scp 19');
+    assert.deepEqual(lp.verdicts, [], 'PG6-30: 8104 LOSE enters phase 3 and holds 30 frames before firing scp 19');
     const end = await poll(page, async () => {
       const o = await oracle(page);
-      return String(o.ds.rop6Cross || '').includes('verdict:qte:8019') ? { ok: true, value: o } : { ok: false, detail: 'cross=' + o.ds.rop6Cross };
-    }, 60000, '8104 lose chased 8019');
+      return String(o.ds.rop6Cross || '').includes('verdict:qte:8019')
+        ? { ok: true, value: { o, tick: Number(o.ds.rop6TqTick) } }
+        : { ok: false, detail: 'cross=' + o.ds.rop6Cross };
+    }, 60000, '8104 lose chased 8019 after 30f hold');
+    assert.ok(end.tick >= l.pressTick + 29, `PG6-30: 8104 waited for 30f ResultCommon hold (press=${l.pressTick}, fire=${end.tick})`);
     assert.deepEqual(errs, [], 'no page errors on the map-8 timing path');
     return {
       coverage: { maps: [8, 131], endings: [], features: ['rop6-tq-timing-8103', 'rop6-tq-timing-8104'] },
-      drain: d1.log, tries, lose: { seen: l.seen, press: lp }, cross: end.ds.rop6Cross,
+      drain: d1.log, tries, lose: { seen: l.seen, press: lp }, cross: end.o.ds.rop6Cross,
     };
   },
 };

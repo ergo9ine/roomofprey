@@ -5,10 +5,10 @@
  */
 import assert from 'node:assert/strict';
 import { poll } from './helpers.mjs';
-import { emptyCommonLanes4, encodeCommon4, set2Bit4 } from '../../src/game/rop4/common4.js';
-import { saveRoP4Profile, saveRoP4Slot, saveRoP4KGame } from '../../src/game/rop4/save4.js';
-import { RoP4GameSession } from '../../src/game/rop4/vm-rop4.js';
-import { ROP4_CONTACT_LINKS, ROP4_MINI_RECORD_KEY } from '../../src/ui/rop4/page-hooks.js';
+import { emptyCommonLanes4, encodeCommon4, set2Bit4 } from '../../src/packs/rop4/core/common-record.js';
+import { saveRoP4Profile, saveRoP4Slot, saveRoP4KGame } from '../../src/packs/rop4/core/save.js';
+import { RoP4GameSession } from '../../src/packs/rop4/core/vm.js';
+import { ROP4_CONTACT_LINKS, ROP4_MINI_RECORD_KEY } from '../../src/packs/rop4/ui/page-hooks.js';
 
 const DESKTOP = { viewport: { width: 1000, height: 640 }, deviceScaleFactor: 1 };
 function profile({ keyword = false, slide = 0, total = null } = {}) {
@@ -113,7 +113,7 @@ async function enter(ctx, seed = null) {
     window.__rop4OpenedLinks = [];
     window.open = (...args) => { window.__rop4OpenedLinks.push(args); return null; };
   });
-  await ctx.page.goto(`${String(ctx.baseUrl).replace(/\/+$/, '')}/?game=4`, { waitUntil: 'domcontentloaded' });
+  await ctx.page.goto(`${String(ctx.baseUrl).replace(/\/+$/, '')}/?game=4&inspect=1`, { waitUntil: 'domcontentloaded' });
   await waitState(ctx, s => s.name === 'TitleFrame', 'real Pack-4 title', 60000);
   await flow(ctx, '터치하여 시작');
   await waitFrame(ctx, 'MenuFrame');

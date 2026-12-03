@@ -377,6 +377,17 @@ export async function inventoryNames(page) {
   });
 }
 
+/** Wait for the rendered inventory mirror to commit the observed VM item changes. */
+export function waitForInventoryNames(page, expected, label) {
+  const expectedItems = JSON.stringify(expected);
+  return poll(page, async () => {
+    const actual = JSON.stringify(await inventoryNames(page));
+    return actual === expectedItems
+      ? { ok: true }
+      : { ok: false, detail: `expected ${expectedItems}, saw ${actual}` };
+  }, { timeoutMs: 5000, intervalMs: 25, describe: `${label} inventory names` });
+}
+
 /** Character row display names in panel order (selected marker stripped). */
 export async function charRowNames(page) {
   return page.evaluate(() => {

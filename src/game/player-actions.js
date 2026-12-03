@@ -70,7 +70,7 @@ import {
   getRowCount,
   getUiText,
 } from '../resources/catalogs.js';
-import { cursorCollisionRect, ITEM_ICON_SIZES, nativeSequenceCollisionRect, rectsOverlapInclusive } from '../render/native-cursor.js';
+import { cursorCollisionRect, ITEM_ICON_SIZES, nativeSequenceCollisionRect, rectsOverlapInclusive } from './cursor-geometry.js';
 
 /** Native compact inventory capacity (shared core store). */
 export const INVENTORY_CAPACITY = INVENTORY_MAX_SLOTS;
@@ -935,15 +935,6 @@ function spriteHitRect(sprite, cursorRect, spriteDefs) {
     w: SPRITE_HIT_RADIUS * 2,
     h: SPRITE_HIT_RADIUS * 2,
   });
-}
-
-function spriteHit(sprite, world, spriteDefs) {
-  const found = spriteTargetRect(sprite, spriteDefs);
-  if (found.status === 'rect') return pointInRect(world.x, world.y, found.rect);
-  if (found.status === 'empty') return false;
-  const dx = world.x - sprite.x;
-  const dy = world.y - sprite.y;
-  return dx * dx + dy * dy <= SPRITE_HIT_RADIUS * SPRITE_HIT_RADIUS;
 }
 
 /**

@@ -42,7 +42,6 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -53,13 +52,13 @@ import {
   parseImageInfos,
   setPixelSource,
   splitSetPixels,
-} from '../src/render/rop5/ftt.js';
-import { parseRoP5SpriteSet } from '../src/render/rop5/sprite.js';
-import { parseRoP5Form } from '../src/ui/rop5/forms.js';
-import { parseRoP5Field, parseRoP5SlmIndex, parseRoP5SlmRecord } from '../src/render/rop5/field.js';
-import { parseRoP5Tables, getRoP5SoundFileName } from '../src/game/rop5/tables.js';
-import { decodeRoP5File } from '../src/game/rop5/script.js';
-import { decompressLzmaAlone } from '../src/game/rop5/lzma.js';
+} from '../src/platform/primitives/ftt-container.js';
+import { parseRoP5SpriteSet } from '../src/packs/rop5/render/sprite.js';
+import { parseRoP5Form } from '../src/packs/rop5/ui/forms.js';
+import { parseRoP5Field, parseRoP5SlmIndex, parseRoP5SlmRecord } from '../src/packs/rop5/render/field.js';
+import { parseRoP5Tables, getRoP5SoundFileName } from '../src/packs/rop5/core/tables.js';
+import { decodeRoP5File } from '../src/packs/rop5/core/script.js';
+import { decompressLzmaAlone } from '../src/platform/primitives/lzma.js';
 import {
   ROP5_PACK_ENTRIES,
   ROP5_MP3_COUNT,
@@ -73,9 +72,19 @@ import {
   ROP5_TITLE_FONTS,
   ROP5_DATA_BASE,
   ROP5_INTRO_FORM_INDEX,
-} from '../src/game/rop5/boot.js';
+} from '../src/packs/rop5/core/boot.js';
 import { resolveDelivery } from '../scripts/build.mjs';
 import { inventoryMp3 } from '../scripts/rop5-pack.mjs';
+import { withFileDescriptor } from '../scripts/lib/node-resources.mjs';
+import {
+  Report,
+  SHA256_RE as SHA_RE,
+  blobNameOfPath,
+  fileLeaves,
+  safeRel,
+  sha256Bytes as sha256,
+  walkTreeSync as walkTree,
+} from './lib/asset-check-common.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_ROOT = path.resolve(HERE, '..');
@@ -107,92 +116,8 @@ export const PINS = Object.freeze({
   referencePackEntries: 4394,
 });
 
-const SHA_RE = /^[0-9a-f]{64}$/;
-const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 const hex8 = (n) => `0x${n.toString(16).padStart(8, '0')}`;
-
-// ---------------------------------------------------------------------------
-// report plumbing
-// ---------------------------------------------------------------------------
-
-class Report {
-  constructor() {
-    this.checks = [];
-    this.findings = [];
-    this.counts = {};
-    this.explain = {};
-  }
-
-  /** Run one check; a thrown error is a failure of that check, never a crash. */
-  async check(id, title, fn) {
-    const t0 = Date.now();
-    const local = [];
-    const api = {
-      fail: (msg) => local.push({ severity: 'fail', msg }),
-      warn: (msg) => local.push({ severity: 'warn', msg }),
-      info: (msg) => local.push({ severity: 'info', msg }),
-      expect: (cond, msg) => { if (!cond) local.push({ severity: 'fail', msg }); return cond; },
-      equal: (got, want, msg) => {
-        const ok = Object.is(got, want);
-        if (!ok) local.push({ severity: 'fail', msg: `${msg}: got ${String(got)}, want ${String(want)}` });
-        return ok;
-      },
-      count: (k, v) => { this.counts[k] = v; },
-    };
-    let evidence = null;
-    try {
-      evidence = (await fn(api)) ?? null;
-    } catch (error) {
-      local.push({ severity: 'fail', msg: `threw ${error && error.stack ? error.stack.split('\n').slice(0, 3).join(' | ') : error}` });
-    }
-    const ok = !local.some((f) => f.severity === 'fail');
-    this.checks.push({ id, title, ok, ms: Date.now() - t0, evidence, findings: local });
-    for (const f of local) this.findings.push({ id, ...f });
-    return ok;
-  }
-
-  get ok() { return this.checks.every((c) => c.ok); }
-}
-
-// ---------------------------------------------------------------------------
-// filesystem helpers
-// ---------------------------------------------------------------------------
-
-function walkTree(dir, base = '') {
-  const files = [];
-  const dirs = [];
-  const odd = [];
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    const rel = base ? `${base}/${e.name}` : e.name;
-    if (e.isSymbolicLink()) odd.push(rel);
-    else if (e.isDirectory()) {
-      dirs.push(rel);
-      const sub = walkTree(path.join(dir, e.name), rel);
-      files.push(...sub.files);
-      dirs.push(...sub.dirs);
-      odd.push(...sub.odd);
-    } else if (e.isFile()) files.push(rel);
-    else odd.push(rel);
-  }
-  return { files, dirs, odd };
-}
-
-const safeRel = (rel) => typeof rel === 'string' && rel.length > 0 && !rel.includes('\\') && !rel.includes('\0')
-  && rel.split('/').every((p) => p !== '' && p !== '.' && p !== '..');
-
 const u8 = (buf) => new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
-
-/** File leaves of a parsed ftt tree, depth-first (document order). */
-function fileLeaves(entries, out = []) {
-  for (const e of entries) {
-    if (e.file) out.push(e);
-    else if (e.children) fileLeaves(e.children, out);
-  }
-  return out;
-}
-
-/** Blob file name the stager gave a child path: `/0` -> `0.bin`, `/1/5` -> `1_5.bin`. */
-const blobNameOfPath = (p) => `${p.replace(/\//g, '_').replace(/^_/, '')}.bin`;
 
 /** Worker read size per fnReadAndDecodeForRes @0x1c0e24 (same rule as rop5-stage.mjs). */
 const workerNeed = (f) => (f.codec === 0 ? f.outSize : ((f.compSize + 3) & ~3)) + (f.hasChecksum ? 4 : 0);
@@ -697,10 +622,8 @@ async function sectionDerived(rep, ctx) {
     let bytes = 0;
     const rates = {};
     for (const rel of names) {
-      const fd = fs.openSync(path.join(ctx.A, rel), 'r');
       const head = Buffer.alloc(8192);
-      const n = fs.readSync(fd, head, 0, 8192, 0);
-      fs.closeSync(fd);
+      const n = withFileDescriptor(path.join(ctx.A, rel), 'r', (fd) => fs.readSync(fd, head, 0, 8192, 0));
       const inv = inventoryMp3(head.subarray(0, n), files[rel].bytes);
       if (!inv.ok) { t.fail(`${rel}: no MPEG audio frame in the first ${n} bytes`); continue; }
       ok += 1;
@@ -1065,6 +988,8 @@ async function sectionClosure(rep, ctx) {
     const ch = sheet(6);
     const cv = rowView(ch);
     const tm = sheet(20);
+    const es = sheet(21);
+    const esv = rowView(es);
     const cl = sheet(22);
     const cs = sheet(25);
     const s16 = (v) => ((v & 0xffff) ^ 0x8000) - 0x8000;
@@ -1112,16 +1037,26 @@ async function sectionClosure(rep, ctx) {
               }
               break;
             }
-            case 190: {
-              // The port's effect-sprite ART comes from op190 (boot.js 'effsprite' arm: set i16@8, motion i8@10,
-              // slot i8@11); op189 only occupies a slot (id/slot, no art).
-              add('op190-effsprite');
-              if (!direct(0)) { addDyn('op190-effsprite'); break; }
-              const set = s16(argv[0].raw);
-              if (set < 0) break; // boot.js publishes only setNo >= 0
+            case 189: case 190: {
+              // SetEffSprite @0x140fc4 (op189) and ChangeEffSpriteMot @0x141094 (op190) both pass an
+              // effect-table id (i16@8) through GetRealSprIdx @0x140ee8 -> SET_21[id].u16@0 (sxth).
+              const tag = `op${op}-effsprite`;
+              add(tag);
+              if (!direct(0)) { addDyn(tag); break; }
+              const id = s16(argv[0].raw);
+              if (id < 0 || id >= es.count) { t.fail(`${where(blk, cmd)}: effect sprite id ${id} outside SET_21 0..${es.count - 1}`); break; }
+              const set = esv.getInt16(id * es.stride, true);
+              if (set < 0) break; // GetRealSprIdx sentinel -1 -> SetSprite(-1) draws nothing
               bump(refs.spriteSets, set, 'script-effsprite');
-              if (!sprites.has(set)) { t.fail(`${where(blk, cmd)}: effect sprite set ${set} absent`); break; }
-              if (direct(1) && s8(argv[1].raw) >= spriteDataCount(set)) effMotionPastData += 1;
+              if (!sprites.has(set)) { t.fail(`${where(blk, cmd)}: effect sprite ${id} -> set ${set} absent`); break; }
+              if (spriteDataCount(set) === 0) { t.fail(`${where(blk, cmd)}: effect sprite ${id} -> set ${set} has no sprite data`); break; }
+              if (direct(1)) {
+                const mot = op === 189 ? s16(argv[1].raw) : s8(argv[1].raw);
+                if (mot < 0 || mot >= spriteDataCount(set)) {
+                  if (op === 190) effMotionPastData += 1;
+                  else outOfRangeActions.push(`${where(blk, cmd)}: effect sprite ${id} motion ${mot} >= ${spriteDataCount(set)} data in sprite set ${set}`);
+                }
+              }
               break;
             }
             case 249: {
@@ -1198,7 +1133,7 @@ async function sectionClosure(rep, ctx) {
     }
     ctx.directSounds = directSounds;
     for (const w of outOfRangeActions) t.warn(`engine-ignored (keeps the previous action): ${w}`);
-    t.info(`${effMotionPastData} op190 motion operands exceed their sprite set's data count: the operand's exact meaning is the port's open question (boot.js reads it as a data index); native SetActionIndex rejects an invalid index, so it is a render-semantics matter, not a missing file`);
+    t.info(`${effMotionPastData} op190 motion operands exceed their SET_21-resolved sprite set's data count; native ChangeEffSpriteMot -> SetActionIndex @0x1814ac rejects an invalid index (keeps the previous action), so it is a benign script quirk, not a missing file`);
     const out = { operandsChecked: tally, dynamicOperands: dyn, directSoundIds: directSounds.size, engineIgnoredCharActionsPastDataCount: outOfRangeActions, op190MotionOperandsPastDataCount: effMotionPastData };
     t.count('scriptDirectSoundIds', directSounds.size);
     return out;
@@ -1345,11 +1280,17 @@ async function sectionExplain(rep, ctx) {
 
 function listSources(root) {
   const out = [];
-  for (const d of ['src/game/rop5', 'src/render/rop5', 'src/ui/rop5']) {
-    const dir = path.join(root, d);
-    if (!fs.existsSync(dir)) continue;
-    for (const f of fs.readdirSync(dir)) if (f.endsWith('.js')) out.push(path.join(dir, f));
-  }
+  const walkJs = (dir) => {
+    if (!fs.existsSync(dir)) return;
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) walkJs(full);
+      else if (ent.isFile() && ent.name.endsWith('.js')) out.push(full);
+    }
+  };
+  walkJs(path.join(root, 'src/packs/rop5'));
+  const sharedLoader = path.join(root, 'src/platform/adapters/ftt-asset-loader.js');
+  if (fs.existsSync(sharedLoader)) out.push(sharedLoader);
   return out;
 }
 
@@ -1410,16 +1351,16 @@ async function sectionSources(rep, ctx) {
     return out;
   };
 
-  await rep.check('sources.paths', 'every literal asset path the pack-5 sources (and app.js fetchBytes5/fetchJson5 calls) request resolves to a delivered file/family', (t) => {
+  await rep.check('sources.paths', 'every literal asset path the pack-5 sources (and packs/rop5/index.js fetchBytes5/fetchJson5 calls) request resolves to a delivered file/family', (t) => {
     const seen = new Map();
     const note = (norm, where) => { const e = seen.get(norm) ?? []; e.push(where); seen.set(norm, e); };
     for (const f of listSources(ctx.root)) for (const norm of familiesIn(fs.readFileSync(f, 'utf8'))) note(norm, path.relative(ctx.root, f));
-    // src/app.js is shared by all six packs: only the pack-5 transports' arguments are in scope
-    const app = stripComments(fs.readFileSync(path.join(ctx.root, 'src', 'app.js'), 'utf8'));
+    // Pack-5 host entry (src/packs/rop5/index.js) transports:
+    const hostEntry = stripComments(fs.readFileSync(path.join(ctx.root, 'src', 'packs', 'rop5', 'index.js'), 'utf8'));
     let appCalls = 0;
-    for (const mm of app.matchAll(/fetch(?:Bytes|Json)5\(\s*(['"`][^'"`\n]*['"`])/g)) {
+    for (const mm of hostEntry.matchAll(/fetch(?:Bytes|Json)5\(\s*(['"`][^'"`\n]*['"`])/g)) {
       appCalls += 1;
-      for (const norm of familiesIn(mm[1])) note(norm, 'src/app.js');
+      for (const norm of familiesIn(mm[1])) note(norm, 'src/packs/rop5/index.js');
     }
     const resolved = [];
     for (const [norm, where] of seen) {
@@ -1434,17 +1375,17 @@ async function sectionSources(rep, ctx) {
       'images/set*_img*.json', 'image-index.json', 'manifest.json']) {
       t.expect(seen.has(need), `the sources request ${need} (scan saw ${[...seen.keys()].join(', ')})`);
     }
-    t.equal(appCalls, 3, 'app.js fetchBytes5/fetchJson5 calls with a literal first argument (sprite set, slm index, slm map)');
+    t.equal(appCalls, 4, 'packs/rop5/index.js fetchBytes5/fetchJson5 calls with a literal first argument (sprite set, slm index, slm edge record, slm map)');
     t.equal(m.delivery.containerDir, 'containers/', 'assets.js containerDir (containers are addressed as ${containerDir}${name})');
     t.expect(ROP5_DATA_BASE === 'assets5/', 'ROP5_DATA_BASE');
     return { families: resolved.sort(), appCalls };
   });
 
-  await rep.check('sources.app-and-css', 'src/app.js pack-5 fetchers + public/styles.css @font-face URLs resolve (and are base-path safe)', (t) => {
-    const app = stripComments(fs.readFileSync(path.join(ctx.root, 'src', 'app.js'), 'utf8'));
+  await rep.check('sources.app-and-css', 'src/packs/rop5/index.js pack-5 fetchers + public/styles.css @font-face URLs resolve (and are base-path safe)', (t) => {
+    const app = stripComments(fs.readFileSync(path.join(ctx.root, 'src', 'packs', 'rop5', 'index.js'), 'utf8'));
     const fetches = [...app.matchAll(/ROP5_DATA_BASE\}\$\{rel\}/g)].length;
-    t.equal(fetches, 2, 'app.js pack-5 fetchers (fetchJson5 + fetchBytes5, both via ROP5_DATA_BASE + rel)');
-    t.expect(!/['"`]\/?assets5\//.test(app), 'app.js carries no literal assets5/ path outside ROP5_DATA_BASE');
+    t.equal(fetches, 2, 'packs/rop5/index.js pack-5 fetchers (fetchJson5 + fetchBytes5, both via ROP5_DATA_BASE + rel)');
+    t.expect(!/['"`]\/?assets5\//.test(app), 'packs/rop5/index.js carries no literal assets5/ path outside ROP5_DATA_BASE');
     const css = fs.readFileSync(path.join(ctx.root, 'public', 'styles.css'), 'utf8');
     const urls = [...css.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)].map((x) => x[1]).filter((u) => u.includes('assets5/'));
     t.equal(urls.length, ROP5_TITLE_FONTS.length, '@font-face assets5 URLs');
@@ -1501,7 +1442,7 @@ async function sectionPackaging(rep, ctx) {
   });
 
   await rep.check('packaging.pins', 'tests/rop6-build.test.js and docs/EXTRACTED_ASSETS.md pin pack 5 at the measured values', (t) => {
-    const bt = rd('tests/rop6-build.test.js');
+    const bt = rd('tests/unit/rop6/rop6-build.test.js');
     const wholeFiles = Object.keys(m.files).length + 1;
     const wholeBytes = ctx.manifestBytes + [...ctx.measured.values()].reduce((a, v) => a + v.bytes, 0);
     t.equal(wholeFiles, PINS.wholeTreeFiles, 'measured whole-tree files');

@@ -160,9 +160,9 @@ export async function runItemSaveAudit(root, { measureSource = true } = {}) {
   const started = performance.now(), before = measureSource ? fingerprint(root) : null;
   const files = [fileURLToPath(import.meta.url), ...['rop2-collection-save-fast-audit.mjs', 'rop2-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map(f => resolve(HERE, f))];
   const hashes = files.map(f => sha(readFileSync(f))), native = readItemSaveContract(readFileSync(resolve(root, '.analysis/rop2/native/assets/guest/libroomofprey2.arm32')));
-  const [core, registry, saves, gameover, scenario] = await Promise.all(['src/game/rop2/vm-rop2.js', 'src/game/registry.js', 'src/ui/rop2/host/saves.js',
-    'src/ui/rop2/host/gameover.js', 'src/game/rop2/scenario.js'].map(f => import(pathToFileURL(resolve(root, f)).href)));
-  const modules = { core, registry, saves, gameover }, extracted = extractItemHost(readFileSync(resolve(root, 'src/app.js'), 'utf8'));
+  const [core, registry, saves, gameover, scenario] = await Promise.all(['src/packs/rop2/core/vm.js', 'src/game/registry.js', 'src/packs/rop2/ui/host/saves.js',
+    'src/packs/rop2/ui/host/gameover.js', 'src/packs/rop2/core/scenario.js'].map(f => import(pathToFileURL(resolve(root, f)).href)));
+  const modules = { core, registry, saves, gameover }, extracted = extractItemHost(readFileSync(resolve(root, 'src', 'packs', 'rop2', 'index.js'), 'utf8'));
   const corpus = readCorpus(root, scenario.decodeRoP2Function), checks = [], routes = [];
   const add = (id, scope) => { const row = { id, scope, cases: 0, mismatches: 0, examples: [] }; checks.push(row);
     return (expected, actual, context) => { row.cases++; if (JSON.stringify(expected) !== JSON.stringify(actual)) { row.mismatches++;

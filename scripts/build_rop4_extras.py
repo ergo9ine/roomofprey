@@ -32,12 +32,20 @@ from __future__ import annotations
 
 import argparse
 import bisect
+import io
 import json
 import pathlib
 import struct
 import subprocess
 import sys
 import zipfile
+from collections.abc import Callable, Sequence
+from types import TracebackType
+from typing import Any
+
+_I16_LE = struct.Struct("<h")
+_I32_LE = struct.Struct("<i")
+_U32_LE = struct.Struct("<I")
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 BASE = ROOT / ".analysis" / "rop4"
@@ -85,7 +93,7 @@ def demangle_all(names: list[str]) -> dict[str, str]:
 class Native:
     """ARM32 ELF: text bytes, demangled function symbols, capstone disasm."""
 
-    def __init__(self, path: pathlib.Path = NATIVE):
+    def __init__(self, path: pathlib.Path = NATIVE) -> None:
         from elftools.elf.elffile import ELFFile
         import capstone
 
@@ -97,7 +105,7 @@ class Native:
                 path.write_bytes(z.read(APK_NATIVE))
         self.path = path
         self.data = path.read_bytes()
-        elf = ELFFile(open(path, "rb"))
+        elf = ELFFile(io.BytesIO(self.data))
         text = elf.get_section_by_name(".text")
         self.text_base = text["sh_addr"]
         self.text_off = text["sh_offset"]
@@ -134,7 +142,7 @@ class Native:
 
     def word(self, addr: int) -> int:
         o = self.text_off - self.text_base
-        return struct.unpack_from("<I", self.data, addr + o)[0]
+        return _U32_LE.unpack_from(self.data, addr + o)[0]
 
     def lines(self, start: int, end: int) -> list[str]:
         """One line per 32-bit word.  capstone stops at the first word it cannot
@@ -146,7 +154,7 @@ class Native:
             out += ["%08x  %-6s %s" % (i.address, i.mnemonic, i.op_str) for i in got]
             pos = got[-1].address + 4 if got else pos
             if pos < end:
-                w = struct.unpack_from("<I", code, pos - start)[0]
+                w = _U32_LE.unpack_from(code, pos - start)[0]
                 out.append("%08x  %-6s 0x%08x" % (pos, ".word", w))
                 pos += 4
         return out
@@ -190,7 +198,7 @@ def op_handler_ranges(nat: Native, onfunc_addr: int) -> dict[int, tuple[int, int
 M = "MiniGame::MiniGame_"
 # (output path relative to .analysis/rop4, [section...]).  A section is either
 # a symbol head ("EventMgr::TickEvent") or ("op", opcode, label).
-DISASM: dict[str, list] = {
+DISASM: dict[str, list[str | tuple[str, int, str]]] = {
     "spec-minigames/evidence/disasm-launch-result.txt": [
         "EventMgr::TickEvent", "EventMgr::FinishMiniGame", "EventMgr::FreeMiniGame",
         "EventMgr::FreeQTE",
@@ -240,7 +248,7 @@ DISASM: dict[str, list] = {
 }
 
 
-def section(nat: Native, spec, ops) -> str:
+def section(nat: Native, spec: str | tuple[str, int, str], ops: dict[int, tuple[int, int]]) -> str:
     if isinstance(spec, tuple):
         _, opcode, label = spec
         a, b = ops[opcode]
@@ -260,7 +268,7 @@ def build_disasm(nat: Native) -> list[pathlib.Path]:
         out = OUT / rel
         out.parent.mkdir(parents=True, exist_ok=True)
         text = "".join(section(nat, s, ops) + "\n" for s in specs)
-        out.write_text(text)
+        out.write_text(text, encoding="utf-8")
         written.append(out)
     return written
 
@@ -278,7 +286,7 @@ def build_launch_sites() -> pathlib.Path:
         raise SystemExit(f"launch-site totals {data['totals']} != {want}")
     out = EVIDENCE / "launch-sites.json"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(res.stdout)
+    out.write_text(res.stdout, encoding="utf-8")
     return out
 
 
@@ -324,7 +332,7 @@ class SpriteDefError(ValueError):
     pass
 
 
-def parse_sprite_def(b: bytes) -> dict:
+def parse_sprite_def(b: bytes) -> dict[str, Any]:
     """Independent walk of the pack-4 sprite-definition record, following
     SP_LoadSprite @0xcaad0 instruction by instruction:
 
@@ -342,22 +350,22 @@ def parse_sprite_def(b: bytes) -> dict:
     """
     off = 0
 
-    def need(n, what):
+    def need(n: int, what: str) -> None:
         if off + n > len(b):
             raise SpriteDefError(f"{what} at {off} past EOF ({len(b)} B)")
 
-    def u8(what):
+    def u8(what: str) -> int:
         nonlocal off
         need(1, what)
         v = b[off]
         off += 1
         return v
 
-    def s8(what):
+    def s8(what: str) -> int:
         v = u8(what)
         return v - 256 if v >= 128 else v
 
-    def s16(what):
+    def s16(what: str) -> int:
         nonlocal off
         need(2, what)
         v = b[off] | (b[off + 1] << 8)
@@ -418,16 +426,19 @@ class SpriteHost:
     PLT memcpy stub @0x36378.  Everything else is real guest code."""
     STACK, HEAP, RET = 0x10000000, 0x20000000, 0x3FF00000
 
-    def __init__(self, nat: Native):
+    def __init__(self, nat: Native) -> None:
         from elftools.elf.elffile import ELFFile
-        from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
+        from unicorn import UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
         from unicorn import arm_const as A
+        audit_dir = str(ROOT / "tools" / "rop-audit")
+        if audit_dir not in sys.path:
+            sys.path.insert(0, audit_dir)
+        from uc_session import UcSession
         self.A = A
-        self.Uc = Uc
-        elf = ELFFile(open(nat.path, "rb"))
+        elf = ELFFile(io.BytesIO(nat.data))
         loads = [s for s in elf.iter_segments() if s["p_type"] == "PT_LOAD"]
         top = max(s["p_vaddr"] + s["p_memsz"] for s in loads)
-        self.uc = uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+        self.uc = uc = UcSession(UC_ARCH_ARM, UC_MODE_ARM)
         uc.mem_map(0, (top + 0xFFF) & ~0xFFF)
         for seg in loads:
             uc.mem_write(seg["p_vaddr"], nat.data[seg["p_offset"]:seg["p_offset"] + seg["p_filesz"]])
@@ -435,40 +446,54 @@ class SpriteHost:
         uc.mem_map(self.HEAP, 0x4000000)
         uc.mem_map(self.RET, 0x1000)
         self.record = b""
-        self.memcpys = []
+        self.memcpys: list[int] = []
         for addr, fn in ((0xD2A80, self._fetch), (0xD2A74, self._ret), (0x74B74, self._alloc),
                          (0x36378, self._memcpy)):
             uc.hook_add(UC_HOOK_CODE, lambda mu, a, sz, _, fn=fn: fn(mu), begin=addr, end=addr)
 
-    def _ret(self, mu, value=None):
+    def _ret(self, mu: Any, value: int | None = None) -> None:
         if value is not None:
             mu.reg_write(self.A.UC_ARM_REG_R0, value)
         mu.reg_write(self.A.UC_ARM_REG_PC, mu.reg_read(self.A.UC_ARM_REG_LR))
 
-    def _bump(self, n):
+    def close(self) -> None:
+        self.uc.close()
+
+    def __enter__(self) -> SpriteHost:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close()
+
+    def _bump(self, n: int) -> int:
         addr = self.brk
         self.brk = (addr + max(n, 1) + 15) & ~15
         if self.brk >= self.HEAP + 0x4000000:
             raise MemoryError("guest heap exhausted")
         return addr
 
-    def _alloc(self, mu):
+    def _alloc(self, mu: Any) -> None:
         n = mu.reg_read(self.A.UC_ARM_REG_R0)
         self._ret(mu, self._bump(n))      # fresh pages are zero; heap reset per run
 
-    def _fetch(self, mu):
+    def _fetch(self, mu: Any) -> None:
         addr = self._bump(len(self.record))
         mu.mem_write(addr, self.record)
         self._ret(mu, addr)
 
-    def _memcpy(self, mu):
+    def _memcpy(self, mu: Any) -> None:
         dst, src, n = (mu.reg_read(r) for r in (self.A.UC_ARM_REG_R0, self.A.UC_ARM_REG_R1,
                                                  self.A.UC_ARM_REG_R2))
         mu.mem_write(dst, bytes(mu.mem_read(src, n)))
         self.memcpys.append(n)
         self._ret(mu)
 
-    def load(self, record: bytes, def_id: int) -> dict:
+    def load(self, record: bytes, def_id: int) -> dict[str, Any]:
         """Run SP_LoadSprite; return the stores the parity check compares."""
         A, uc = self.A, self.uc
         self.record, self.memcpys = record, []
@@ -480,13 +505,16 @@ class SpriteHost:
         uc.reg_write(A.UC_ARM_REG_SP, self.STACK + 0x80000)
         uc.reg_write(A.UC_ARM_REG_LR, self.RET)
         uc.emu_start(SP_LOAD_SPRITE, self.RET, count=50_000_000)
-        rd = lambda a, n: bytes(uc.mem_read(a, n))
-        n = struct.unpack("<i", rd(spr, 4))[0]
-        table = struct.unpack("<I", rd(spr + 4, 4))[0]
+
+        def rd(a: int, n: int) -> bytes:
+            return bytes(uc.mem_read(a, n))
+
+        n = _I32_LE.unpack(rd(spr, 4))[0]
+        table = _U32_LE.unpack(rd(spr + 4, 4))[0]
         g = rd(spr + 8, 1)[0]
-        sub_ptr = struct.unpack("<I", rd(spr + 0xC, 4))[0]
-        seq_ptr = struct.unpack("<I", rd(spr + 0x10, 4))[0]
-        rel = [struct.unpack("<h", rd(table + 2 * i, 2))[0] for i in range(max(n, 0))]
+        sub_ptr = _U32_LE.unpack(rd(spr + 0xC, 4))[0]
+        seq_ptr = _U32_LE.unpack(rd(spr + 0x10, 4))[0]
+        rel = [_I16_LE.unpack(rd(table + 2 * i, 2))[0] for i in range(max(n, 0))]
         subs = list(rd(sub_ptr, g)) if g else []
         seqs = [[rd(seq_ptr + a * 0x14 + s, 1)[0] for s in range(min(subs[a], 20))]
                 for a in range(g)]
@@ -495,7 +523,7 @@ class SpriteHost:
                 "copied": self.memcpys[-1] if self.memcpys else None}
 
 
-def sprite_loader_bindings(nat: Native) -> list[dict]:
+def sprite_loader_bindings(nat: Native) -> list[dict[str, Any]]:
     """Every SP_LoadSpriteRes call site with the (def, img) arguments that are
     compile-time constants (forward constant propagation over mov/mvn/add/sub/
     orr immediates inside the caller; state dropped at branch targets and
@@ -555,9 +583,9 @@ def sprite_loader_bindings(nat: Native) -> list[dict]:
     return out
 
 
-def load_records() -> tuple[dict, dict]:
+def load_records() -> tuple[dict[str, Any], dict[str, bytes]]:
     """(manifest, {name: bytes}) for the 'df*_0' data records."""
-    man = json.loads((BASE / "assets" / "manifest.json").read_text())
+    man = json.loads((BASE / "assets" / "manifest.json").read_text(encoding="utf-8"))
     recs = {}
     for r in man["records"]:
         if (r.get("name") or "").startswith("df") and r.get("kind") == "data":
@@ -569,7 +597,7 @@ def load_records() -> tuple[dict, dict]:
 def image_child_count(asset: int) -> int | None:
     p = ROOT / "public" / "assets4" / "images" / f"df{asset}_0.json"
     try:
-        return json.loads(p.read_text()).get("childCount")
+        return json.loads(p.read_text(encoding="utf-8")).get("childCount")
     except (OSError, ValueError):
         return None
 
@@ -577,29 +605,29 @@ def image_child_count(asset: int) -> int | None:
 def build_sprites(nat: Native) -> list[pathlib.Path]:
     import hashlib
     man, recs = load_records()
-    host = SpriteHost(nat)
     sprites, rejected, mismatches = {}, 0, []
-    for name, raw in sorted(recs.items(), key=lambda kv: int(kv[0][2:-2])):
-        try:
-            d = parse_sprite_def(raw)
-        except SpriteDefError:
-            rejected += 1
-            continue
-        if d["consumed"] != len(raw):
-            rejected += 1
-            continue
-        def_id = int(name[2:-2])
-        nat_res = host.load(raw, def_id)
-        mine = {"n": len(d["relImages"]), "rel": d["relImages"], "g": d["actionCount"],
-                "hasA": d["hasA"], "hasB": d["hasB"],
-                "subCounts": [a[0] for a in d["actions"]],
-                "seqCounts": [[sub[0] for sub in a[1]] for a in d["actions"]],
-                "copied": len(raw)}
-        if {k: nat_res[k] for k in mine} != mine:
-            mismatches.append(name)
-        d["asset"] = name
-        d["size"] = len(raw)
-        sprites[str(def_id)] = d
+    with SpriteHost(nat) as host:
+        for name, raw in sorted(recs.items(), key=lambda kv: int(kv[0][2:-2])):
+            try:
+                d = parse_sprite_def(raw)
+            except SpriteDefError:
+                rejected += 1
+                continue
+            if d["consumed"] != len(raw):
+                rejected += 1
+                continue
+            def_id = int(name[2:-2])
+            nat_res = host.load(raw, def_id)
+            mine = {"n": len(d["relImages"]), "rel": d["relImages"], "g": d["actionCount"],
+                    "hasA": d["hasA"], "hasB": d["hasB"],
+                    "subCounts": [a[0] for a in d["actions"]],
+                    "seqCounts": [[sub[0] for sub in a[1]] for a in d["actions"]],
+                    "copied": len(raw)}
+            if {k: nat_res[k] for k in mine} != mine:
+                mismatches.append(name)
+            d["asset"] = name
+            d["size"] = len(raw)
+            sprites[str(def_id)] = d
     if mismatches:
         raise SystemExit(f"native SP_LoadSprite disagrees with the walk: {mismatches[:10]}")
     bindings = sprite_loader_bindings(nat)
@@ -644,12 +672,13 @@ def build_sprites(nat: Native) -> list[pathlib.Path]:
         "bindings": bindings,
         "sprites": sprites,
     }
-    out.write_text(json.dumps(doc, separators=(",", ":")) + "\n")
+    out.write_text(json.dumps(doc, separators=(",", ":")) + "\n", encoding="utf-8")
     written = [out]
     # objspr disassembly note (rop14 overlays test): the value-scan reader.
     a, d, size = nat.by_name("Objects::GetObjectSprietResS")
     o2 = OUT / "spec-sprites" / "disasm-objspr.txt"
-    o2.write_text(f"=== {d} @0x{a:x} ({size} bytes)\n" + "\n".join(nat.lines(a, a + size)) + "\n")
+    o2.write_text(f"=== {d} @0x{a:x} ({size} bytes)\n" + "\n".join(nat.lines(a, a + size)) + "\n",
+                  encoding="utf-8")
     written.append(o2)
     return written
 
@@ -668,7 +697,7 @@ def build_native_audit1() -> list[pathlib.Path]:
     symbol).  Read-only facts about libroomofprey1.arm32."""
     from elftools.elf.elffile import ELFFile
     data = NATIVE1.read_bytes()
-    elf = ELFFile(open(NATIVE1, "rb"))
+    elf = ELFFile(io.BytesIO(data))
     ro = elf.get_section_by_name(".rodata")
     body = data[ro["sh_offset"]:ro["sh_offset"] + ro["sh_size"]]
     strings, i = [], 0
@@ -688,9 +717,9 @@ def build_native_audit1() -> list[pathlib.Path]:
     out = OUT.parent / "native-audit"
     out.mkdir(parents=True, exist_ok=True)
     p1, p2 = out / "rodata-strings.json", out / "guest-symbols.json"
-    p1.write_text(json.dumps(strings, separators=(",", ":")) + "\n")
+    p1.write_text(json.dumps(strings, separators=(",", ":")) + "\n", encoding="utf-8")
     p2.write_text(json.dumps(sorted(syms.values(), key=lambda s: (s["address"], s["name"])),
-                             separators=(",", ":")) + "\n")
+                             separators=(",", ":")) + "\n", encoding="utf-8")
     return [p1, p2]
 
 
@@ -712,13 +741,14 @@ def build_extra_disasm(nat: Native) -> list[pathlib.Path]:
     a, d, size = nat.by_name("EventMgr::onFunction")
     p = OUT / "native" / "disasm-onevent.txt"
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(f"=== {d} @0x{a:x} ({size} bytes)\n\n" + "\n".join(nat.lines(a, a + size)) + "\n")
+    p.write_text(f"=== {d} @0x{a:x} ({size} bytes)\n\n" + "\n".join(nat.lines(a, a + size)) + "\n",
+                 encoding="utf-8")
     out.append(p)
     # native/disasm-scene.txt: the MiniMap frame class (menuframes cite its entry points).
     mm = sorted((a, d, sz) for a, (_, d, sz) in nat.funcs.items() if d.startswith("MiniMap::"))
     p = OUT / "native" / "disasm-scene.txt"
     p.write_text("".join(f"=== {d} @0x{a:x} ({sz} bytes)\n" + "\n".join(nat.lines(a, a + sz)) + "\n\n"
-                         for a, d, sz in mm))
+                         for a, d, sz in mm), encoding="utf-8")
     out.append(p)
     return out
 
@@ -783,7 +813,7 @@ Six operand bytes `d6..db`; `QTE::init(d6,d7,d8,d9,da,db)` @0xc55cc stores `da -
 bodies (Block, MicroScope, DoorBlock, Synchro, KeyPad, Lock); the per-site
 census lives in `tests/fixtures/rop4-minigames/census.json` (31 op34 sites,
 verified equal to `evidence/launch-sites.json` by tests/rop4-parity-corpus).
-""")
+""", encoding="utf-8")
     out.append(p)
     # ---- spec-vm/op45.md ----------------------------------------------------
     a45, b45 = ops[45]
@@ -814,7 +844,7 @@ therefore dispatches fixed event `3` and never any scene-specific id.
 ```
 {chr(10).join(tick)}
 ```
-""")
+""", encoding="utf-8")
     out.append(p)
     # ---- spec-content/cg.md ---------------------------------------------------
     bind = [b for b in sprite_loader_bindings(nat) if not b["dynamic"]]
@@ -844,7 +874,7 @@ The original job deferred a pack-1 browser paint case as a unified diff in this
 file (no `tests/headless/rop4-cg-paint.mjs` was written); that diff is not
 recoverable and is not reproduced here.  `tests/rop4-cg.test.js` only asserts
 that the deferral file exists and that no headless CG case was written.
-""")
+""", encoding="utf-8")
     out.append(p)
     return out
 
@@ -852,17 +882,17 @@ that the deferral file exists and that no headless CG case was written.
 STALE: list[str] = []
 
 
-def _install_writer(check: bool):
+def _install_writer(check: bool) -> Callable[..., int]:
     """Route every Path.write_text of this script through one place: atomic
     replace (other agents read these files while tests run) or, with --check,
     compare against the on-disk bytes and record the stale paths."""
     import os
     orig = pathlib.Path.write_text
 
-    def write_text(self, data, *a, **k):
+    def write_text(self: pathlib.Path, data: str, *a: Any, **k: Any) -> int:
         if check:
             try:
-                same = self.read_text() == data
+                same = self.read_text(encoding="utf-8") == data
             except OSError:
                 same = False
             if not same:
@@ -872,15 +902,17 @@ def _install_writer(check: bool):
                     STALE.append(str(self))
             return len(data)
         tmp = self.with_name(self.name + ".tmp")
+        if not a:
+            k.setdefault("encoding", "utf-8")
         k.setdefault("newline", "\n")  # byte-identical LF output on every platform
         n = orig(tmp, data, *a, **k)
         os.replace(tmp, self)
         return n
-    pathlib.Path.write_text = write_text
+    setattr(pathlib.Path, "write_text", write_text)
     return orig
 
 
-def main(argv=None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--check", action="store_true",
                     help="regenerate in memory and exit 1 when any output differs from disk")
@@ -908,7 +940,7 @@ def main(argv=None) -> int:
         outs += build_native_audit1()
     if args.only in (None, "notes"):
         outs += build_extra_disasm(nat) + build_notes(nat)
-    pathlib.Path.write_text = orig_write
+    setattr(pathlib.Path, "write_text", orig_write)
     if args.check:
         for p in STALE:
             print("stale:", p, file=sys.stderr)

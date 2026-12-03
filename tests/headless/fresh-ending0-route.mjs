@@ -1172,7 +1172,12 @@ export async function runFreshEnding0Timeout(ctx, { prefixRun } = {}) {
     path: 'endings.0',
     encoding: 'native-ending-bank',
     bitMask: 1,
-    ...(beforeBank === null ? {} : { before: beforeBank[0] }),
+    // The runner's authoritative start snapshot is taken before the page
+    // boots; a fresh context therefore has no profile key at all. The
+    // in-page gate above reads after boot, where the app's normal default
+    // profile already exists as [0,0,0], so declaring that byte here would
+    // contradict the runner-observed absent start and reject the evidence.
+    // The runner independently enforces the absent/zero ending0 bit at start.
     after: afterBank[0],
   };
   return {

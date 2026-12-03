@@ -1,7 +1,7 @@
 import fs from 'node:fs';
-import { RoP2GameSession } from '../../src/game/rop2/vm-rop2.js';
+import { RoP2GameSession } from '../../src/packs/rop2/core/vm.js';
 import { ROP2_PACK } from '../../src/game/registry.js';
-import { createMiniGame, stepMiniGame, KEY } from '../../src/game/rop2/minigames/index.js';
+import { createMiniGame, stepMiniGame, KEY } from '../../src/packs/rop2/core/minigames/index.js';
 import { createRealRoP2HostContext } from './rop2-mini-host.js';
 
 /** Real app.js Process, family render, chapter render and lifecycle functions. */
@@ -29,7 +29,7 @@ export function timedHost({ slot = 6, start = 1000, head = 10050, bank = 100000,
       if (image.src === 'i/IMG_STIMER' && familyDigit) { familyDigit = false; now += familyDigitMs; }
     },
   };
-  const h = createRealRoP2HostContext({ src: fs.readFileSync(new URL('../../src/app.js', import.meta.url), 'utf8'),
+  const h = createRealRoP2HostContext({ src: fs.readFileSync(new URL('../../src/packs/rop2/index.js', import.meta.url), 'utf8'),
     session, customRenderer: { ctx } });
   h.sandbox.Date.now = () => now;
   const images = {};

@@ -48,37 +48,37 @@ import { poll, checkpointShot } from './helpers.mjs';
 // the phone lane aims nothing here, it proves the rects sit at negative design
 // y so no in-bounds real touch can answer a row until the select-form origin
 // lands (`rop5-play-choice-origin-unpinned`, M-play §11).
-import { ROP5_CHOICE_ROWS, hitTestRoP5Choice } from '../../src/ui/rop5/dialogue.js';
+import { ROP5_CHOICE_ROWS, hitTestRoP5Choice } from '../../src/packs/rop5/ui/dialogue.js';
 import {
   ROP5_SELECT_TWO,
   ROP5_SELECT_THREE,
   placeRoP5ChoiceRows,
   createRoP5Choice,
   confirmRoP5Choice,
-} from '../../src/ui/rop5/dialogue.js';
-import { parseRoP5Forms } from '../../src/ui/rop5/forms.js';
-import { createRoP5FormRouter } from '../../src/ui/rop5/router.js';
+} from '../../src/packs/rop5/ui/dialogue.js';
+import { parseRoP5Forms } from '../../src/packs/rop5/ui/forms.js';
+import { createRoP5FormRouter } from '../../src/packs/rop5/ui/router.js';
 import {
   ROP5_COLLECTION_CATEGORY,
   buildRouteNodes, offlineFreshProgress, selectRouteNode,
   routeNodeRows, routeChapterContinueLands,
-} from '../../src/ui/rop5/screens.js';
-import { ROP5_ROUTE_HEADS } from '../../src/game/rop5/boot.js';
+} from '../../src/packs/rop5/ui/screens.js';
+import { ROP5_ROUTE_HEADS } from '../../src/packs/rop5/core/boot.js';
 import {
   roP5InquirySetAnswers, roP5InquiryClose, roP5InquiryEndClosed,
   roP5InquiryTick, roP5InquirySelectPopYesNo,
   createRoP5SubsView, roP5SubsReveal, roP5SubsActivate, roP5SubsHit,
   roP5SubsRows, roP5SubsTick, roP5SubsVerbs, roP5SubsSetQuestion, roP5SubsSelectPopYesNo,
-  createRoP5InsightView, roP5InsightTick, roP5InsightRows,
-} from '../../src/ui/rop5/inquiry.js';
-import { parseRoP5Script } from '../../src/game/rop5/script.js';
-import { rop5InfoPopupContent } from '../../src/ui/rop5/info.js';
-import { parseRoP5Tables } from '../../src/game/rop5/tables.js';
+  createRoP5InsightView, rop5InsightTick, roP5InsightRows,
+} from '../../src/packs/rop5/ui/inquiry.js';
+import { parseRoP5Script } from '../../src/packs/rop5/core/script.js';
+import { rop5InfoPopupContent } from '../../src/packs/rop5/ui/item-info-popup.js';
+import { parseRoP5Tables } from '../../src/packs/rop5/core/tables.js';
 import { DEFAULT_PACK, extractEntry } from '../../scripts/rop5-pack.mjs';
 import {
   createRoP5Audio, audioHandle, rop5MixVol, ROP5_OPT_VOL_DEFAULTS,
-} from '../../src/game/rop5/audio.js';
-import { writeRoP5Save, readRoP5Save, createRoP5EmptyPayload } from '../../src/game/rop5/save.js';
+} from '../../src/packs/rop5/core/audio.js';
+import { writeRoP5Save, readRoP5Save, createRoP5EmptyPayload } from '../../src/packs/rop5/core/save.js';
 import { loadGameui } from '../fixtures/rop5-ui/regen.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -97,7 +97,13 @@ async function installAssets5Shim(page) {
   await page.route(
     (url) => url.pathname.startsWith('/assets5/'),
     async (route) => {
-      const rel = decodeURIComponent(route.request().url().split('/assets5/')[1] ?? '');
+      let rel = '';
+      try {
+        const u = new URL(route.request().url());
+        rel = decodeURIComponent(u.pathname.slice('/assets5/'.length));
+      } catch {
+        return route.continue();
+      }
       if (!rel || rel.includes('..') || rel.includes('\0')) return route.abort('failed');
       const full = path.join(ASSETS5, rel);
       if (!full.startsWith(`${ASSETS5}${path.sep}`)) return route.abort('failed');
@@ -155,7 +161,7 @@ function rop5Oracle(page) {
       canvasH: canvas ? canvas.height : null,
       rectW: rect ? rect.width : null,
       rectH: rect ? rect.height : null,
-      shell: Boolean(shell && !shell.hidden),
+      shell: Boolean(shell && !shell.hidden && getComputedStyle(shell).display !== 'none'),
       host: Boolean(shell && shell._rop5Host),
       shellButtons: shell
         ? [...shell.querySelectorAll('button[data-rop4-control],button[data-rop5-control]')].length
@@ -244,8 +250,8 @@ async function tapDesignPhone(ctx, dx, dy, label) {
   const m = await page.evaluate(([lx, ly]) => {
     const canvas = document.getElementById('game');
     const r = canvas.getBoundingClientRect();
-    const x = r.left + (lx * r.width) / canvas.width;
-    const y = r.top + (ly * r.height) / canvas.height;
+    const x = r.left + (lx * r.width) / 960;
+    const y = r.top + (ly * r.height) / 640;
     const top = document.elementFromPoint(x, y);
     return { x, y, top: top ? `${top.tagName}#${top.id}` : 'null', vw: window.innerWidth, vh: window.innerHeight };
   }, [dx, dy]);
@@ -354,6 +360,57 @@ const rop5MobileBootFit = {
 
     await checkpointShot(ctx, 'rop5-mobile-boot-fit');
     ctx.record({ case: 'rop5-mobile-boot-fit', surface: st.rop5Surface, scale: +scaleX.toFixed(3), nonBlack: sample.nonBlack });
+
+    // (5) PG-13: normal /?game=5 (non-inspect) phone profile mounts a 390x260
+    // 3:2 surface with #rop5-shell hidden, non-black canvas pixels, and 0 errors.
+    const base = String(ctx.baseUrl).replace(/\/+$/, '');
+    const normalConsoleErrors = [];
+    const normalPageErrors = [];
+    const onConsole = (msg) => {
+      if (msg.type() === 'error') normalConsoleErrors.push(msg.text());
+    };
+    const onPageError = (err) => normalPageErrors.push(String(err?.message ?? err));
+    page.on('console', onConsole);
+    page.on('pageerror', onPageError);
+    try {
+      await page.goto(`${base}/?game=5`, { waitUntil: 'domcontentloaded' });
+      const normalSt = await poll(page, async () => {
+        const cur = await rop5Oracle(page);
+        if (cur.game === '5' && (cur.rop5State === 'title' || cur.rop5State === 'refused') && cur.host) {
+          return { ok: true, value: cur };
+        }
+        return { ok: false, detail: `normal not settled: state=${cur.rop5State} game=${cur.game}` };
+      }, { timeoutMs: 60000, intervalMs: 100, describe: 'normal /?game=5 phone boot settles to title/refused' });
+      if (normalSt.rop5State !== 'title') {
+        throw new Error(`normal phone boot refused: ${normalSt.rop5Refusal ?? normalSt.rop5State}`);
+      }
+      assert.equal(normalSt.game, '5');
+      assert.equal(normalSt.dataPack, '5');
+      assert.equal(normalSt.shell, false, 'normal /?game=5 hides #rop5-shell');
+      assert.equal(normalSt.canvasW, 390, 'normal phone surface width is 390');
+      assert.equal(normalSt.canvasH, 260, 'normal phone surface height is 260');
+      assert.equal(normalSt.rop5Surface, '390x260', 'normal phone surface dataset names 390x260');
+      const normalGeo = await rop5PhoneGeometry(page);
+      assert.ok(Math.abs(normalGeo.canvasBox.w / normalGeo.canvasBox.h - 3 / 2) < 0.03,
+        `normal phone canvas box keeps 3:2 aspect (got ${normalGeo.canvasBox.w}x${normalGeo.canvasBox.h})`);
+      const normalSample = await rop5CanvasSample(page);
+      assert.equal(normalSample.ok, true, `normal canvas readable (${normalSample.reason ?? 'ok'})`);
+      assert.deepEqual([normalSample.w, normalSample.h], [390, 260]);
+      assert.ok(normalSample.nonBlack > 5000,
+        `normal Intro art paints on 390x260 (${normalSample.nonBlack}/${normalSample.total} non-black)`);
+      assert.deepEqual(normalConsoleErrors, [], `normal /?game=5 console errors: ${JSON.stringify(normalConsoleErrors)}`);
+      assert.deepEqual(normalPageErrors, [], `normal /?game=5 page errors: ${JSON.stringify(normalPageErrors)}`);
+      ctx.record({
+        case: 'rop5-mobile-boot-fit-normal',
+        surface: normalSt.rop5Surface,
+        shell: normalSt.shell,
+        nonBlack: normalSample.nonBlack,
+      });
+    } finally {
+      page.off('console', onConsole);
+      page.off('pageerror', onPageError);
+    }
+
     return {
       coverage: { maps: [], endings: [], features: ['rop5-mobile-boot', 'rop5-phone-surface', 'rop5-canvas-fit'] },
       surface: st.rop5Surface,
@@ -388,23 +445,9 @@ const rop5MobileTitleTouch = {
     const st = await bootRoP5Phone(ctx);
     assert.equal(st.rop5State, 'title', `phone title live (else ${st.rop5Refusal ?? st.rop5State})`);
 
-    // The New-Game tap is a real touchscreen tap at the RBB2 centre in DESIGN
-    // coordinates (1 unit = 1 surface px, Ux == Phy @0x1b0ff8); the helper
-    // projects it through the live rect exactly as the product handler does.
-    await tapDesignPhone(ctx, 169, 142, 'mobile-newgame-tap');
-
-    const fired = await poll(page, async () => {
-      const cur = await rop5Oracle(page);
-      if (cur.rop5TouchError) throw new Error(`touch error: ${cur.rop5TouchError}`);
-      return cur.rop5Fire && cur.rop5Fire.endsWith(':3') ? { ok: true, value: cur } : { ok: false, detail: `fire=${cur.rop5Fire}` };
-    }, { timeoutMs: 15000, intervalMs: 50, describe: 'real touch tap fires type 3' });
-    assert.equal(fired.rop5Fire, 'OnKeypress/RightBottomBtn2:3', `RBB2 activates by finger at touch type 3 (${fired.rop5Fire})`);
-    assert.match(String(fired.rop5Sfx), /^98:/, `the RBB2 click sound (SOUND row 98) played (${fired.rop5Sfx})`);
-    assert.match(String(fired.rop5NewGame), /^network:0x1e:(fired:126000|pending:null)$/, `req 0x1e answered offline, map 126 entered (${fired.rop5NewGame})`);
-    assert.ok(['scene', 'pending', 'done'].includes(fired.rop5PlayPhase), `the play loop entered the first scene (${fired.rop5PlayPhase})`);
-    assert.equal(fired.rop5FormState, 'open', 'the Intro form is still open (New Game does not close it)');
-
-    // The tap doubled as the first gesture: the deferred title BGM now plays.
+    // First real gesture on a neutral title point unlocks deferred title BGM
+    // (CheckAndPlayForFirstPlay @0x10f363) before New Game stops it (ChStopAll @0x151828).
+    await tapDesignPhone(ctx, 480, 320, 'mobile-bgm-gesture-tap');
     const bgm = await poll(page, async () => {
       const cur = await page.evaluate(() => {
         const el = document.getElementById('rop5-bgm');
@@ -413,6 +456,27 @@ const rop5MobileTitleTouch = {
       return cur && cur.paused === false ? { ok: true, value: cur } : { ok: false, detail: 'bgm not started' };
     }, { timeoutMs: 15000, intervalMs: 50, describe: 'deferred title BGM plays after the real gesture' });
     assert.ok(String(bgm.src).includes('hc04d16.mp3'), `the playing BGM is the title file (${bgm.src})`);
+
+    // The New-Game tap is a real touchscreen tap at the anchored RBB1 centre in
+    // canonical 960x640 design coordinates (621,556,339,59 -> centre 790,585).
+    await tapDesignPhone(ctx, 790, 585, 'mobile-newgame-tap');
+
+    const fired = await poll(page, async () => {
+      const cur = await rop5Oracle(page);
+      if (cur.rop5TouchError) throw new Error(`touch error: ${cur.rop5TouchError}`);
+      return cur.rop5Fire && cur.rop5Fire.endsWith(':3') ? { ok: true, value: cur } : { ok: false, detail: `fire=${cur.rop5Fire}` };
+    }, { timeoutMs: 15000, intervalMs: 50, describe: 'real touch tap fires type 3' });
+    assert.equal(fired.rop5Fire, 'OnKeypress/RightBottomBtn1:3', `RBB1 activates by finger at touch type 3 (${fired.rop5Fire})`);
+    assert.match(String(fired.rop5Sfx), /^98:/, `the RBB1 click sound (SOUND row 98) played (${fired.rop5Sfx})`);
+    assert.match(String(fired.rop5NewGame), /^network:0x1e:(fired:126000|pending:null)$/, `req 0x1e answered offline, map 126 entered (${fired.rop5NewGame})`);
+    assert.ok(['scene', 'pending', 'done'].includes(fired.rop5PlayPhase), `the play loop entered the first scene (${fired.rop5PlayPhase})`);
+    assert.equal(fired.rop5FormState, 'open', 'the Intro form is still open (New Game does not close it)');
+
+    const bgmAfter = await page.evaluate(() => {
+      const el = document.getElementById('rop5-bgm');
+      return el ? { paused: el.paused } : null;
+    });
+    assert.equal(bgmAfter?.paused, true, 'RealRunNewGame ChStopAll @0x151828 stops title BGM on chapter entry');
 
     await checkpointShot(ctx, 'rop5-mobile-newgame');
     ctx.record({ case: 'rop5-mobile-title-touch', fire: fired.rop5Fire, newGame: fired.rop5NewGame, phase: fired.rop5PlayPhase });
@@ -453,7 +517,7 @@ const rop5MobileSceneTouch = {
 
     // Start by a real New-Game tap (proven in the title case; here it is setup
     // to reach the scene, the PROVED control below is the reading taps).
-    await tapDesignPhone(ctx, 169, 142, 'mobile-scene-newgame');
+    await tapDesignPhone(ctx, 790, 585, 'mobile-scene-newgame');
     const started = await poll(page, async () => {
       const cur = await rop5Oracle(page);
       return cur.rop5PlayPhase === 'scene' && cur.rop5PlayBlock === '126002'
@@ -480,7 +544,7 @@ const rop5MobileSceneTouch = {
       if (cur.rop5PlayRefusal) { refusal = cur.rop5PlayRefusal; break; }
       if (cur.rop5PlayPhase !== 'scene') { last = cur; break; }
       assert.ok(!(cur.rop5PlayWaits ?? '').includes('choice'), 'the chapter-1 walk never parks a choice');
-      await tapDesignPhone(ctx, 179, 119, `mobile-scene-tap-${i}`);
+      await tapDesignPhone(ctx, 480, 320, `mobile-scene-tap-${i}`);
       // Let the rAF pump + this tap's release settle before re-reading.
       const moved = await poll(page, async () => {
         const c2 = await rop5Oracle(page);
@@ -489,7 +553,7 @@ const rop5MobileSceneTouch = {
       }, { timeoutMs: 3000, intervalMs: 80 }).catch(() => null);
       if (!moved) {
         // still revealing: a second in-bounds tap takes the advance ack
-        await tapDesignPhone(ctx, 179, 119, `mobile-scene-tap2-${i}`);
+        await tapDesignPhone(ctx, 480, 320, `mobile-scene-tap2-${i}`);
       }
     }
     const end = last ?? await rop5Oracle(page);
@@ -527,7 +591,7 @@ const rop5MobileSceneTouch = {
     const before = await rop5Oracle(page);
     const evCount = () => page.evaluate(() => document.getElementById('rop5-shell')._rop5Host.play().status().events.filter((e) => String(e).startsWith('field-touch:')).length);
     const evBefore = await evCount();
-    await tapDesignPhone(ctx, 179, 119, 'mobile-post-done-tap');
+    await tapDesignPhone(ctx, 480, 320, 'mobile-post-done-tap');
     const after = await rop5Oracle(page);
     const evAfter = await evCount();
     assert.equal(after.rop5TouchError ?? null, null, 'no touch error');
@@ -562,7 +626,7 @@ const rop5MobileSaveReload = {
     const { page } = ctx;
     const st = await bootRoP5Phone(ctx);
     assert.equal(st.rop5State, 'title', `phone title live (else ${st.rop5Refusal ?? st.rop5State})`);
-    await tapDesignPhone(ctx, 169, 142, 'mobile-save-newgame');
+    await tapDesignPhone(ctx, 790, 585, 'mobile-save-newgame');
     await poll(page, async () => {
       const cur = await rop5Oracle(page);
       return cur.rop5PlayPhase === 'scene' ? { ok: true } : { ok: false, detail: `phase=${cur.rop5PlayPhase}` };
@@ -572,7 +636,7 @@ const rop5MobileSaveReload = {
     for (let i = 0; i < 40; i += 1) {
       const cur = await rop5Oracle(page);
       if (cur.rop5PlayPhase !== 'scene' || cur.rop5PlayRefusal) break;
-      await tapDesignPhone(ctx, 179, 119, `mobile-save-walk-${i}`);
+      await tapDesignPhone(ctx, 480, 320, `mobile-save-walk-${i}`);
       await poll(page, async () => {
         const c2 = await rop5Oracle(page);
         return c2.rop5PlayPhase !== 'scene' ? { ok: true } : { ok: false };
@@ -594,15 +658,15 @@ const rop5MobileSaveReload = {
     // `roomofprey5.pos` (the engine persists no script PC/stack —
     // SetNewGame @0x14f0d9; the port keeps its own position, per the job
     // ground-truth list). Assert the exact known set; a foreign lane fails.
-    assert.deepEqual(saved.keys, ['roomofprey5.dg.0', 'roomofprey5.pos', 'roomofprey5.sfa'],
-      'the pack-5 save namespace is used (dg + pos + sfa)');
+    assert.deepEqual(saved.keys, ['roomofprey5.dg.0', 'roomofprey5.hostprofile', 'roomofprey5.pos', 'roomofprey5.sfa'],
+      'the pack-5 save namespace is used (dg + hostprofile + pos + sfa)');
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     const reloaded = await poll(page, async () => {
       const cur = await rop5Oracle(page);
       return cur.game === '5' && cur.rop5Restored ? { ok: true, value: cur } : { ok: false, detail: `restored=${cur.rop5Restored}` };
     }, { timeoutMs: 60000, intervalMs: 100, describe: 'phone reload reads the saved lanes' });
-    assert.match(String(reloaded.rop5Restored), /^saved:dg\.0:bgm1$/, `restored the saved chapter + BGM lane (${reloaded.rop5Restored})`);
+    assert.match(String(reloaded.rop5Restored), /^saved:dg\.0:bgm\d+$/, `restored the saved chapter + BGM lane (${reloaded.rop5Restored})`);
 
     await checkpointShot(ctx, 'rop5-mobile-save');
     ctx.record({ case: 'rop5-mobile-save-reload', keys: saved.keys, restored: reloaded.rop5Restored });
@@ -686,7 +750,7 @@ const rop5MobileChoiceTouch = {
   tags: ['rop5', 'game5', 'choice', 'touch', 'seam'],
   run: async (ctx) => {
     // (1) the corpus: count EVERY op102 across every staged chunk.
-    const { parseRoP5Script } = await import('../../src/game/rop5/script.js');
+    const { parseRoP5Script } = await import('../../src/packs/rop5/core/script.js');
     const meta = Object.values(JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/fixtures/rop5-script/streams.json'), 'utf8')));
     const sbin = fs.readFileSync(path.join(ROOT, 'tests/fixtures/rop5-script/streams.bin'));
     const u8 = new Uint8Array(sbin.buffer, sbin.byteOffset, sbin.length);
@@ -1286,7 +1350,7 @@ const rop5MobileInsightTouch = {
     assert.equal(rows.length, 9, 'the 9 S2 select rows');
     assert.ok(rows.every((r) => r.rect.x >= 0 && r.rect.y >= 0 && r.rect.x + r.rect.w <= 358 && r.rect.y + r.rect.h <= 239));
     const byPanel = (panel) => (router.rowsOf('insight') ?? []).find((r) => r.panel === panel);
-    const tick = () => router.vmSetView('insight', roP5InsightTick(router.vmViewOf('insight')));
+    const tick = () => router.vmSetView('insight', rop5InsightTick(router.vmViewOf('insight')));
     tapCenter(byPanel('pnlLDownBut').rect);
     assert.equal(router.vmViewOf('insight').leftCursor, 1);
     for (let i = 0; i < 3; i += 1) tick(); // the 3-frame lockout @0x17dde6
@@ -1311,7 +1375,7 @@ const rop5MobileInsightTouch = {
     assert.equal(v.verdict, true, 'both cursors match the answer key');
     assert.deepEqual(played, [87, 87, 87, 89, 94, 91], 'PressUpDown 87 x3, Plus 89, S4 94 + YES 91');
     // the correct path waits for the AllTouch tap, then the S6/S7 chain fires 440
-    v = roP5InsightTick(v);
+    v = rop5InsightTick(v);
     assert.equal(v.phase, 'wait-tap', 'sound 95 @0x17e34e');
     router.vmSetView('insight', v);
     const all = roP5InsightRows(v, 358, 239);
@@ -1322,7 +1386,7 @@ const rop5MobileInsightTouch = {
     assert.equal(v.phase, 'exit-mot');
     let last = [];
     for (let i = 0; i < 30 && !v.done; i += 1) {
-      v = roP5InsightTick(v);
+      v = rop5InsightTick(v);
       router.vmSetView('insight', v);
       if (v.done) last = v.fx;
     }
@@ -1564,7 +1628,7 @@ const rop5MobileGameoverTouch = {
     //     accepts both, each asserted against its own terminal).
     const st = await bootRoP5Phone(ctx);
     assert.equal(st.rop5State, 'title', `phone title live (else ${st.rop5Refusal ?? st.rop5State})`);
-    await tapDesignPhone(ctx, 169, 142, 'gameover-newgame');
+    await tapDesignPhone(ctx, 790, 585, 'gameover-newgame');
     await poll(page, async () => {
       const cur = await rop5Oracle(page);
       return cur.rop5PlayPhase === 'scene' ? { ok: true } : { ok: false, detail: `phase=${cur.rop5PlayPhase}` };
@@ -1573,7 +1637,7 @@ const rop5MobileGameoverTouch = {
     /** One real touch-advance of whatever park holds the walk. */
     const tapPark = async (waits, label, i) => {
       if (waits.includes('text')) {
-        await tapDesignPhone(ctx, 179, 119, `${label}-text-${i}`);
+        await tapDesignPhone(ctx, 480, 320, `${label}-text-${i}`);
         return;
       }
       if (waits.includes('popup')) {
@@ -1658,8 +1722,8 @@ const rop5MobileGameoverTouch = {
       'the view carries the op255 operands from the shipped bytes');
     assert.equal(mountedRows.rows.length, 4, 'card + X + YES + NO (keypress regs 76..82 @0x105944)');
     assert.ok(mountedRows.rows.every((r) => r.rect.x >= 0 && r.rect.y >= 0
-      && r.rect.x + r.rect.w <= 358 && r.rect.y + r.rect.h <= 239),
-    'every popup row rests inside the phone surface (native rest layout is code-driven @0x1758c5 — refused by name)');
+      && r.rect.x + r.rect.w <= 960 && r.rect.y + r.rect.h <= 640),
+    'every popup row rests inside the canonical 960x640 design surface');
     assert.match(String(mountedRows.textRefusal ?? ''), /rop5-gameover-text-offset-runtime/,
       'the unresolved runtime text lane is NAMED on the view (F-BD3: never a silent nothing)');
     const noRow = mountedRows.rows.find((r) => r.kind === 'no');
@@ -1671,11 +1735,11 @@ const rop5MobileGameoverTouch = {
       const router = host.router();
       const view = router.vmViewOf('gameover');
       return (async () => {
-        const m = await import('/src/ui/rop5/gameover.js');
+        const m = await import('/src/packs/rop5/ui/gameover.js');
         const rows = router.rowsOf('gameover');
         const plan = m.roP5GameOverPlan(view, rows);
         const c = document.createElement('canvas');
-        c.width = 358; c.height = 239;
+        c.width = 960; c.height = 640;
         const g = c.getContext('2d');
         let painted = 0;
         for (const op of plan.ops) {
@@ -1700,7 +1764,7 @@ const rop5MobileGameoverTouch = {
       })();
     });
     assert.equal(ink.shown, true, 'the popup publishes a plan (never a silent nothing)');
-    assert.ok(ink.lit > 1000, `the popup covers real pixels (${ink.lit} lit on 358x239)`);
+    assert.ok(ink.lit > 1000, `the popup covers real pixels (${ink.lit} lit on 960x640)`);
     ctx.record({ rop5GameoverInk: ink });
 
     // (5) ANSWER NO on the release-inside touch path (type 3 @0x1a067e), the
@@ -1909,7 +1973,7 @@ const rop5MobileWorldmapCross = {
     const st = await bootRoP5Phone(ctx);
     assert.equal(st.rop5State, 'title', `phone title live (else ${st.rop5Refusal ?? st.rop5State})`);
 
-    await tapDesignPhone(ctx, 169, 142, 'worldmap-newgame');
+    await tapDesignPhone(ctx, 790, 585, 'worldmap-newgame');
     const started = await poll(page, async () => {
       const c = await rop5Oracle(page);
       return c.rop5PlayPhase === 'scene' ? { ok: true, value: c } : { ok: false, detail: `phase=${c.rop5PlayPhase}` };

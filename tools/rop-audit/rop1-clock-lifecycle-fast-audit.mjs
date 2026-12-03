@@ -19,7 +19,6 @@ import { stepNpcScene } from './rop1-npc-fast-audit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOTS = new Set();
 const sha = b => createHash('sha256').update(b).digest('hex');
-const plain = x => JSON.parse(JSON.stringify(x));
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export const HOST_NAMES = Object.freeze(['startTimer', 'stopTimer', 'pauseTimer', 'resumeTimer', 'shouldResumeTimer',
   'timerRemainingMs', 'timerStatusText', 'onAppHidden', 'onAppVisible', 'nextTickAnchor', 'frameLoop', 'tickTimer',

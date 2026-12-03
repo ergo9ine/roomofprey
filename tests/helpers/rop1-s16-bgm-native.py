@@ -11,6 +11,11 @@ sys.path[:0] = [str(ROOT / '.analysis/native-audit/deps'),
                 str(ROOT / '.analysis/rop1/unicorn-runtime')]
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
+import pathlib as _uc_pathlib, sys as _uc_sys
+_uc_audit = str(_uc_pathlib.Path(__file__).resolve().parents[2] / 'tools' / 'rop-audit')
+if _uc_audit not in _uc_sys.path:
+    _uc_sys.path.insert(0, _uc_audit)
+from uc_session import UcSession
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC
 
 
@@ -18,7 +23,7 @@ class Guest:
     def __init__(self):
         with zipfile.ZipFile(ROOT / 'roomofprey1_64bit_v6.apk') as apk:
             self.elf = ELFFile(io.BytesIO(apk.read('assets/guest/libroomofprey1.arm32')))
-        self.uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+        self.uc = UcSession(UC_ARCH_ARM, UC_MODE_ARM)
         self.uc.mem_map(0, 0x110000)
         self.uc.mem_map(0x200000, 0x200000)
         for segment in self.elf.iter_segments():

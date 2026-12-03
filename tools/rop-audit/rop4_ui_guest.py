@@ -19,6 +19,7 @@ SDKGraphics*, int, int, int, int, int)', gr, x, y, w, h, rgb).
 (Named rop4_ui_guest.py: other audit agents own rop4_guest.py / rop4_res_guest.py
 / rop4_text_guest.py; this host is the UI agent's.)
 """
+from pathlib import Path as _Path
 import io
 import json
 import os
@@ -27,6 +28,7 @@ import subprocess
 
 from elftools.elf.elffile import ELFFile
 from unicorn import Uc, UC_ARCH_ARM, UC_MODE_ARM, UC_HOOK_CODE
+from uc_session import UcSession
 from unicorn import arm_const as A
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -58,7 +60,7 @@ class Guest4:
     HEAP_SIZE = 0x3000000
 
     def __init__(self):
-        raw = open(BIN, 'rb').read()
+        raw = _Path(BIN).read_bytes()
         self.raw = raw
         elf = ELFFile(io.BytesIO(raw))
         self.syms = {}
@@ -81,7 +83,7 @@ class Guest4:
         self._sorted = sorted((v, d) for d, v in self.dsyms.items())
         loads = [s for s in elf.iter_segments() if s['p_type'] == 'PT_LOAD']
         top = max(s['p_vaddr'] + s['p_memsz'] for s in loads)
-        self.uc = uc = Uc(UC_ARCH_ARM, UC_MODE_ARM)
+        self.uc = uc = UcSession(UC_ARCH_ARM, UC_MODE_ARM)
         uc.mem_map(0, (top + 0xFFFF) & ~0xFFF)
         for seg in loads:
             uc.mem_write(seg['p_vaddr'], raw[seg['p_offset']:seg['p_offset'] + seg['p_filesz']])
@@ -123,7 +125,8 @@ class Guest4:
                 self.plt_names[a] = got_name[got]
             a += 12
         uc.hook_add(UC_HOOK_CODE, self._plt, begin=plt['sh_addr'], end=plt['sh_addr'] + plt['sh_size'] - 1)
-        man = json.load(open(MANIFEST, encoding='utf8'))
+        with open(MANIFEST, encoding='utf8') as _f:
+            man = json.load(_f)
         self.rec_by_name = {r['name']: r for r in man['records'] if r.get('name')}
         self.stubs = {}
         self.res_cache = {}
@@ -235,7 +238,7 @@ class Guest4:
         rec = self.rec_by_name[name]
         for f in os.listdir(RECORDS):
             if f.startswith('%04d-' % rec['index']):
-                data = open(os.path.join(RECORDS, f), 'rb').read()
+                data = _Path(os.path.join(RECORDS, f)).read_bytes()
                 self.res_cache[name] = data
                 return data
         raise FileNotFoundError(name)

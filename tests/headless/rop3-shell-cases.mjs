@@ -29,7 +29,7 @@
  *       -> rop3-shell2-pump-resync (same walk: delay journal + republish)
  */
 import assert from 'node:assert/strict';
-import { rop3MapImageDims } from '../../src/render/rop3/room.js';
+import { rop3MapImageDims } from '../../src/packs/rop3/render/room.js';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -39,22 +39,22 @@ import {
   readRoP3HostState, rop3AnswerWaitsUntil, rop3Goto, rop3IsIdle, rop3MainMenuStartPoint, rop3StartMenuRowPoint,
   rop3TapFrame, waitRoP3InGame, waitRoP3Title,
 } from './rop3-host-play.mjs';
-import { loadRoP3Scenario, spriteName } from '../../src/game/rop3/scenario.js';
-import { RoP3GameSession } from '../../src/game/rop3/vm-rop3.js';
-import { rop3MapViewRect } from '../../src/game/rop3/cursor3.js';
-import { parseSpriteRecord3 } from '../../src/render/rop3/sprite.js';
+import { loadRoP3Scenario, spriteName } from '../../src/packs/rop3/core/scenario.js';
+import { RoP3GameSession } from '../../src/packs/rop3/core/vm.js';
+import { rop3MapViewRect } from '../../src/packs/rop3/core/cursor.js';
+import { parseSpriteRecord3 } from '../../src/packs/rop3/render/sprite.js';
 import {
   encodeProfileSave, encodeRunSave, encodeItemSave, defaultProfileSave,
-} from '../../src/game/rop3/saves3.js';
+} from '../../src/packs/rop3/core/saves.js';
 import { ROP3_PACK } from '../../src/game/registry.js';
-import { loadTouchLayouts } from '../../src/resources/rop3/touch-layout.js';
-import { loadShellTexts } from '../../src/resources/rop3/texts.js';
-import { ROP3_MAINMENU_ROWS } from '../../src/render/rop3/mainmenu.js';
-import { hudZoneMap, ROP3_HUD_ACT_TO_KEY } from '../../src/render/rop3/hud.js';
+import { loadTouchLayouts } from '../../src/packs/rop3/resources/touch-layout.js';
+import { loadShellTexts } from '../../src/packs/rop3/resources/texts.js';
+import { ROP3_MAINMENU_ROWS } from '../../src/packs/rop3/render/mainmenu.js';
+import { hudZoneMap, ROP3_HUD_ACT_TO_KEY } from '../../src/packs/rop3/render/hud.js';
 import {
   loadRoP3Catalogs, getCharName, getKeywordSubect, getKeywordCategory, getMissionTitle,
   getTimeLineDsc, getEndTitle, getEndSection, getGoalPanel,
-} from '../../src/resources/rop3/catalogs3.js';
+} from '../../src/packs/rop3/resources/catalogs.js';
 
 const root = new URL('../..', import.meta.url);
 
@@ -277,7 +277,15 @@ async function escapeUntil(ctx, want, describe) {
   return poll(ctx.page, async () => {
     const st = await readShell(ctx.page);
     if (want(st)) return { ok: true, value: st };
-    await ctx.page.keyboard.press('Escape');
+    // Native KeywordMenu/TimeLine KeyPressed latches CLR (-16) for KeyProc on
+    // the next 50 ms frame while KeyReleased clears it immediately
+    // (P3-S12-R2-09 / P3-S06-R2-10), so hold Escape across a frame boundary.
+    await ctx.page.keyboard.down('Escape');
+    try {
+      await ctx.page.waitForTimeout(120);
+    } finally {
+      await ctx.page.keyboard.up('Escape');
+    }
     return { ok: false, detail: `leaf=${st.leaf} menu=${st.menu}` };
   }, { timeoutMs: 10000, intervalMs: 250, describe });
 }
@@ -310,12 +318,17 @@ async function continueSeeded(ctx, mapId, { label = 'rop3-shell2-continue', idle
   await waitTitlePhase(ctx, 'start', `${label}:start`);
   await rop3WaitStartReady(ctx.page);
   const sp = rop3StartMenuRowPoint(1); // 불러오기 (continue)
+  const preStart = await readRoP3HostState(page);
   await rop3TapFrame(ctx, sp.x, sp.y, `${label}:start-continue`, { touch: false });
+  if (preStart.titlePhase !== 'confirm') {
+    await page.waitForTimeout(160);
+    await rop3TapFrame(ctx, sp.x, sp.y, `${label}:start-continue-confirm`, { touch: false });
+  }
   const confirmed = await poll(page, async () => {
     const st = await readRoP3HostState(page);
     if (st.titlePhase === 'confirm') return { ok: true, value: st };
-    if (st.map !== null || (st.state !== null && st.state !== 'title')) return { ok: true, value: st };
-    return { ok: false, detail: `titlePhase=${st.titlePhase}` };
+    if (st.state !== null && st.state !== 'title') return { ok: true, value: st };
+    return { ok: false, detail: `titlePhase=${st.titlePhase} state=${st.state}` };
   }, { timeoutMs: 15000, intervalMs: 80, describe: `${label}: continue confirm` });
   if (confirmed.titlePhase === 'confirm') {
     await page.keyboard.press('Enter'); // 예
@@ -953,10 +966,11 @@ const shell2FrontNet = {
       const st = await readShell(page);
       return want(st) ? { ok: true, value: st } : { ok: false, detail: `front=${st.front} paint=${st.frontPaint} state=${st.netState} page=${st.netPage}` };
     }, { timeoutMs: 15000, intervalMs: 80, describe });
-    // Row 4 (community): move, then activate.
+    // Row 4 (community): move, then activate (>= 150ms spacing avoids frame-retention drop).
     const r4 = ROP3_MAINMENU_ROWS[4].rect;
     const cx4 = Math.round(r4.x + r4.w / 2); const cy4 = Math.round(r4.y + r4.h / 2);
     await rop3TapFrame(ctx, cx4, cy4, 'rop3-shell2-front-comm-move', { touch: false });
+    await page.waitForTimeout(160);
     await rop3TapFrame(ctx, cx4, cy4, 'rop3-shell2-front-comm', { touch: false });
     await waitShell((st) => st.front === 'comm' && st.frontPaint === 'comm:17', 'community hub paints on the settled sheet');
     await page.keyboard.press('Enter'); // ranking row
@@ -981,6 +995,7 @@ const shell2FrontNet = {
     const r2 = ROP3_MAINMENU_ROWS[2].rect;
     const cx2 = Math.round(r2.x + r2.w / 2); const cy2 = Math.round(r2.y + r2.h / 2);
     await rop3TapFrame(ctx, cx2, cy2, 'rop3-shell2-front-opt-move', { touch: false });
+    await page.waitForTimeout(160);
     await rop3TapFrame(ctx, cx2, cy2, 'rop3-shell2-front-opt', { touch: false });
     await waitShell((st) => st.titleLeaf === 'opt' && st.titleLeafPaint === 'opt:17', 'options sheet settles');
     for (let i = 0; i < 4; i += 1) await page.keyboard.press('ArrowDown');

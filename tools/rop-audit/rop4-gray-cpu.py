@@ -14,6 +14,7 @@ child); each child's palette is recorded as a sha256 (count, key, before, gray, 
 gate bytes ([map+0x64] / [map+0x11], -1 = the arm returns at @0xa973c / @0xaac8c) and whether a second Scene::LoadScene of the
 same scene finds the photo palette restored (a scene change reloads the images fresh).
 """
+from pathlib import Path as _Path
 import hashlib
 import json
 import os
@@ -119,8 +120,9 @@ def main():
         except Exception as e:  # noqa: BLE001
             out.append({'scene': sid, 'error': str(e)[:200]})
             w = None
-    json.dump({'source': {'binary': '.analysis/rop4/native/libroomofprey4.arm32', 'sha256': hashlib.sha256(open(BIN, 'rb').read()).hexdigest(),
-                          'generator': 'tools/rop-audit/rop4-gray-cpu.py'}, 'scenes': out}, open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump({'source': {'binary': '.analysis/rop4/native/libroomofprey4.arm32', 'sha256': hashlib.sha256(_Path(BIN).read_bytes()).hexdigest(),
+                              'generator': 'tools/rop-audit/rop4-gray-cpu.py'}, 'scenes': out}, _f, separators=(',', ':'))
     print(f'{len(out)} scenes -> {OUT}; errors', sum(1 for o in out if 'error' in o))
 
 

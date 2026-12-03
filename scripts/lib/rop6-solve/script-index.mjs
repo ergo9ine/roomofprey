@@ -31,9 +31,9 @@
  * quick-time and minigame ops for the stuck EXPLANATION only (hub 260's exit
  * hides behind a TabRush win); `closure` / `exits` are unchanged.
  */
-import { parseRoP6ScriptFileMap, mapRoP6FileOfBlock } from '../../../src/game/rop6/script.js';
-import { roP6QteSpec } from '../../../src/render/rop6/qte.js';
-import { roP6MinigameSpec } from '../../../src/render/rop6/minigame.js';
+import { parseRoP6ScriptFileMap, mapRoP6FileOfBlock } from '../../../src/packs/rop6/core/script.js';
+import { roP6QteSpec } from '../../../src/packs/rop6/core/minigames/qte.js';
+import { roP6MinigameSpec } from '../../../src/packs/rop6/core/minigames/minigame.js';
 
 const u16 = (s, o) => s[o] | (s[o + 1] << 8);
 const s16 = (s, o) => { const v = u16(s, o); return v > 32767 ? v - 65536 : v; };
@@ -55,7 +55,7 @@ export class ScriptIndex {
     this.fileMap = null;
     const one = chunks.get(1);
     if (one) {
-      try { this.fileMap = parseRoP6ScriptFileMap(one.stream.subarray(one.bank), { chunkIndex: 1 }); } catch { this.fileMap = null; }
+      try { this.fileMap = parseRoP6ScriptFileMap(one.stream.subarray(one.bank), { chunkIndex: 1 }); } catch { /* expected: invalid or missing filemap disables lookup */ this.fileMap = null; }
     }
   }
 
@@ -64,7 +64,7 @@ export class ScriptIndex {
     if (!this.fileMap) return null;
     const f = mapRoP6FileOfBlock(this.fileMap, id);
     if (f.file < 0) return null;
-    return f.shortcut ? 1 : f.file; // ids < 1000 live in chunk 1 (boot blocks)
+    return f.file + 1; // native file index (0..499) maps 1:1 to 1-based script000 chunks
   }
 
   _parse(chunk) {

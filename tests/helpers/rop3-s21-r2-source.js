@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
-const source = readFileSync(new URL('../../src/app.js', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../../src/packs/rop3/index.js', import.meta.url), 'utf8');
 const { parse } = createRequire(import.meta.resolve('eslint'))('espree');
 const tree = parse(source, { ecmaVersion: 'latest', sourceType: 'module', range: true });
 

@@ -197,8 +197,7 @@ async function driveToSelectTouch(ctx, { timeoutMs = 300000, intervalMs = 50, la
           noteMap(fresh.mapId);
           if (fresh.wait === 'select') break;
           if (fresh.wait !== 'popup' || `${fresh.mapId}:${fresh.funcId}:${popupIdentity(fresh.popup)}` !== identity) break;
-          await tapPopupControl(ctx, controls, label);
-          tapped = true;
+          tapped = (await tapPopupControl(ctx, controls, label)) !== null;
           break;
         }
         assert.fail(

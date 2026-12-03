@@ -165,10 +165,10 @@ export async function runPopupAudit(root, { measureSource = true } = {}) {
     'rop3-gauge-clock-fast-audit.mjs', 'rop3-static-render-fast-audit.mjs', 'rop2-primitive-fast-audit.mjs', 'rop2-minigame-fast-audit.mjs', 'source-fingerprint.mjs'].map((f) => resolve(HERE, f))];
   const hashes = files.map((f) => sha(readFileSync(f))), bytes = readFileSync(resolve(root, '.analysis/rop3/native/guest3.arm32')), c = readPopupContract(bytes);
   const art = loadOriginalArt(root, [POP_ART_PIN]), textBanks = POP_TEXT_PINS.map((p) => readPopupText(readFileSync(resolve(root, '.analysis/rop3/analysis/records', p.file)), p));
-  const linked = JSON.parse(readFileSync(resolve(root, 'public/assets3/linked-text.json'))), app = readFileSync(resolve(root, 'src/app.js'), 'utf8'), parser = extractPopupTextParser(app);
+  const linked = JSON.parse(readFileSync(resolve(root, 'public/assets3/linked-text.json'))), app = readFileSync(resolve(root, 'src/packs/rop3/index.js'), 'utf8'), parser = extractPopupTextParser(app);
   const selectedTexts = parser.parse(linked), load = (f) => import(pathToFileURL(resolve(root, f)).href);
-  const [rules, painter, artContract, session, registry, state] = await Promise.all(['src/game/rop3/minigames/index.js', 'src/render/rop3/minigame.js',
-    'src/game/rop3/minigames/contract.js', 'src/game/rop3/vm-rop3.js', 'src/game/registry.js', 'src/game/rop3/state3.js'].map(load));
+  const [rules, painter, artContract, session, registry, state] = await Promise.all(['src/packs/rop3/core/minigames/index.js', 'src/packs/rop3/render/minigame.js',
+    'src/packs/rop3/core/minigames/contract.js', 'src/packs/rop3/core/vm.js', 'src/game/registry.js', 'src/packs/rop3/core/state.js'].map(load));
   const checks = [], samples = [], traces = [], check = (id, scope) => {
     const r = { id, scope, cases: 0, mismatches: 0, samples: [] }; checks.push(r);
     return (expected, actual, input = {}) => { r.cases += 1; if (!same(expected, actual)) { r.mismatches += 1; if (r.samples.length < 2) r.samples.push({ input, expected, actual }); } };

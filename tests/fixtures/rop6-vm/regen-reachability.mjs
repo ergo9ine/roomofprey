@@ -70,10 +70,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decompressLzmaAlone } from '../../../src/game/rop5/lzma.js';
-import { parseRoP6ScriptFile, parseRoP6Script } from '../../../src/game/rop6/script.js';
-import { createRoP6Session, rop6ChunksFromDecode, ROP6_VM_SEAM_KINDS } from '../../../src/game/rop6/vm.js';
-import { ROP6_FRAME_PERIOD_MS } from '../../../src/game/rop6/stepper.js'; // [p6-VD] the 33 ms guest frame
+import { decompressLzmaAlone } from '../../../src/platform/primitives/lzma.js';
+import { parseRoP6ScriptFile, parseRoP6Script } from '../../../src/packs/rop6/core/script.js';
+import { createRoP6Session, rop6ChunksFromDecode, ROP6_VM_SEAM_KINDS } from '../../../src/packs/rop6/core/vm.js';
+import { ROP6_FRAME_PERIOD_MS } from '../../../src/packs/rop6/core/stepper.js'; // [p6-VD] the 33 ms guest frame
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../../..');

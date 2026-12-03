@@ -36,8 +36,10 @@ def parse_scene(b):
             'exactEof': c3 == len(b)}
 
 def main():
-    m = json.load(open('.analysis/rop4/assets/manifest.json', encoding='utf-8'))
-    det = json.load(open(OUT / 'images-census.json', encoding='utf-8'))['records']
+    with open('.analysis/rop4/assets/manifest.json', encoding='utf-8') as _f:
+        m = json.load(_f)
+    with open(OUT / 'images-census.json', encoding='utf-8') as _f:
+        det = json.load(_f)['records']
     ids = {}
     others = {}
     for r in m['records']:
@@ -103,7 +105,8 @@ def main():
            'idMin': min(ids), 'idMax': max(ids), 'idCount': len(ids),
            'gaps': sorted(set(range(min(ids), max(ids) + 1)) - set(ids)),
            'nonDfRecords': others, 'bands': band, 'ids': ids}
-    json.dump(out, open(OUT / 'id-map.json', 'w', encoding='utf-8'), indent=1)
+    with open(OUT / 'id-map.json', 'w', encoding='utf-8') as _f:
+        json.dump(out, _f, indent=1)
     cc = collections.Counter(e['class'] for e in ids.values())
     print('classes:', dict(cc))
     print('gaps:', out['gaps'])

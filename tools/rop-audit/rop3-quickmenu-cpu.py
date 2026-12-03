@@ -294,6 +294,7 @@ for a0 in (0, 1):
         opens.append({'fn': 'OnMsgOpen', 'args': [a0, 1], 'in': v, 'calls': log[:], 'out': state()})
 
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
-json.dump({'generator': 'tools/rop-audit/rop3-quickmenu-cpu.py', 'disasm': 'item%3==0 ? -1 : (item*7)%11',
-           'renders': renders, 'inputs': inputs, 'opens': opens}, open(OUT, 'w'), separators=(',', ':'))
+with open(OUT, 'w') as _f:
+    json.dump({'generator': 'tools/rop-audit/rop3-quickmenu-cpu.py', 'disasm': 'item%3==0 ? -1 : (item*7)%11',
+               'renders': renders, 'inputs': inputs, 'opens': opens}, _f, separators=(',', ':'))
 print(OUT, len(renders), 'renders', len(inputs), 'inputs', len(opens), 'opens')

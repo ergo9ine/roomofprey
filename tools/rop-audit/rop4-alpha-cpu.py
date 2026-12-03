@@ -102,7 +102,8 @@ def main(out):
                     break
             counted.append({'count': cnt, 'skipAt': skipAt, 'trace': tr})
     res = {'view': [275, 206], 'strings': [s.hex() for s in STRINGS], 'runs': runs, 'counted': counted}
-    json.dump(res, open(out, 'w'), separators=(',', ':'))
+    with open(out, 'w') as _f:
+        json.dump(res, _f, separators=(',', ':'))
     print('wrote', out, len(runs), 'runs', sum(len(r['trace']) for r in runs), 'frames')
 
 
@@ -128,7 +129,8 @@ def main_blend(out):
         px = [v for v in collections.Counter(g.fb_pixels()) if v != bg]
         rows.append([bg, a, px[0] if px else None, len(px)])
     g.call('_ZN5EFont8SetAlphaEh', g.efont, 0xff)
-    json.dump({'fore': 0xffffff, 'rows': rows}, open(out, 'w'), separators=(',', ':'))
+    with open(out, 'w') as _f:
+        json.dump({'fore': 0xffffff, 'rows': rows}, _f, separators=(',', ':'))
     print('wrote', out, len(rows))
 
 
@@ -173,7 +175,8 @@ def main_popup(out):
                     g.call('_ZN8EventMgr8DrawTextEP11SDKGraphics', em, g.gfx)
                     runs.append({'view': [mw, mh], 'ids': list(ids), 'posx': posx, 'act': act, 'cells': cells, 'draw': [list(x) for x in rec if x[0] != 'evtpopup'],
                                  'calls': [c[0] for c in g.calls[-6:]]})
-    json.dump({'strings': [x.hex() for x in strings], 'runs': runs}, open(out, 'w'), separators=(',', ':'))
+    with open(out, 'w') as _f:
+        json.dump({'strings': [x.hex() for x in strings], 'runs': runs}, _f, separators=(',', ':'))
     print('wrote', out, len(runs))
 
 

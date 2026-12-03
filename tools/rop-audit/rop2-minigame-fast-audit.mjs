@@ -167,10 +167,10 @@ export async function runFastAudit(root, { measureSource = true } = {}) {
   assert.deepEqual([...native.read(0x8644c, 8)], [40, 0, 34, 0, 30, 0, 54, 0]);
   const load = (path) => import(pathToFileURL(resolve(root, path)).href);
   const [rules, draw, scenario, latch] = await Promise.all([
-    load('src/game/rop2/minigames/index.js'), load('src/render/rop2/minigame.js'), load('src/game/rop2/scenario.js'),
-    load('src/ui/rop2/keylatch.js'),
+    load('src/packs/rop2/core/minigames/index.js'), load('src/packs/rop2/render/minigame.js'), load('src/packs/rop2/core/scenario.js'),
+    load('src/packs/rop2/ui/key-latch.js'),
   ]);
-  const host = extractMiniHost(readFileSync(resolve(root, 'src/app.js'), 'utf8'));
+  const host = extractMiniHost(readFileSync(resolve(root, 'src', 'packs', 'rop2', 'index.js'), 'utf8'));
   const ctx = (slot, roll = 1) => ({ answer: [2, 3].includes(slot) ? [1, 2, 3] : [1, 2, 3, 4], rng: (lo, hi) => Math.max(lo, Math.min(hi, roll)), nowMs: 0 });
   const start = (slot, roll = 1) => rules.stepMiniGame(rules.createMiniGame(slot, ctx(slot, roll)), -5).state;
   const checks = [];

@@ -65,12 +65,14 @@ def main():
     else:
         with zipfile.ZipFile(args.rop1) as archive:
             guest = Guest(archive.read("assets/guest/libroomofprey1.arm32"))
-    out = args.out.open("w", encoding="utf-8") if args.out else sys.stdout
-    for name in args.names:
-        guest.disasm(name, out)
     if args.out:
-        out.close()
+        with args.out.open("w", encoding="utf-8") as out:
+            for name in args.names:
+                guest.disasm(name, out)
         print(f"wrote {args.out}")
+    else:
+        for name in args.names:
+            guest.disasm(name, sys.stdout)
 
 
 if __name__ == "__main__":

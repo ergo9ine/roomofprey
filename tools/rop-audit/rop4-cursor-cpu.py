@@ -17,6 +17,7 @@ Stubbed BY SYMBOL (logged): Cursor::CheckObject (the hit scan is pinned by tests
 EventMgr::OnEventMsgOkKey / OnMsgMoveEdge / CanMoveMap, GameData::SetMissionSwitch. Recorded per step: the compared
 cursor cells, the callee log, the SP_DrawSprite calls and - for draws - the sha256 of the 400x240 surface.
 """
+from pathlib import Path as _Path
 import hashlib
 import json
 import os
@@ -189,8 +190,9 @@ def main():
         cases.append({'cam': {'b8': g.r8(cam + 0xb8), 'b9': g.r8(cam + 0xb9), 'vx': g.r16(cam + 0xa), 'vy': g.r16(cam + 0xc),
                               'cx': g.r16(cam + 0x16), 'cy': g.r16(cam + 0x18)},
                       'map': [sv7c, sv7e], 'canmask': bed.canmask, 'init': init, 'eff': eff, 'steps': steps})
-    json.dump({'source': {'binary': '.analysis/rop4/native/libroomofprey4.arm32', 'sha256': hashlib.sha256(open(BIN, 'rb').read()).hexdigest(),
-                          'generator': 'tools/rop-audit/rop4-cursor-cpu.py'}, 'cases': cases}, open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump({'source': {'binary': '.analysis/rop4/native/libroomofprey4.arm32', 'sha256': hashlib.sha256(_Path(BIN).read_bytes()).hexdigest(),
+                              'generator': 'tools/rop-audit/rop4-cursor-cpu.py'}, 'cases': cases}, _f, separators=(',', ':'))
     print(f'{len(cases)} cases -> {OUT}')
 
 

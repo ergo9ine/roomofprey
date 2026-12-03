@@ -24,6 +24,7 @@ and records the camera / cursor tuple (rop2-camera-moves-cpu.py FIELDS, with
 [camera+0x29] included) after every call, until the state has read 0 for two
 frames or CAP calls. UM_Random is stubbed to 0 (UM_Rand(lo, hi) = lo).
 """
+from pathlib import Path as _Path
 import hashlib
 import importlib.util
 import json
@@ -66,19 +67,20 @@ def main():
         for st in STATES:
             cases.append({'map': [w, h], 'state': st, 'frames': run(g, w, h, st)})
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    json.dump({
-        'source': {
-            'binary': '.analysis/rop2/native/assets/guest/libroomofprey2.arm32',
-            'sha256': hashlib.sha256(open(cm.BIN, 'rb').read()).hexdigest(),
-            'generator': 'tools/rop-audit/rop2-vm-residuals-cpu.py',
-            'routines': ['Map_initVar@0x5c334', 'Map_procCamera@0x60698', 'Cursor_moveCenter@0x311d0'],
-            'stubs': ['Cursor_checkMapEdge', 'Cursor_checkObject', 'GM_LoadImage', 'GM_DestroyImage',
-                      'MC_knlGetFreeMemory', 'SM_Vibrator', 'UM_Random=0', 'memcpy', 'memset'],
-            'cap': CAP,
-        },
-        'fields': cm.FIELDS,
-        'cases': cases,
-    }, open(OUT, 'w'), separators=(',', ':'))
+    with open(OUT, 'w') as _f:
+        json.dump({
+            'source': {
+                'binary': '.analysis/rop2/native/assets/guest/libroomofprey2.arm32',
+                'sha256': hashlib.sha256(_Path(cm.BIN).read_bytes()).hexdigest(),
+                'generator': 'tools/rop-audit/rop2-vm-residuals-cpu.py',
+                'routines': ['Map_initVar@0x5c334', 'Map_procCamera@0x60698', 'Cursor_moveCenter@0x311d0'],
+                'stubs': ['Cursor_checkMapEdge', 'Cursor_checkObject', 'GM_LoadImage', 'GM_DestroyImage',
+                          'MC_knlGetFreeMemory', 'SM_Vibrator', 'UM_Random=0', 'memcpy', 'memset'],
+                'cap': CAP,
+            },
+            'fields': cm.FIELDS,
+            'cases': cases,
+        }, _f, separators=(',', ':'))
     print(f'{len(cases)} carried-state cases -> {OUT}')
 
 

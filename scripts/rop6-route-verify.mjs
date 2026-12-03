@@ -118,7 +118,11 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { createRoP6SlmResolver, ROP6_SLM_DIR } from '../src/render/rop6/field.js'; // [p6-ID] the ONE map-id -> slm record resolver
+import { createRoP6SlmResolver, ROP6_SLM_DIR } from '../src/packs/rop6/render/field.js'; // [p6-ID] the ONE map-id -> slm record resolver
+import { createRoP6TickClock } from '../src/packs/rop6/core/stepper.js';
+import { createSolveEnv } from './lib/rop6-solve/env.mjs';
+import { executePlan } from './lib/rop6-solve/plan.mjs';
+import { playQteWin, playMinigameWin } from './lib/rop6-solve/hands.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -148,6 +152,27 @@ export const ROP6_ROUTE = Object.freeze([
   ...ROP6_ARMS.map((a) => ({ kind: 'arm', head: a.arm, ending: a.ending })),
   ...ROP6_ENDINGS.map((e) => ({ kind: 'ending', head: e })),
 ]);
+export const ROP6_UNREACHABLE_ENDINGS = Object.freeze([
+  Object.freeze({
+    id: 390002,
+    episode: 5,
+    reason: 'unreferenced-cut-draft-of-395002',
+    shippedOp72Callers: 0,
+    shippedScriptCallers: 0,
+    backdropOnlyOp73: Object.freeze([129005, 393007]),
+    headVerified: true,
+  }),
+]);
+export const ROP6_ENDING_CLIMB_SPECS = Object.freeze([
+  Object.freeze({ id: 30006, episode: 0, row: 111, head: 1049, mode: 'player', planKind: 'ep0-serial0-12' }),
+  Object.freeze({ id: 68012, episode: 1, row: 52, head: 1030, mode: 'player', planKind: 'ep1-s30' }),
+  Object.freeze({ id: 112150, episode: 2, row: 166, head: 1064, mode: 'player', planKind: 'ep2-climax' }),
+  Object.freeze({ id: 224003, episode: 3, row: 190, head: 1074, mode: 'player', planKind: 'ep3-climax' }),
+  Object.freeze({ id: 311003, episode: 4, row: 231, head: 1089, mode: 'player', planKind: 'ep4-climax' }),
+  Object.freeze({ id: 393010, episode: 5, row: 265, head: 1102, mode: 'player', planKind: 'ep5-revolver-4', bullets: 4 }),
+  Object.freeze({ id: 394004, episode: 5, row: 265, head: 1102, mode: 'player', planKind: 'ep5-revolver-2', bullets: 2 }),
+  Object.freeze({ id: 395002, episode: 5, row: null, head: 322000, mode: 'bridge-clear-all', planKind: 'ep5-secret-bridge' }),
+]);
 
 /** Fresh flag store per walk (boot.gameSwitch is shared by the boot object; the
  *  loop's session mutates it, so every route walks on its own clone-shaped gs). */
@@ -176,7 +201,7 @@ function readSlmRecord(mapNo) {
 }
 
 /** LCG per walk, never a pinned constant (trap #5 — vm.js rop6MakeLcg). */
-export { rop6MakeLcg as makeRng } from '../src/game/rop6/vm.js';
+export { rop6MakeLcg as makeRng } from '../src/packs/rop6/core/vm.js';
 
 /**
  * Classify a walk stop into the census's taxonomy. Accepts the loop's
@@ -208,11 +233,11 @@ const fnv = (bytes) => {
 
 /** Boot once per worker: decode script000 + parse tables (the loop's only deps). */
 export async function buildDeps() {
-  const bootMod = await import('../src/game/rop6/boot.js');
-  const { rop6MakeLcg } = await import('../src/game/rop6/vm.js');
-  const { createRoP6GameSwitch } = await import('../src/game/rop6/save.js');
-  const boot = await bootMod.createRoP6Boot({ fetchJson, fetchBytes, surface: SURFACE });
-  return { boot, createRoP6PlayLoop: bootMod.createRoP6PlayLoop, rop6MakeLcg, createRoP6GameSwitch };
+  const bootMod = await import('../src/packs/rop6/core/boot.js');
+  const { rop6MakeLcg } = await import('../src/packs/rop6/core/vm.js');
+  const { createRoP6GameSwitch } = await import('../src/packs/rop6/core/save.js');
+  const solveEnv = await createSolveEnv({ assets6: ASSETS6, surface: SURFACE });
+  return { boot: solveEnv.boot, solveEnv, createRoP6PlayLoop: bootMod.createRoP6PlayLoop, rop6MakeLcg, createRoP6GameSwitch };
 }
 
 /**
@@ -511,6 +536,31 @@ export function restoreGameSwitch(createFn, snap) {
   return gs;
 }
 
+/** Drive the PG6-30 Timing QTE lose leg: wait for 9-cut appear (phase 1), tap outside window, hold 30 frames. */
+function driveTimingQteLose({ loop, tapAt, qteLive, innerTick, afterVerdictTry }) {
+  for (let i = 0; i < 60 && qteLive(); i += 1) {
+    const q = loop.verdictState().qte;
+    if (!q || q.state.phase === 1) break;
+    innerTick();
+  }
+  if (qteLive()) tapAt(0, 0);
+  for (let i = 0; i < 60 && qteLive(); i += 1) innerTick();
+  return afterVerdictTry(() => !qteLive(), 'qte');
+}
+
+/** Drive the PG6-30 Timing QTE win leg: wait for phase 1 && inWindow, tap, hold 30 frames. */
+function driveTimingQteWin({ loop, tapAt, qteLive, innerTick, afterVerdictTry }) {
+  for (let i = 0; i < 500; i += 1) {
+    const q = loop.verdictState().qte;
+    if (!q || (q.state.phase === 1 && q.state.inWindow)) break;
+    innerTick();
+  }
+  const q = loop.verdictState().qte;
+  if (q && q.state.phase === 1 && q.state.inWindow) tapAt(0, 0);
+  for (let i = 0; i < 60 && qteLive(); i += 1) innerTick();
+  return afterVerdictTry(() => !qteLive(), 'qte');
+}
+
 export function walkRoute(deps, {
   head = 1010,
   policy = [],
@@ -786,25 +836,15 @@ export function walkRoute(deps, {
       return afterVerdictTry(() => !qteLive(), 'qte');
     }
     if (kind === 'timing') {
-      // The marker oscillates; a PRESS verdicts at once against the window the last frame showed (P6-TQ:
-      // THEATER __ResultCheck @0x1fbc9c reads the down edge before the marker moves) — in-window -> WIN u32@16,
-      // outside -> LOSE u32@20, both legs release. Digit 0 waits for the window the MODEL reports
-      // (state.inWindow, inclusive); digit 1 presses at once (pos 0 — outside every shipped window). The press is
-      // position-free. Never press -> never judges (the timing element has no time limit: budget +8 = 0, @0x1fc1c8).
+      // The marker oscillates after the 9-cut appear phase (PG6-30, phase 0 -> 1); a PRESS verdicts against
+      // the window the last frame showed (P6-TQ: THEATER __ResultCheck @0x1fbc9c reads the down edge before the
+      // marker moves) and enters the 30-frame ResultCommon hold (phase 2 WIN u32@16 / phase 3 LOSE u32@20,
+      // @0x1fc2a4). Digit 0 waits for phase === 1 && inWindow; digit 1 waits for phase === 1 (pos 0 — outside
+      // every shipped window) and presses. The press is position-free; never press -> never judges (@0x1fc1c8).
       const opt = pick(2, loop.block);
-      if (opt === 1) {
-        tapAt(0, 0);
-        if (qteLive()) tapAt(0, 0); // the appear tick may eat the first press — the marker never moves during appear, so the retry judges the same pos
-        return afterVerdictTry(() => !qteLive(), 'qte');
-      }
-      for (let i = 0; i < 500; i += 1) {
-        innerTick();
-        const q = loop.verdictState().qte;
-        if (!q || q.state.inWindow) break;
-      }
-      const q = loop.verdictState().qte;
-      if (q && q.state.inWindow) tapAt(0, 0);
-      return afterVerdictTry(() => !qteLive(), 'qte');
+      return opt === 1
+        ? driveTimingQteLose({ loop, tapAt, qteLive, innerTick, afterVerdictTry })
+        : driveTimingQteWin({ loop, tapAt, qteLive, innerTick, afterVerdictTry });
     }
     return `stop:qte-unjudged:${kind}`;
   };
@@ -827,6 +867,15 @@ export function walkRoute(deps, {
     verbTrace.push({ kind: 'talent', opt, status: r.status, scp: r.scp ?? null });
     return r.status === 'answered';
   };
+  const cancelMinigameWithOutro = (game) => {
+    const intro = game === 'keypad' ? 2 : (game === 'passDecode' ? 11 : 0);
+    for (let i = 0; i < intro && loop.verdictState().minigame; i += 1) loop.minigameInput('tick');
+    loop.minigameInput('cancel');
+    if (game === 'keypad' || game === 'passDecode') {
+      for (let i = 0; i < 11 && loop.verdictState().minigame; i += 1) loop.minigameInput('tick');
+    }
+    return afterVerdictTry(() => loop.verdictState().minigame === null, 'minigame');
+  };
   const doMinigame = () => {
     const v = loop.verdictState().minigame;
     if (!v) return 'stop:minigame-no-model';
@@ -836,8 +885,7 @@ export function walkRoute(deps, {
     // model's compare decides — inputs only, never a harness win (trap #4). A
     // game the MODEL refuses (bad cylinder-set idx @0x1a2ab6 / dial SetDead
     // @0x1a71b4 — both unshipped) stays a NAMED stop, never a crash.
-    if (game === 'lockpick' && v.refused) return 'stop:minigame-refused:lockpick';
-    if (game === 'dialLock' && v.refused) return 'stop:minigame-refused:dialLock';
+    if ((game === 'lockpick' || game === 'dialLock') && v.refused) return `stop:minigame-refused:${game}`;
     if (game === 'jigsaw') return 'stop:minigame-unjudged:jigsaw'; // op226 ships 0 commands — never armed
     if (game === 'lockpick') {
       const opt = pick(2, loop.block); // 0 = the careful win, 1 = the careless touch — both are legal players
@@ -857,19 +905,10 @@ export function walkRoute(deps, {
     // outro (@0x1ff296 keypad / @0x1fce46 passDecode).
     if ((game === 'keypad' || game === 'passDecode') && v.refused) {
       pick(1, loop.block);
-      loop.minigameInput('cancel');
-      for (let i = 0; i < 11 && loop.verdictState().minigame; i += 1) loop.minigameInput('tick');
-      return afterVerdictTry(() => loop.verdictState().minigame === null, 'minigame');
+      return cancelMinigameWithOutro(game);
     }
     const solveFirst = game === 'rollNumber' || game === 'keypad' || game === 'passDecode' ? 2 : 1; // [0 = solve, 1 = cancel]
-    const opt = pick(solveFirst, loop.block);
-    if (opt === 1) {
-      loop.minigameInput('cancel');
-      if (game === 'keypad' || game === 'passDecode') {
-        for (let i = 0; i < 11 && loop.verdictState().minigame; i += 1) loop.minigameInput('tick');
-      }
-      return afterVerdictTry(() => loop.verdictState().minigame === null, 'minigame');
-    }
+    if (pick(solveFirst, loop.block) === 1) return cancelMinigameWithOutro(game);
     if (game === 'keypad') {
       // type the model's OWN key digit-by-digit + ENTER + 71 ticks — the
       // model's compare decides, not the walk (driveKeypadWin, AW §9.9).
@@ -1300,11 +1339,332 @@ export function enumeratePolicies(depth, width = 3) {
  */
 const UNJUDGED_STOP = /^(qte-unjudged|minigame-unjudged|verdict-inert|qte-no-model|minigame-no-model|talent-no-model)/;
 
+const ENDING_PLAN_CACHE = new Map();
+const ENDING_ACTION_PLANS = Object.freeze({
+  'ep2-climax': Object.freeze([{ a: 'choice', row: 0 }, { a: 'tap', uid: 5 }]),
+  'ep3-climax': Object.freeze([
+    { a: 'pass', item: 163, char: 1 }, { a: 'pass', item: 171, char: 0 },
+    { a: 'merge', x: 164, y: 166 }, { a: 'choice', row: 0 },
+    { a: 'merge', x: 165, y: 167 }, { a: 'choice', row: 1 },
+    { a: 'merge', x: 168, y: 169 }, { a: 'merge', x: 171, y: 170 },
+    { a: 'choice', row: 1 }, { a: 'merge', x: 172, y: 170 },
+    { a: 'choice', row: 0 }, { a: 'merge', x: 173, y: 170 },
+    { a: 'choice', row: 2 }, { a: 'pass', item: 175, char: 0 },
+    { a: 'choice', row: 0 }, { a: 'choice', row: 0 }, { a: 'choice', row: 2 },
+  ]),
+  'ep4-climax': Object.freeze([{ a: 'menu', mode: 2 }]),
+  'ep5-secret-bridge': Object.freeze([]),
+});
+
+function itemPassScriptOf(tables, item) {
+  const s11 = tables?.sheets?.SET_11;
+  if (!s11 || item < 0 || item >= s11.count) return -1;
+  const v = new DataView(s11.rows.buffer, s11.rows.byteOffset + item * s11.stride, s11.stride).getUint32(0xc, true);
+  return v === 0xffffffff ? -1 : v;
+}
+
+function loadEndingPlan(planKind) {
+  if (ENDING_PLAN_CACHE.has(planKind)) return ENDING_PLAN_CACHE.get(planKind);
+  const libDir = path.join(root, 'tests', 'headless', 'lib');
+  let plan = null;
+  if (planKind === 'ep0-serial0-12') {
+    const s0 = JSON.parse(fs.readFileSync(path.join(libDir, 'rop6-newgame-serial0.plan.json'), 'utf8')).plan;
+    const s12 = JSON.parse(fs.readFileSync(path.join(libDir, 'rop6-newgame-serial12.plan.json'), 'utf8')).plan;
+    const steps0 = s0.steps.map((s, idx) => (idx >= 1231 && s.a === 'tap' && s.uid === 2 && s.expect?.map === 20 ? { ...s, uid: 5 } : s));
+    plan = { dsl: '1.1', start: s0.start, steps: [...steps0, ...s12.steps] };
+  } else if (planKind === 'ep1-s30') {
+    const lad = JSON.parse(fs.readFileSync(path.join(libDir, 'rop6-ladder-samples.plan.json'), 'utf8'));
+    const sample = lad.samples.find((s) => s.serial === 30 && s.row === 52);
+    plan = sample?.plan ?? null;
+  }
+  ENDING_PLAN_CACHE.set(planKind, plan);
+  return plan;
+}
+
+function createEndingLoop(solveEnv, rngSeed, { bridgeClearAll = false } = {}) {
+  const gs = solveEnv.freshGameSwitch();
+  if (bridgeClearAll) gs.setChallengeGrade(22, 2); // Theater bridge `clear all` write #12 (@0x1e0f7c)
+  const loop = createRoP6PlayLoopOf(solveEnv, gs, rngSeed);
+  return { gs, loop };
+}
+
+function createRoP6PlayLoopOf(solveEnv, gs, rngSeed) {
+  return solveEnv._createLoop({
+    boot: { chunks: solveEnv.chunks, gameSwitch: gs, entry: solveEnv.boot.entry, ctx2dOf: () => null },
+    tables: solveEnv.tables,
+    surface: SURFACE,
+    storage: memStorage(),
+    rng: solveEnv._makeLcg(rngSeed >>> 0),
+    now: createRoP6TickClock().now,
+    sprites: solveEnv.sprites,
+    talentUi: true,
+    qteGeomFor: (spec) => (spec.kind === 'rush' || spec.kind === 'release' || spec.kind === 'timing'
+      ? { surfaceW: 1280, surfaceH: 768, radius: 144, widgetH: 288 } : null),
+  });
+}
+
+function tickEndingOnce(loop, solveEnv, acc) {
+  const r = loop.tick();
+  acc.frames += 1;
+  for (const e of loop.events()) {
+    if (e.k === 'print' && HANGUL(e.text)) acc.lines += 1;
+    if (e.k === 'chapter-clear') acc.clears += 1;
+  }
+  if (r.holdField !== undefined && r.holdField !== null) {
+    const b = solveEnv.slmBytes(r.holdField);
+    if (b) {
+      solveEnv.ensureSprites(b);
+      loop.preloadFieldBytes(b, r.holdField);
+    }
+  }
+  return r;
+}
+
+function drainEndingLoop(loop, solveEnv, acc, { stopOnChoice = false, allowTimerBit = null, gs = null, maxTicks = 8000 } = {}) {
+  const tickFn = () => tickEndingOnce(loop, solveEnv, acc);
+  for (let i = 0; i < maxTicks; i += 1) {
+    const r = tickFn();
+    const w = loop.waits();
+    if (w.includes('text')) { loop.advanceText(); acc.taps += 1; continue; }
+    if (w.includes('itempop')) { loop.closePopup(); acc.taps += 1; continue; }
+    if (w.includes('printpopup')) { loop.resolvePrintPopup(); acc.taps += 1; continue; }
+    if (w.includes('choice')) {
+      if (stopOnChoice) return { status: 'choice' };
+      loop.answerChoice(0);
+      acc.taps += 1;
+      acc.choices += 1;
+      continue;
+    }
+    if (r.status === 'seam' && r.refusal?.name === 'seam:wait:qte') { playQteWin(loop, tickFn); acc.taps += 1; continue; }
+    if (r.status === 'seam' && r.refusal?.name === 'seam:wait:minigame') { playMinigameWin(loop, { scratch: solveEnv.scratchGeometry() }); acc.taps += 1; continue; }
+    if (r.status === 'done' || r.status === 'idle') {
+      if (allowTimerBit !== null && gs && gs.getSwitchEvent(allowTimerBit) !== 0) {
+        loop.timerHudDraw();
+        continue;
+      }
+      return { status: r.status };
+    }
+    if (r.status === 'refused') return { status: 'refused', refusal: r.refusal };
+  }
+  return { status: 'frame-cap' };
+}
+
+function collectCrossMetrics(loop, targetEnding) {
+  const pathLog = loop.crossState().path;
+  const visited = new Set();
+  const verdictsEarned = { qte: 0, talent: 0, minigame: 0 };
+  const verdictTrail = [];
+  let ending = null;
+  for (const entry of pathLog) {
+    const m = /:(-?\d+)$/.exec(entry);
+    const blk = m ? (Number(m[1]) | 0) : null;
+    if (blk !== null && blk >= 1000) visited.add(blk);
+    if (blk === targetEnding) ending = targetEnding;
+    if (entry.startsWith('verdict:')) {
+      verdictTrail.push(entry);
+      if (entry.startsWith('verdict:qte:')) verdictsEarned.qte += 1;
+      else if (entry.startsWith('verdict:talent:')) verdictsEarned.talent += 1;
+      else if (entry.startsWith('verdict:minigame:')) verdictsEarned.minigame += 1;
+    }
+  }
+  const executed = loop.executedBlocks();
+  if (ending === null && executed.includes(targetEnding)) {
+    ending = targetEnding;
+    visited.add(targetEnding);
+  }
+  return { pathLog, visited, verdictsEarned, verdictTrail, ending };
+}
+
+function summarizeEndingWalk(spec, loop, acc, failStop = null) {
+  const { pathLog, visited, verdictsEarned, verdictTrail, ending } = collectCrossMetrics(loop, spec.id);
+  const cs = loop.crossState();
+  const stop = failStop ?? (ending !== null ? `ending:${ending}` : 'ending-missed');
+  return {
+    kind: 'ending-climb',
+    mode: spec.mode,
+    episode: spec.episode,
+    row: spec.row,
+    head: spec.head,
+    stop,
+    detail: `block:${loop.block}`,
+    ending,
+    cleared: ROP6_CLEAR_ENDINGS.includes(ending ?? -1) && acc.clears > 0,
+    clears: acc.clears,
+    silentMisses: 0,
+    menuSteps: spec.row !== null ? 1 : 0,
+    menuFires: spec.row !== null ? [`${spec.row}>${spec.head}`] : [],
+    hubSteps: spec.row === null ? 1 : 0,
+    hubFires: spec.row === null ? [`epi${spec.episode}>hub322`] : [],
+    menuCloses: acc.menuCloses,
+    menuListed: [],
+    prefix: null,
+    lastFieldTap: null,
+    lastCloseFire: null,
+    carriedLocks: [],
+    steerHits: {},
+    verbTrace: [],
+    fireTail: [...visited].slice(-40),
+    executedTail: loop.executedBlocks().slice(-16),
+    verdictsEarned,
+    verdictTrail,
+    blocks: visited.size,
+    blockSet: [...visited].sort((a, b) => a - b),
+    lines: acc.lines,
+    taps: acc.taps,
+    choices: acc.choices,
+    frames: acc.frames,
+    chases: cs.chases,
+    crosses: cs.crosses,
+    pathHead: pathLog.slice(0, 6),
+    pathTail: pathLog.slice(-8),
+    finalBlock: loop.block,
+  };
+}
+
+function runPlanEndingRoute(solveEnv, spec, rngSeed) {
+  const plan = loadEndingPlan(spec.planKind);
+  if (!plan) return { kind: 'ending-climb', mode: spec.mode, row: spec.row, head: spec.head, stop: 'plan-missing', detail: spec.planKind, ending: null, blocks: 0, blockSet: [], verdictsEarned: { qte: 0, talent: 0, minigame: 0 } };
+  const startState = { setup: [{ startEpisode: { epiNum: spec.episode, goalIdx: spec.row } }, { loadField: 0 }, { mapFirst: true }], seed: rngSeed };
+  const ex = executePlan(solveEnv, startState, plan, { stopAtFirstFailure: true });
+  const acc = {
+    frames: ex.sim.ticks,
+    lines: plan.steps.filter((s) => s.a === 'advance').length,
+    taps: ex.stepsRun,
+    choices: plan.steps.filter((s) => s.a === 'choice').length,
+    clears: ex.sim.cleared,
+    menuCloses: plan.steps.filter((s) => s.a === 'menu' && s.mode === 2).length,
+  };
+  if (!ex.ok) return summarizeEndingWalk(spec, ex.sim.loop, acc, `plan-failed:${ex.failures[0]?.why ?? 'unknown'}`);
+  drainEndingLoop(ex.sim.loop, solveEnv, acc, { stopOnChoice: false });
+  return summarizeEndingWalk(spec, ex.sim.loop, acc);
+}
+
+function applyEndingAction(loop, solveEnv, acc, step) {
+  if (step.a === 'choice') {
+    loop.answerChoice(step.row);
+    acc.taps += 1;
+    acc.choices += 1;
+    return null;
+  }
+  if (step.a === 'tap') {
+    const r = loop.fieldTap({ objectId: step.uid });
+    acc.taps += 1;
+    return r.refusal ? `tap-refused:${step.uid}` : null;
+  }
+  if (step.a === 'menu') {
+    const o = loop.openIngameMenu(step.mode ?? 2);
+    const c = o.armed ? loop.closeIngameMenu() : null;
+    acc.taps += 1;
+    if (!c || c.fired === null || c.fired === undefined) return 'menu-fires-nothing';
+    acc.menuCloses += 1;
+    return null;
+  }
+  if (step.a === 'pass') {
+    const slot = loop.itemState().slots.lastIndexOf(step.item);
+    if (slot < 0) return `pass-not-held:${step.item}`;
+    const ps = itemPassScriptOf(solveEnv.tables, step.item);
+    loop.invenPass(slot, ps, step.char);
+    acc.taps += 1;
+    return null;
+  }
+  if (step.a === 'merge') {
+    const slots = loop.itemState().slots;
+    const i = slots.indexOf(step.x);
+    const j = step.x === step.y ? slots.indexOf(step.y, i + 1) : slots.indexOf(step.y);
+    if (i < 0 || j < 0) return `merge-not-held:${step.x}+${step.y}`;
+    const m = loop.invenMerge(i, j);
+    if (m.popup?.itempop) loop.invenMergePopClose();
+    acc.taps += 1;
+    return null;
+  }
+  return `unknown-action:${step.a}`;
+}
+
+function runActionEndingRoute(solveEnv, spec, rngSeed) {
+  const { loop } = createEndingLoop(solveEnv, rngSeed, { bridgeClearAll: spec.mode === 'bridge-clear-all' });
+  const acc = { frames: 0, lines: 0, taps: 1, choices: 0, clears: 0, menuCloses: 0 };
+  if (spec.row !== null) {
+    loop.startEpisode({ epiNum: spec.episode, goalIdx: spec.row });
+    loop.loadFieldBytes(solveEnv.slmBytes(0), 0);
+  } else {
+    const se = loop.startEpisode({ epiNum: spec.episode, goalIdx: -1 });
+    const hb = solveEnv.slmBytes(se.hubMap);
+    if (hb) { solveEnv.ensureSprites(hb); loop.loadFieldBytes(hb, se.hubMap); }
+  }
+  loop.mapFirstScript();
+  const steps = ENDING_ACTION_PLANS[spec.planKind] ?? [];
+  drainEndingLoop(loop, solveEnv, acc, { stopOnChoice: steps.length > 0 });
+  for (let i = 0; i < steps.length; i += 1) {
+    const err = applyEndingAction(loop, solveEnv, acc, steps[i]);
+    if (err) return summarizeEndingWalk(spec, loop, acc, err);
+    drainEndingLoop(loop, solveEnv, acc, { stopOnChoice: i + 1 < steps.length && steps[i + 1].a === 'choice' });
+  }
+  return summarizeEndingWalk(spec, loop, acc);
+}
+
+function runEp5RevolverRoute(solveEnv, spec, rngSeed) {
+  const { gs, loop } = createEndingLoop(solveEnv, rngSeed);
+  const acc = { frames: 0, lines: 0, taps: 1, choices: 0, clears: 0, menuCloses: 0 };
+  loop.startEpisode({ epiNum: 5, goalIdx: 265 });
+  loop.loadFieldBytes(solveEnv.slmBytes(0), 0);
+  loop.mapFirstScript();
+  // Map 378 op218 stealth timer: EventTimer starts paused until timerHudDraw() runs on quiet ticks (@0x1af7a2).
+  drainEndingLoop(loop, solveEnv, acc, { allowTimerBit: 3026, gs });
+  loop.fieldTap({ objectId: 7 }); acc.taps += 1;
+  drainEndingLoop(loop, solveEnv, acc, { allowTimerBit: 3026, gs });
+  for (let b = 0; b < spec.bullets; b += 1) {
+    loop.fieldTap({ objectId: 2 + b }); acc.taps += 1;
+    drainEndingLoop(loop, solveEnv, acc, { allowTimerBit: 3026, gs });
+  }
+  let rev = 240;
+  for (let b = 0; b < spec.bullets; b += 1) {
+    const err = applyEndingAction(loop, solveEnv, acc, { a: 'merge', x: 239, y: rev });
+    if (err) return summarizeEndingWalk(spec, loop, acc, err);
+    drainEndingLoop(loop, solveEnv, acc, { allowTimerBit: 3026, gs });
+    rev += 1;
+  }
+  const passErr = applyEndingAction(loop, solveEnv, acc, { a: 'pass', item: rev, char: 0 });
+  if (passErr) return summarizeEndingWalk(spec, loop, acc, passErr);
+  drainEndingLoop(loop, solveEnv, acc, { stopOnChoice: false });
+  for (let round = 0; round < 20; round += 1) {
+    const hit = loop.crossState().path.some((p) => p.endsWith(`:${spec.id}`));
+    if (hit) break;
+    const mo = loop.openIngameMenu(2);
+    if (mo.armed) {
+      loop.closeIngameMenu();
+      acc.taps += 1;
+      acc.menuCloses += 1;
+      drainEndingLoop(loop, solveEnv, acc, { stopOnChoice: false });
+      continue;
+    }
+    const objs = loop.fieldState().objects;
+    if (!objs.length) break;
+    loop.fieldTap({ objectId: objs[0].uid });
+    acc.taps += 1;
+    drainEndingLoop(loop, solveEnv, acc, { stopOnChoice: false });
+  }
+  return summarizeEndingWalk(spec, loop, acc);
+}
+
+/** Drive ONE player ending route through real public `createRoP6PlayLoop` inputs (0 verdict cheats). */
+export function walkEndingClimbRoute(deps, specOrId, { rngSeed = null } = {}) {
+  const spec = typeof specOrId === 'object' ? specOrId : ROP6_ENDING_CLIMB_SPECS.find((s) => s.id === specOrId);
+  if (!spec) throw new Error(`unknown ending climb spec: ${specOrId}`);
+  const solveEnv = deps.solveEnv;
+  solveEnv._createLoop = deps.createRoP6PlayLoop;
+  solveEnv._makeLcg = deps.rop6MakeLcg;
+  const seed = (rngSeed ?? (0x2f6e2b1 + spec.id)) >>> 0;
+  if (spec.planKind === 'ep0-serial0-12' || spec.planKind === 'ep1-s30') return runPlanEndingRoute(solveEnv, spec, seed);
+  if (spec.planKind === 'ep5-revolver-4' || spec.planKind === 'ep5-revolver-2') return runEp5RevolverRoute(solveEnv, spec, seed);
+  return runActionEndingRoute(solveEnv, spec, seed);
+}
+
 /** Drive the escalation ON MAIN THREAD and record every segment's inputs:
- *  a segment depends only on its skip lists, never on the previous walk's
- *  mutable state (each walk builds a fresh loop + gameSwitch clone-shape), so
- *  the recorded segment list can be re-walked SHARDED for the second count. */
-export function runClimb(deps, { head = 1010, maxSkips = 400, rngSeed = null, retapOnCycle = true, listingGate = true, steer = null } = {}) {
+ *  a segment depends only on its skip lists (or ending-climb spec), never on
+ *  the previous walk's mutable state (each walk builds a fresh loop +
+ *  gameSwitch), so the recorded segment list can be re-walked SHARDED for the
+ *  second count. */
+export function runClimb(deps, { head = 1010, maxSkips = 400, rngSeed = null, retapOnCycle = true, listingGate = true, steer = null, includeEndingRoutes = true } = {}) {
   const seed = rngSeed ?? 0x2f6e2b1 + head;
   const fieldSkips = new Set();
   const closeSkips = new Set();
@@ -1314,7 +1674,7 @@ export function runClimb(deps, { head = 1010, maxSkips = 400, rngSeed = null, re
   const results = [];
   const segments = [];
   for (let n = 0; n <= maxSkips + 12; n += 1) {
-    const segment = { head, policy: [], rngSeed: seed, retapOnCycle, listingGate, steer: steerPairs, fieldSkips: [...fieldSkips].sort(), closeSkips: [...closeSkips].sort((a, b) => a - b), endingSkips: [...endingSkips].sort() };
+    const segment = { jobKind: 'walk', head, policy: [], rngSeed: seed, retapOnCycle, listingGate, steer: steerPairs, fieldSkips: [...fieldSkips].sort(), closeSkips: [...closeSkips].sort((a, b) => a - b), endingSkips: [...endingSkips].sort() };
     segments.push(segment);
     const r = walkRoute(deps, { ...segment, steer: new Map(segment.steer), fieldSkips: new Set(segment.fieldSkips), closeSkips: new Set(segment.closeSkips), endingSkips: new Set(segment.endingSkips) });
     results.push({ ...r, fieldSkipsSize: segment.fieldSkips.length, closeSkipsSize: segment.closeSkips.length, endingSkipsSize: segment.endingSkips.length });
@@ -1322,6 +1682,14 @@ export function runClimb(deps, { head = 1010, maxSkips = 400, rngSeed = null, re
     if (UNJUDGED_STOP.test(r.stop) && r.lastFieldTap && !fieldSkips.has(r.lastFieldTap.key)) { fieldSkips.add(r.lastFieldTap.key); continue; }
     if (UNJUDGED_STOP.test(r.stop) && r.lastCloseFire && !closeSkips.has(r.lastCloseFire.key)) { closeSkips.add(r.lastCloseFire.key); continue; }
     break; // terminal stop, or an escalation that would add nothing new
+  }
+  if (listingGate && includeEndingRoutes && head === 1010) {
+    for (const spec of ROP6_ENDING_CLIMB_SPECS) {
+      const seg = { jobKind: 'ending-climb', specId: spec.id, head: spec.head, rngSeed: (seed + spec.id) >>> 0, fieldSkips: [], closeSkips: [], endingSkips: [] };
+      segments.push(seg);
+      const r = walkEndingClimbRoute(deps, spec, { rngSeed: seg.rngSeed });
+      results.push({ ...r, fieldSkipsSize: 0, closeSkipsSize: 0, endingSkipsSize: 0 });
+    }
   }
   return { ...collectClimb(head, results), fieldSkips: [...fieldSkips].sort(), closeSkips: [...closeSkips].sort((a, b) => a - b), endingSkips: [...endingSkips].sort(), segments, results };
 }
@@ -1332,32 +1700,50 @@ export function runClimb(deps, { head = 1010, maxSkips = 400, rngSeed = null, re
  *  measurement, not a construction. */
 export async function runClimbSharded(climb, { workers = 8 } = {}) {
   const rep = await runSweepJobs(climb.segments, workers);
-  const results = rep.results.map((r, i) => ({ ...r, fieldSkipsSize: climb.segments[i].fieldSkips.length, closeSkipsSize: (climb.segments[i].closeSkips ?? []).length, endingSkipsSize: climb.segments[i].endingSkips.length }));
+  const results = rep.results.map((r, i) => ({ ...r, fieldSkipsSize: (climb.segments[i].fieldSkips ?? []).length, closeSkipsSize: (climb.segments[i].closeSkips ?? []).length, endingSkipsSize: (climb.segments[i].endingSkips ?? []).length }));
   return { ...collectClimb(climb.head, results), ms: rep.wallMs, workers: rep.workers, results };
 }
 
 export function collectClimb(head, results) {
   const endings = [];
   const steps = [];
-  let final = null;
+  const listing = results[0] ?? null;
+  let final = listing;
   for (const r of results) {
-    final = r;
-    steps.push({ stop: r.stop, detail: r.detail, blocks: r.blocks, menuSteps: r.menuSteps, hubSteps: r.hubSteps ?? 0 });
+    if (r.kind !== 'ending-climb') final = r;
+    steps.push({ stop: r.stop, detail: r.detail, blocks: r.blocks, menuSteps: r.menuSteps ?? 0, hubSteps: r.hubSteps ?? 0, mode: r.mode ?? 'listing' });
     if (r.stop.startsWith('ending:') && r.ending != null) {
       endings.push({
-        id: r.ending, cleared: ROP6_CLEAR_ENDINGS.includes(r.ending) && r.clears >= 1,
-        blocks: r.blocks, lines: r.lines, taps: r.taps, frames: r.frames,
-        menuSteps: r.menuSteps, hubSteps: r.hubSteps ?? 0, menuCloses: r.menuCloses ?? 0,
+        id: r.ending,
+        mode: r.mode ?? 'player',
+        row: r.row ?? null,
+        bridgeClearAll: r.mode === 'bridge-clear-all',
+        cleared: ROP6_CLEAR_ENDINGS.includes(r.ending) && r.clears >= 1,
+        blocks: r.blocks,
+        lines: r.lines,
+        taps: r.taps,
+        frames: r.frames,
+        menuSteps: r.menuSteps ?? 0,
+        hubSteps: r.hubSteps ?? 0,
+        menuCloses: r.menuCloses ?? 0,
         skips: (r.fieldSkipsSize ?? 0),
         verdictsEarned: { ...r.verdictsEarned },
       });
-      continue; // play PAST this ending on the next segment
     }
-    if (UNJUDGED_STOP.test(r.stop) && r.lastFieldTap) continue; // the escalation would skip this object
-    if (UNJUDGED_STOP.test(r.stop) && r.lastCloseFire) continue; // the escalation would decline this close
-    break; // terminal: no escalation applies
   }
-  return { head, endings, walks: results.length, stops: steps, final };
+  const playerEndings = endings.filter((e) => !e.bridgeClearAll);
+  const bridgeEndings = endings.filter((e) => e.bridgeClearAll);
+  return {
+    head,
+    endings,
+    playerEndings,
+    bridgeEndings,
+    unreachableEndings: ROP6_UNREACHABLE_ENDINGS,
+    walks: results.length,
+    stops: steps,
+    listing,
+    final,
+  };
 }
 
 /**
@@ -1436,21 +1822,23 @@ if (!isMainThread && workerData?.kind === 'rop6-route-verify') {
   const deps = await buildDeps();
   const out = workerData.jobs.map((job) => {
     const t0 = process.hrtime.bigint();
-    const r = walkRoute(deps, {
-      head: job.head,
-      policy: job.policy,
-      rngSeed: job.rngSeed ?? 0x2f6e2b1 + job.head,
-      retapOnCycle: job.retapOnCycle ?? false,
-      menuWrap: job.menuWrap ?? false,
-      listingGate: job.listingGate ?? true, // the PLAYER climb is gated; positional rides opt-in
-      steer: job.steer ? new Map(job.steer) : null, // block-routed overrides ride the worker too
-      fieldSkips: job.fieldSkips ? new Set(job.fieldSkips) : null, // climb segments ride the worker too
-      closeSkips: job.closeSkips ? new Set(job.closeSkips) : null,
-      endingSkips: job.endingSkips ? new Set(job.endingSkips) : null,
-      startRow: job.startRow ?? null, // positional rows ride the worker too (H-BB1)
-      singleRow: job.singleRow ?? false,
-      carriedSnapshot: job.carriedSnapshot ?? null,
-    });
+    const r = job.jobKind === 'ending-climb'
+      ? walkEndingClimbRoute(deps, job.specId, { rngSeed: job.rngSeed })
+      : walkRoute(deps, {
+        head: job.head,
+        policy: job.policy,
+        rngSeed: job.rngSeed ?? 0x2f6e2b1 + job.head,
+        retapOnCycle: job.retapOnCycle ?? false,
+        menuWrap: job.menuWrap ?? false,
+        listingGate: job.listingGate ?? true, // the PLAYER climb is gated; positional rides opt-in
+        steer: job.steer ? new Map(job.steer) : null, // block-routed overrides ride the worker too
+        fieldSkips: job.fieldSkips ? new Set(job.fieldSkips) : null, // climb segments ride the worker too
+        closeSkips: job.closeSkips ? new Set(job.closeSkips) : null,
+        endingSkips: job.endingSkips ? new Set(job.endingSkips) : null,
+        startRow: job.startRow ?? null, // positional rows ride the worker too (H-BB1)
+        singleRow: job.singleRow ?? false,
+        carriedSnapshot: job.carriedSnapshot ?? null,
+      });
     return { jobIdx: job.jobIdx ?? null, policy: job.policy, startRow: job.startRow ?? null, ms: Number((process.hrtime.bigint() - t0) / 1000000n), ...r };
   });
   parentPort.postMessage(out);
@@ -1561,9 +1949,10 @@ if (isMainThread && process.argv[1] && path.resolve(process.argv[1]).endsWith('r
       const mainMs = Date.now() - t0;
       console.log('mode: PLAYER (listing-gated TRUE arms + FALSE-arm hubs)');
       const show = (tag, c) => {
-        console.log(`${tag}: walks=${c.walks} endings=${JSON.stringify(c.endings.map((e) => e.id))}`);
-        for (const e of c.endings) console.log(`  ending ${e.id} cleared=${e.cleared} blocks=${e.blocks} lines=${e.lines} taps=${e.taps} frames=${e.frames} menu=${e.menuSteps} hubs=${e.hubSteps} closes=${e.menuCloses} skips=${e.skips} verdicts=${JSON.stringify(e.verdictsEarned)}`);
-        console.log(`  final: ${c.final?.stop}${c.final?.detail ? ` (${c.final.detail})` : ''} blocks=${c.final?.blocks} menu=${c.final?.menuSteps} hubs=${c.final?.hubSteps} closes=${c.final?.menuCloses} skips=${climb.fieldSkips.length}`);
+        console.log(`${tag}: walks=${c.walks} playerEndings=${c.playerEndings.length}/7 bridgeEndings=${c.bridgeEndings.length}/1 unreachable=${c.unreachableEndings.length} endings=${JSON.stringify(c.endings.map((e) => e.id))}`);
+        for (const e of c.endings) console.log(`  ending ${e.id} mode=${e.mode} row=${e.row ?? 'hub'} cleared=${e.cleared} blocks=${e.blocks} lines=${e.lines} taps=${e.taps} frames=${e.frames} menu=${e.menuSteps} hubs=${e.hubSteps} closes=${e.menuCloses} verdicts=${JSON.stringify(e.verdictsEarned)}`);
+        for (const u of c.unreachableEndings) console.log(`  unreachable ${u.id} reason=${u.reason} shippedOp72=${u.shippedOp72Callers} headVerified=${u.headVerified}`);
+        console.log(`  listing: ${c.final?.stop}${c.final?.detail ? ` (${c.final.detail})` : ''} blocks=${c.final?.blocks} menu=${c.final?.menuSteps} hubs=${c.final?.hubSteps} closes=${c.final?.menuCloses} skips=${climb.fieldSkips.length}`);
         console.log(`  menuFires: ${JSON.stringify(c.final?.menuFires)} hubs: ${JSON.stringify(c.final?.hubFires)}`);
       };
       show('main   ', climb);
@@ -1572,12 +1961,22 @@ if (isMainThread && process.argv[1] && path.resolve(process.argv[1]).endsWith('r
         const c2 = await runClimbSharded(climb, { workers: Number(flag('--workers', 8)) || undefined });
         show('sharded', c2);
         const same = c2.endings.length === climb.endings.length
-          && c2.endings.every((e, i) => e.id === climb.endings[i].id && e.blocks === climb.endings[i].blocks && e.stop0 === undefined)
+          && c2.endings.every((e, i) => e.id === climb.endings[i].id && e.blocks === climb.endings[i].blocks && e.mode === climb.endings[i].mode)
           && c2.results.every((r, i) => r.stop === climb.results[i].stop && r.blocks === climb.results[i].blocks && JSON.stringify(r.blockSet) === JSON.stringify(climb.results[i].blockSet));
         mismatch = same ? null : 'SEGMENT RESULTS DIVERGE';
         console.log(`sharded agreement: ${same ? 'EXACT per-segment (stop/blocks/blockSet)' : 'DIVERGED'} in ${c2.ms} ms on ${c2.workers} workers`);
       }
-      console.log(JSON.stringify({ ms: mainMs, mismatch, endingsReached: climb.endings.map((e) => e.id), stops: climb.stops, fieldSkips: climb.fieldSkips, closeSkips: climb.closeSkips }, null, 2));
+      console.log(JSON.stringify({
+        ms: mainMs,
+        mismatch,
+        playerEndingsReached: climb.playerEndings.map((e) => e.id),
+        bridgeEndingsReached: climb.bridgeEndings.map((e) => e.id),
+        endingsReached: climb.endings.map((e) => e.id),
+        unreachableEndings: climb.unreachableEndings,
+        stops: climb.stops,
+        fieldSkips: climb.fieldSkips,
+        closeSkips: climb.closeSkips,
+      }, null, 2));
     }
   } else if (argv.includes('--anchor')) {
     const t0 = Date.now();

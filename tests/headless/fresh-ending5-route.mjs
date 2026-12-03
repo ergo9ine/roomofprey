@@ -49,13 +49,13 @@ import {
   checkpointShot,
   clickWorld,
   eventBit,
-  inventoryNames,
   inventoryTypes,
   needSnapshot,
   poll,
   snapshotIdle,
   statusText,
   switch2bit,
+  waitForInventoryNames,
 } from './helpers.mjs';
 import {
   armItemUse,
@@ -618,10 +618,14 @@ function assertBanks(snap, expEvents, expKeywords, expQuest, label) {
   }
 }
 
-/** Assert panel names match expected types in order (real UI proof). */
+/** Assert panel names match expected types in order (real UI proof).
+ * The evidence panel is remounted from the host's last painted snapshot, so
+ * a just-consumed item can still be visible for one frame after the VM
+ * snapshot already shows it gone (attempt-01 fe5-162). Bounded-wait for the
+ * rendered mirror instead of reading it once; this observes the same real
+ * DOM, only after its next paint, and never writes state. */
 async function assertInventoryNames(page, expectedTypes, label) {
-  const names = await inventoryNames(page);
-  assert.deepEqual(names, expectedTypes.map((t) => ITEM_NAMES[t]), `${label}: panel names`);
+  await waitForInventoryNames(page, expectedTypes.map((t) => ITEM_NAMES[t]), `${label}: panel names`);
 }
 
 /** Observed inventory slot of an item type (fresh after compaction). */

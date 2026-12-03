@@ -13,7 +13,7 @@
    "strategy": "iw1",
    "expanded": 4,
    "evals": 19,
-   "seconds": 0.13,
+   "seconds": 0.18,
    "macro": [
     {
      "k": "qte",
@@ -40,7 +40,7 @@
    "strategy": "iw1",
    "expanded": 5,
    "evals": 9,
-   "seconds": 0.14,
+   "seconds": 0.22,
    "macro": [
     {
      "k": "choice",
@@ -71,7 +71,7 @@
    "strategy": "iw2",
    "expanded": 186,
    "evals": 2058,
-   "seconds": 1.62,
+   "seconds": 2.29,
    "macro": [
     {
      "k": "tap",
@@ -116,7 +116,7 @@
    "strategy": "iw1",
    "expanded": 18,
    "evals": 131,
-   "seconds": 0.22,
+   "seconds": 0.31,
    "macro": [
     {
      "k": "tap",
@@ -181,7 +181,7 @@
    "strategy": "iw1",
    "expanded": 18,
    "evals": 148,
-   "seconds": 0.2,
+   "seconds": 0.24,
    "macro": [
     {
      "k": "tap",
@@ -221,12 +221,12 @@
    "solved": true,
    "verified": true,
    "actions": 11,
-   "steps": 47,
+   "steps": 46,
    "arrival": 10,
    "strategy": "iw2",
    "expanded": 237,
    "evals": 5253,
-   "seconds": 10.17,
+   "seconds": 9.88,
    "macro": [
     {
      "k": "tap",

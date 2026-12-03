@@ -54,9 +54,11 @@ def main():
     doc = {'format': 'roomofprey4-ui-strings-v1', 'generator': 'tools/rop-audit/rop4-ui-strings-cpu.py',
            'chunks': counts, 'strings': table}
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    json.dump(doc, open(OUT, 'w'), separators=(',', ':'), ensure_ascii=False)
+    with open(OUT, 'w') as _f:
+        json.dump(doc, _f, separators=(',', ':'), ensure_ascii=False)
     sha = hashlib.sha256(json.dumps(table, separators=(',', ':')).encode()).hexdigest()
-    json.dump({'chunks': counts, 'total': len(table), 'sha256': sha}, open(CENSUS, 'w'), indent=1)
+    with open(CENSUS, 'w') as _f:
+        json.dump({'chunks': counts, 'total': len(table), 'sha256': sha}, _f, indent=1)
     print(len(table), 'strings,', nch, 'chunks ->', OUT, os.path.getsize(OUT))
 
 

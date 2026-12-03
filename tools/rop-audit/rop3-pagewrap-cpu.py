@@ -46,5 +46,6 @@ for getter, n, w in JOBS:
         lc = s16(g.call('HF_GetLineCount', p + 1, ln + 1, w) & 0xffff)
         out.append({'getter': getter, 'id': i, 'w': w, 'len': ln, 'next': g.r8(p + 1 + ln), 'spans': spans, 'lc': lc})
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
-json.dump({'source': 'HF_GetByteLenPrintable @0x63138 / HF_GetLineCount @0x63250 on guest3.arm32', 'cases': out}, open(OUT, 'w'), separators=(',', ':'))
+with open(OUT, 'w') as _f:
+    json.dump({'source': 'HF_GetByteLenPrintable @0x63138 / HF_GetLineCount @0x63250 on guest3.arm32', 'cases': out}, _f, separators=(',', ':'))
 print('wrote', OUT, len(out))

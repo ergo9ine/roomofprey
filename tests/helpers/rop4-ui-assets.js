@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { parseRoP4SpriteDef } from '../../src/render/rop4/spritedef.js';
-import { parseRoP4UiData } from '../../src/render/rop4/uidata.js';
-import { createUiSpriteBank } from '../../src/render/rop4/uisprite.js';
+import { parseRoP4SpriteDef } from '../../src/packs/rop4/render/spritedef.js';
+import { parseRoP4UiData } from '../../src/packs/rop4/render/uidata.js';
+import { createUiSpriteBank } from '../../src/packs/rop4/render/uisprite.js';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const A4 = path.join(ROOT, 'public', 'assets4');

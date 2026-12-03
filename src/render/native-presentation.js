@@ -1,6 +1,6 @@
 /** Original RGB565 texture presentation, separate from working raster pixels. */
 import { attachRop1Display } from './rop1-display.js';
-import { rop1NearestPresenterFor, rop2NearestPresenterFor } from './rop1-nearest.js';
+import { rop1NearestPresenterFor, rop2NearestPresenterFor } from '../platform/adapters/nearest-presenter.js';
 
 const surfaces = new WeakMap();
 const redBlue = Uint8Array.from({ length: 256 }, (_, value) => Math.round((value >> 3) * 255 / 31));

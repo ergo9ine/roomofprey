@@ -262,7 +262,8 @@ for page, fn in (('snd', 'OptSndMenu_OnMsgOpen'), ('grp', 'OptGrpMenu_OnMsgOpen'
             opens.append({'page': page, 'arg': arg, 'inGame': 0, 'sel': sel, 'out': state(page), 'calls': log[:]})
 
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
-json.dump({'generator': 'tools/rop-audit/rop3-optmenu-cpu.py', 'renders': renders, 'inputs': inputs, 'opens': opens},
-          open(OUT, 'w'), indent=None, separators=(',', ':'))
+with open(OUT, 'w') as _f:
+    json.dump({'generator': 'tools/rop-audit/rop3-optmenu-cpu.py', 'renders': renders, 'inputs': inputs, 'opens': opens},
+              _f, indent=None, separators=(',', ':'))
 print(OUT, len(renders), 'renders', len(inputs), 'inputs', len(opens), 'opens')
 

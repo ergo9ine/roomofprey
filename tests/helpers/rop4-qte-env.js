@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { Mem } from '../../src/game/rop4/minigame4/mem.js';
-import { createUmRand } from '../../src/game/rop4/umrand4.js';
+import { Mem } from '../../src/packs/rop4/core/minigames/memory.js';
+import { createUmRand } from '../../src/packs/rop4/core/rng.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const QTE_FIXTURES = path.join(here, '..', 'fixtures', 'rop4-parity-qte');

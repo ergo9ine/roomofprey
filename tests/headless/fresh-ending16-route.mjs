@@ -11,20 +11,16 @@
  * map 33 with the exact visible `엔딩16 [눈부신 하늘]` sighting and profile
  * `[2,0,0]` -> `[2,0,1]` (bit 16 = byte 2 mask 1).
  *
- * Terminal site (model-verified): M33/F2 byte 117 op54[16], game-over kind 2
- * (the true-ending credits roll). The route stops at the typed gameover-2
- * boundary on map 33 (never acknowledges past it before evidence capture)
- * and proves ending 16 with boundary `credits` and the gameover readback,
- * exactly as the runner ending-evidence contract allows. No title-return
- * observation: kind-2 completion semantics differ from the GO3 chains, so
- * the GO3 title-destination helpers below stay unused by this route.
+ * Terminal site (model-verified): M33/F2 byte 117 op54[16]. The route
+ * observes the visible Kind 2 gameover and its successful paint before
+ * following the automatic transition into the credits. It observes the
+ * roll, centered end card and final fade, then verifies the retained
+ * credits receipt and persisted ending at the native MAIN menu.
  *
  * Steps 1..173 are action-identical to the browser-proven ending12 steps, so
- * their world points are reused verbatim from fresh-ending12-data.mjs
- * (notably map 7 event 8 -> (337.4,147.6), event 5 -> (147.8,137.8)); steps
- * 174..210,212..290 keep the model points behind the stall-accepting
- * ensureInteriorViewport camera nudge (copied verbatim from
- * fresh-ending6-route.mjs). Every late item step passes
+ * their world points start from fresh-ending12-data.mjs. The right-hand
+ * map 7 door uses a point inside its native bounds at full scroll.
+ * Later points use the camera nudge before each click. Each late item step passes
  * slotIndexOf(step.inv, id) as the slot hint (duplicate `칩` names).
  *
  * Rules honored here: node assert + Playwright page API via existing helpers
@@ -39,6 +35,7 @@
 
 import assert from 'node:assert/strict';
 import {
+  canvasLitPixels,
   checkpointShot,
   clickWorld,
   eventBit,
@@ -46,7 +43,6 @@ import {
   needSnapshot,
   poll,
   snapshotIdle,
-  snapKey,
   statusText,
   switch2bit,
 } from './helpers.mjs';
@@ -54,6 +50,7 @@ import {
   armItemUse,
   awaitMinigameClose,
   awaitTerminalGameoverKindUi,
+  breakWallMini0,
   chooseExactOption,
   clearUseViaEscape,
   clickPopupControl,
@@ -71,6 +68,7 @@ import {
   investigateWorldLegal,
   investigateWorldToSelect,
   isTerminalGameoverKindReady,
+  isTerminalReceiptCurrent,
   minigameConfirm,
   minigameText,
   noteTerminalSighting,
@@ -82,6 +80,7 @@ import {
 import { CHARACTERS, ITEM_NAMES } from './routes-data.mjs';
 import { ENDING16_NEW_STEPS, ENDING16_PREFIX_ACTIONS } from './fresh-ending16-data.mjs';
 import { APPROVED_CHOICE_LABEL_CORRECTIONS } from '../../src/game/vm.js';
+import { PHASE2_THRESHOLD, SCREEN_CENTER_Y } from '../../src/ui/native-credits.js';
 
 /** Declared approved label corrections (APPROVED_CHOICE_LABEL_CORRECTIONS in src/game/vm.js): shipped -> served; labels without a declared correction stay verbatim. */
 function servedChoiceLabels(mapId, shippedLabels) {
@@ -282,7 +281,6 @@ export const ENDING16_PROFILE_FORMAT = 'roomofprey-profile-v1';
 export const ENDING16_PROFILE_VERSION = 1;
 export const ENDING16_PROFILE_OPTIONS = 5;
 export const ENDING16_PROFILE_ENDINGS = 3;
-export const ENDING16_FINAL_NATIVE_STATE = 9;
 
 export function isEnding16TitleDestination(state) {
   if (!state || typeof state !== 'object') return false;
@@ -312,139 +310,140 @@ export function isEnding16OptionsPreserved(beforeOptions, afterOptions) {
   return beforeOptions.every((v, i) => v === afterOptions[i]);
 }
 
+export const ENDING16_TERMINAL_STEPS = Object.freeze([
+  'fresh-ending16-terminal-gameover2-ending16',
+  'fresh-ending16-credits-roll',
+  'fresh-ending16-credits-end-card',
+  'fresh-ending16-credits-fade',
+  'fresh-ending16-credits-return-main',
+]);
+
 export async function readEnding16CompletionSeam(page) {
   return page.evaluate(() => {
+    const isShown = (el) => {
+      if (!el || el.hidden) return false;
+      const style = getComputedStyle(el);
+      if (style.display === 'none' || style.visibility === 'hidden') return false;
+      const rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0;
+    };
+    const parse = (node) => {
+      try {
+        return node ? JSON.parse(node.textContent) : null;
+      } catch {
+        return null;
+      }
+    };
     const status = document.getElementById('status')?.textContent ?? null;
     const controls = [...(document.querySelector('div[data-native-title-menu]')
-      ?.querySelectorAll('button[data-control]') ?? [])].map((b) => b.getAttribute('data-control'));
+      ?.querySelectorAll('button[data-control]') ?? [])]
+      .filter(isShown)
+      .map((button) => button.getAttribute('data-control'));
     const root = document.getElementById('inspector');
     const firstPre = root?.querySelector('pre');
-    const inspectorFull = firstPre ? firstPre.innerText : (root?.innerText ?? '');
-    let receipts = null;
-    try {
-      const receiptsPre = root?.querySelector('pre[data-terminal-receipts]');
-      receipts = receiptsPre ? JSON.parse(receiptsPre.textContent) : null;
-    } catch {
-      receipts = null;
-    }
-    let identity = null;
-    let identityPresent = false;
-    try {
-      const identityPre = root?.querySelector('pre[data-terminal-identity]');
-      if (identityPre) {
-        identityPresent = true;
-        identity = JSON.parse(identityPre.textContent);
-      }
-    } catch {
-      identity = null;
-    }
-    return { status, controls, inspectorFull, receipts, identity, identityPresent };
+    const receiptPre = root?.querySelector('pre[data-terminal-receipts]');
+    const identityPre = root?.querySelector('pre[data-terminal-identity]');
+    return {
+      status,
+      controls,
+      canvasVisible: isShown(document.getElementById('game')),
+      inspectorFull: firstPre ? firstPre.innerText : (root?.innerText ?? ''),
+      snapshot: parse(root?.querySelector('pre:not([data-terminal-receipts]):not([data-terminal-identity])')),
+      receipts: parse(receiptPre),
+      identity: parse(identityPre),
+      identityPresent: Boolean(identityPre),
+    };
   });
 }
 
-export function isEnding16CompletionRetained(seam, anchor) {
-  if (!seam || typeof seam !== 'object') return false;
-  if (!isEnding16TitleDestination(seam)) return false;
-  if (!anchor || typeof anchor !== 'object') return false;
-  if (!Array.isArray(seam.receipts) || seam.receipts.length === 0) return false;
-  const latest = seam.receipts[seam.receipts.length - 1];
-  if (!latest || typeof latest !== 'object') return false;
-  if (latest.family !== 'gameover' || latest.kind !== 3 || latest.mapId !== ENDING16_TERMINAL_MAP) return false;
-  if (latest.wait !== 'gameover') return false;
-  if (!latest.pending || latest.pending.type !== 'gameover' || latest.pending.id !== 3) return false;
-  if (latest.sessionToken !== anchor.sessionToken) return false;
-  if (latest.request !== anchor.request) return false;
-  if (latest.occurrence !== anchor.occurrence) return false;
-  if (latest.nativeState !== ENDING16_FINAL_NATIVE_STATE) return false;
-  for (const key of ['revision', 'generation', 'paintSerial']) {
-    if (!Number.isInteger(latest[key]) || latest[key] < 1) return false;
+function latestReceipt(seam) {
+  return Array.isArray(seam?.receipts) ? seam.receipts.at(-1) ?? null : null;
+}
+
+/** Validate a credits paint against its current identity and the preceding Kind 2 presentation. */
+export function isEnding16CreditsFrame(seam, gameover) {
+  if (seam?.canvasVisible !== true) return false;
+  const snapshot = seam.snapshot;
+  if (snapshot?.mapId !== ENDING16_TERMINAL_MAP || snapshot.wait !== 'credits') return false;
+  if (snapshot.pendingRequest?.type !== 'credits' || snapshot.pendingRequest.gameOverId !== 2) return false;
+  const identity = seam.identity;
+  if (identity?.family !== 'credits' || identity.mapId !== ENDING16_TERMINAL_MAP) return false;
+  const receipt = latestReceipt(seam);
+  return isTerminalReceiptCurrent(receipt, identity)
+    && gameover?.family === 'gameover' && gameover.kind === 2 && gameover.mapId === ENDING16_TERMINAL_MAP
+    && receipt.sessionToken === gameover.sessionToken
+    && receipt.request === gameover.request
+    && receipt.occurrence === gameover.occurrence + 1
+    && receipt.paintedAt >= gameover.paintedAt;
+}
+
+/** The observed fade must advance through its last painted frame before MAIN appears. */
+export function isEnding16CompletionRetained(seam, fade) {
+  if (!isEnding16TitleDestination(seam) || seam.canvasVisible !== true) return false;
+  if (seam.identityPresent !== false || seam.snapshot !== null) return false;
+  const identity = fade?.identity;
+  if (identity?.family !== 'credits' || identity.mapId !== ENDING16_TERMINAL_MAP
+    || identity.phase !== 2 || identity.y !== SCREEN_CENTER_Y
+    || !Number.isInteger(identity.counter) || identity.counter < 1 || identity.counter >= PHASE2_THRESHOLD) {
+    return false;
   }
-  if (typeof latest.paintedAt !== 'number' || !Number.isFinite(latest.paintedAt) || latest.paintedAt <= 0) return false;
-  if (!Number.isInteger(anchor.revision) || anchor.revision < 0) return false;
-  if (!Number.isInteger(anchor.generation) || anchor.generation < 0) return false;
-  if (!Number.isInteger(anchor.paintSerial) || anchor.paintSerial < 1) return false;
-  if (typeof anchor.paintedAt !== 'number' || !Number.isFinite(anchor.paintedAt) || anchor.paintedAt <= 0) return false;
-  if (latest.revision < anchor.revision) return false;
-  if (latest.generation < anchor.generation) return false;
-  if (latest.paintSerial < anchor.paintSerial) return false;
-  if (latest.paintedAt < anchor.paintedAt) return false;
-  if (seam.identityPresent !== false) return false;
-  return true;
+  const fadeReceipt = latestReceipt(fade);
+  if (!isTerminalReceiptCurrent(fadeReceipt, identity)) return false;
+  const remaining = PHASE2_THRESHOLD - identity.counter;
+  const finalReceipt = latestReceipt(seam);
+  return isTerminalReceiptCurrent(finalReceipt, {
+    ...identity,
+    revision: identity.revision + remaining,
+    generation: identity.generation + remaining,
+    paintSerial: identity.paintSerial + remaining,
+  }) && finalReceipt.paintedAt >= fadeReceipt.paintedAt;
 }
 
-export function latestEnding16CompletionReceipt(seam) {
-  if (!seam || typeof seam !== 'object') return null;
-  if (!Array.isArray(seam.receipts) || seam.receipts.length === 0) return null;
-  const latest = seam.receipts[seam.receipts.length - 1];
-  return latest && typeof latest === 'object' ? latest : null;
-}
-
-/**
- * Derive the verbatim CURRENT final readback from the title-destination
- * seam: the retained GO3 site text spanning the `"mapId": 26` and
- * `"kind": 3` markers in the currently observed inspector text (the exact
- * text the unchanged runner re-reads at cleanup). This is a non-announced
- * hook: it never comes from the #status sentence (the pack-1 title return
- * writes none) nor from the early `"wait": "gameover"` paint readback,
- * which is preserved separately and never reused here. Throws unless the
- * destination is the native MAIN title and the retained receipt site is
- * present.
- */
+/** Read back the exact retained credits receipt from the text the runner captures at MAIN. */
 export function ending16DestinationReadback(seam) {
-  assert.ok(seam && typeof seam === 'object', 'ending16: completion seam required for the final readback');
-  assert.ok(isEnding16TitleDestination(seam), 'ending16: final readback binds the native MAIN title destination');
-  // S06-V02/S15-01/S17-01: the title return writes no #status sentence
-  // in pack 1, so no title-line assert: the retained GO3 site below is
-  // the terminal proof and the only readback source (non-announced hook).
-  assert.ok(
-    typeof seam.inspectorFull === 'string' && seam.inspectorFull.includes('"mapId": 26'),
-    'ending16: final readback needs the retained GO3 site in the current inspector text',
-  );
-  assert.ok(
-    seam.inspectorFull.includes('"kind": 3'),
-    'ending16: final readback needs the retained GO3 kind in the current inspector text',
-  );
-  // S06-V02: the readback is the retained GO3 site span from the
-  // inspector text (non-announced hook), never the #status sentence.
-  const siteMarker = `"mapId": 26`;
-  const kindMarker = '"kind": 3';
-  const siteAt = seam.inspectorFull.indexOf(siteMarker);
-  const kindAt = seam.inspectorFull.indexOf(kindMarker);
-  const spanStart = Math.min(siteAt, kindAt);
-  const spanEnd = Math.max(siteAt + siteMarker.length, kindAt + kindMarker.length);
-  return seam.inspectorFull.slice(spanStart, spanEnd);
+  const receipt = latestReceipt(seam);
+  assert.ok(receipt?.family === 'credits', 'ending16: final readback requires a retained credits receipt');
+  // The inspector nests each receipt with one extra space in its JSON array.
+  const readback = JSON.stringify(receipt, null, 1).replaceAll('\n', '\n ');
+  assert.ok(seam.inspectorFull?.includes(readback), 'ending16: final credits receipt missing from current inspector text');
+  return readback;
 }
 
-export async function awaitEnding16TitleDestination(ctx, label, {
+async function awaitEnding16CreditsFrame(ctx, label, gameover, matchesFrame, {
+  timeoutMs = 120_000,
+  intervalMs = 100,
+  requireVisibleText = false,
+} = {}) {
+  const { page } = ctx;
+  return poll(page, async () => {
+    const seam = await readEnding16CompletionSeam(page);
+    if (isEnding16CreditsFrame(seam, gameover) && matchesFrame(seam.identity)) {
+      if (!requireVisibleText) return { ok: true, value: seam };
+      const canvasSample = await canvasLitPixels(page);
+      if (canvasSample.ok && canvasSample.lit > 0) return { ok: true, value: { ...seam, canvasSample } };
+      return { ok: false, detail: `credits canvas has no visible text (${JSON.stringify(canvasSample)})` };
+    }
+    return { ok: false, detail: `wait=${seam.snapshot?.wait ?? '-'} identity=${JSON.stringify(seam.identity)} status=${seam.status}` };
+  }, { timeoutMs, intervalMs, describe: label });
+}
+
+export async function awaitEnding16TitleDestination(ctx, label, fade, {
   timeoutMs = ENDING16_TITLE_TIMEOUT_MS,
   stableMs = ENDING16_TITLE_STABLE_MS,
 } = {}) {
   const { page } = ctx;
-  const first = await poll(page, async () => {
+  const destination = await poll(page, async () => {
     const seam = await readEnding16CompletionSeam(page);
-    if (isEnding16TitleDestination(seam)) return { ok: true, value: seam };
-    return { ok: false, detail: `status=${seam.status} controls=${(seam.controls ?? []).join('|')}` };
-  }, { timeoutMs, intervalMs: 100, describe: `${label} automatic GO3 title return` });
-  ctx.record({ titleDestination: label, status: first.status, controls: [...first.controls] });
+    if (isEnding16CompletionRetained(seam, fade)) return { ok: true, value: seam };
+    return { ok: false, detail: `controls=${seam.controls.join('|')} identity=${JSON.stringify(seam.identity)} lastPaint=${JSON.stringify(latestReceipt(seam))} status=${seam.status}` };
+  }, { timeoutMs, intervalMs: 100, describe: label });
   await page.waitForTimeout(stableMs);
   const stable = await readEnding16CompletionSeam(page);
-  assert.ok(
-    isEnding16TitleDestination(stable),
-    `${label}: title destination stable (status=${stable.status} controls=${(stable.controls ?? []).join('|')})`,
-  );
-  return { destination: first, stable };
+  assert.ok(isEnding16CompletionRetained(stable, fade), `${label}: completed credits receipt and MAIN controls must stay visible`);
+  assert.deepEqual(latestReceipt(stable), latestReceipt(destination), `${label}: same retained final credits paint`);
+  return stable;
 }
 
-/**
- * Pure ending16 evidence builder (testable): constructs the single runner
- * `endingEvidence` entry for ending 12 and enforces the exact contract bits
- * that the runner re-validates independently. Throws (never a pass) when:
- * the trace has fewer than 2 steps, a step is empty, timestamps regress,
- * the readback is not the observed title status line, the sighting misses
- * the exact ending16 title, or the bank transition is not exactly
- * `[2,0,0]` -> `[2,16,0]` (ending-12 mask 16 newly set in byte 1,
- * ending-1 mask 2 retained).
- */
 /**
  * Pure profile bank transition check for ending 16 (testable): bit 16 newly
  * set in byte 2 ([2,0,0] -> [2,0,1]), ending-1 bit retained, every other bit
@@ -465,18 +464,12 @@ export function isEnding16ProfileTransition(beforeBytes, afterBytes) {
 }
 
 /**
- * Pure ending16 evidence builder (testable): constructs the single runner
- * `endingEvidence` entry for ending 16 and enforces the exact contract bits
- * that the runner re-validates independently. Throws (never a pass) when:
- * the trace has fewer than 2 steps, a step is empty, timestamps regress,
- * the readback is not the observed gameover inspector line
- * (`'"wait": "gameover"'`, >= 8 chars, verbatim in the captured terminal
- * text), the sighting misses the exact ending16 title, or the bank
- * transition is not exactly `[2,0,0]` -> `[2,0,1]` (ending-16 mask 1 in
- * byte 2 newly set, ending-1 mask 2 in byte 0 retained).
+ * Build ending16 evidence only after the observed credits return to MAIN.
+ * The runner independently checks the recorded trace, retained receipt
+ * readback, and newly set ending bit against its own observations.
  */
 export function buildEnding16Evidence({
-  trace, readback, sighting, beforeEndings, afterEndings,
+  trace, completion, fade, sighting, beforeEndings, afterEndings,
 }) {
   assert.ok(Array.isArray(trace) && trace.length >= 2, 'ending16: evidence trace needs >= 2 steps');
   for (const entry of trace) {
@@ -486,10 +479,10 @@ export function buildEnding16Evidence({
   for (let i = 1; i < trace.length; i++) {
     assert.ok(trace[i].t >= trace[i - 1].t, 'ending16: trace timestamps non-decreasing');
   }
-  assert.ok(
-    typeof readback === 'string' && readback.includes('"wait": "gameover"') && readback.trim().length >= 8,
-    'ending16: readback must be the observed gameover inspector line',
-  );
+  assert.deepEqual(trace.slice(-ENDING16_TERMINAL_STEPS.length).map((entry) => entry.step),
+    [...ENDING16_TERMINAL_STEPS], 'ending16: ordered gameover, credits and MAIN observations required');
+  assert.ok(isEnding16CompletionRetained(completion, fade), 'ending16: completed credits paint and MAIN required');
+  const readback = ending16DestinationReadback(completion);
   assert.ok(
     typeof sighting === 'string' && sighting.includes(ENDING16_TEXT),
     'ending16: sighting must carry the exact ending16 title',
@@ -500,12 +493,12 @@ export function buildEnding16Evidence({
   return {
     ending: 16,
     newgame: {
-      action: 'caller fresh ending1 run with automatic next-cycle entry, then the real twenty-one-choice second-cycle route with six minigames to the kind-2 credits terminal of ending16',
+      action: 'fresh ending1 and automatic next cycle, then the second-cycle route through Kind 2 and credits to MAIN',
       trace: trace.map((entry) => ({ step: entry.step, t: entry.t })),
     },
     terminal: {
       readback,
-      boundary: 'credits',
+      boundary: 'credits-return-main',
     },
     store: { key: 'roomofprey.profile', path: ENDING16_STORE_PATH, encoding: 'native-ending-bank', bitMask: ENDING16_BIT_MASK },
   };
@@ -594,19 +587,25 @@ export function isEnding16ViewportStalled(prevCamera, camera, prevCursor, cursor
  * brought further interior: accept it when it is within the clickable
  * canvas bound (so the caller clicks the exact point) and throw loudly
  * only when it is genuinely outside that bound even at the stall. While
- * the cursor is still moving (or the camera still panning), keep pressing
- * toward the target up to the 80-iteration cap. The 80-iteration cap
+ * the cursor can still move, keep pressing toward the target up to the
+ * 80-iteration cap. Wait for each camera pan to settle so the following
+ * room input uses the rendered viewport. The cap
  * applies the same clickable-bound acceptance as a final guard.
  */
 export async function ensureInteriorViewport(ctx, world, mapId, label) {
   const { page } = ctx;
   await focusGame(ctx, `${label}:focus`);
+  const readSettled = (stage) => poll(page, async () => {
+    const snap = await needSnapshot(page, stage);
+    assert.ok(snapshotIdle(snap), `${label}: room must be idle for camera nudge (wait=${snap.wait})`);
+    assert.equal(snap.mapId, mapId, `${label}: expected map ${mapId}, on ${snap.mapId}`);
+    const ok = snap.cursorCameraTarget == null && snap.nativeCursorInput?.key == null;
+    return { ok, value: snap, detail: JSON.stringify({ target: snap.cursorCameraTarget, key: snap.nativeCursorInput?.key }) };
+  }, { timeoutMs: 5_000, intervalMs: 50, describe: `${stage}: settled room input` });
   let prevCamera = null;
   let prevCursor = null;
   for (let i = 0; i < 80; i++) {
-    const snap = await needSnapshot(page, `${label}:nudge-${i}`);
-    assert.ok(snapshotIdle(snap), `${label}: room must be idle for camera nudge (wait=${snap.wait})`);
-    assert.equal(snap.mapId, mapId, `${label}: expected map ${mapId}, on ${snap.mapId}`);
+    const snap = await readSettled(`${label}:nudge-${i}`);
     const native = ending16NativeOf(snap, world);
     if (isEnding16Interior(native)) {
       ctx.record({ cameraNudge: label, steps: i, native, camera: { ...snap.camera } });
@@ -638,9 +637,7 @@ export async function ensureInteriorViewport(ctx, world, mapId, label) {
     if (far) await page.keyboard.up('Shift');
     await page.waitForTimeout(200);
   }
-  const snap = await needSnapshot(page, `${label}:nudge-final`);
-  assert.ok(snapshotIdle(snap), `${label}: room must be idle for camera nudge (wait=${snap.wait})`);
-  assert.equal(snap.mapId, mapId, `${label}: expected map ${mapId}, on ${snap.mapId}`);
+  const snap = await readSettled(`${label}:nudge-final`);
   const native = ending16NativeOf(snap, world);
   if (isEnding16Clickable(native)) {
     ctx.record({ cameraNudge: label, steps: 80, native, camera: { ...snap.camera }, capped: true });
@@ -650,40 +647,6 @@ export async function ensureInteriorViewport(ctx, world, mapId, label) {
     `${label}: point unreachable: outside clickable canvas at max camera `
     + `(native=${native.x.toFixed(1)},${native.y.toFixed(1)})`,
   );
-}
-
-/**
- * Drive the native session cursor onto an exact world point with real arrow
- * keys (observation-guided, never a state write). Native speeds, proved by
- * the keyboard-cursor case: 5 per tap, 9 fast with Shift. Every iteration
- * re-observes the snapshot: the room must stay idle on the same map, else
- * this throws loudly instead of dispatching from an unverified position.
- * Stops within 4px per axis (fixed 5px steps cannot land exactly from every
- * start); the caller asserts the reached neighborhood.
- */
-async function driveCursorToWorld(ctx, world, label, { maxSteps = 200 } = {}) {
-  const { page } = ctx;
-  const startMap = (await needSnapshot(page, `${label}:cursor-start`)).mapId;
-  for (let i = 0; i < maxSteps; i++) {
-    const snap = await needSnapshot(page, `${label}:cursor-${i}`);
-    assert.ok(snapshotIdle(snap), `${label}: room busy during cursor drive (wait=${snap.wait})`);
-    assert.equal(snap.mapId, startMap, `${label}: map changed during cursor drive`);
-    const dx = world.x - snap.cursor.x;
-    const dy = world.y - snap.cursor.y;
-    if (Math.abs(dx) <= 4 && Math.abs(dy) <= 4) {
-      ctx.record({ cursorOnTarget: label, steps: i, cursor: { ...snap.cursor } });
-      return { steps: i, cursor: { ...snap.cursor } };
-    }
-    const far = Math.max(Math.abs(dx), Math.abs(dy)) > 30;
-    let key;
-    if (Math.abs(dx) >= Math.abs(dy)) key = dx > 0 ? 'ArrowRight' : 'ArrowLeft';
-    else key = dy > 0 ? 'ArrowDown' : 'ArrowUp';
-    if (far) await page.keyboard.down('Shift');
-    await page.keyboard.press(key);
-    if (far) await page.keyboard.up('Shift');
-    await page.waitForTimeout(150);
-  }
-  throw new Error(`${label}: cursor never reached (${world.x},${world.y}) within ${maxSteps} keys`);
 }
 
 /**
@@ -749,41 +712,14 @@ export async function drainDialogueToSelect(ctx, label, { timeoutMs = 300000, in
   }
 }
 
-/** Real wall-break minigame 0 (90 genuine canvas button clicks, no cancel path). */
+/** Real wall-break minigame 0 with native keys and visible progress. */
 async function driveWallMini0(ctx, label) {
   const { page } = ctx;
   await requireMinigamePanel(ctx, label);
   const mgText = await minigameText(page);
   assert.match(mgText, /약한 벽을 망치로 부수고 탈출하라/, `${label}: wall instruction`);
   await minigameConfirm(ctx, `${label}:instructions`);
-  await poll(page, async () => {
-    const count = await page.evaluate(() => document.querySelectorAll('#panel-minigame .mg-grid.c2 > button').length);
-    if (count === 6) return { ok: true, value: true };
-    return { ok: false, detail: `wall buttons: ${count}` };
-  }, { timeoutMs: 30000, intervalMs: 100, describe: `${label} wall grid` });
-  const wallLabel = (idx) => page.evaluate((i) => (
-    document.querySelectorAll('#panel-minigame .mg-grid.c2 > button')[i]?.textContent ?? ''
-  ), idx);
-  for (let cell = 0; cell < 5; cell++) {
-    for (let hit = 0; hit < 15; hit++) {
-      await page.click(`#panel-minigame .mg-grid.c2 > button >> nth=${cell}`);
-    }
-    const cellText = await wallLabel(cell);
-    assert.match(cellText, /15\/15/, `${label}: wall ${cell + 1} broken (got: ${cellText})`);
-    ctx.record({ minigameWall: `${label}:${cell}`, text: cellText });
-  }
-  for (let hit = 0; hit < 14; hit++) {
-    await page.click('#panel-minigame .mg-grid.c2 > button >> nth=5');
-  }
-  const preText = await wallLabel(5);
-  assert.match(preText, /14\/15/, `${label}: wall 6 at 14 before final (got: ${preText})`);
-  await page.click('#panel-minigame .mg-grid.c2 > button >> nth=5');
-  const successText = await poll(page, async () => {
-    const text = await minigameText(page);
-    const grid = await page.evaluate(() => document.querySelectorAll('#panel-minigame .mg-grid.c2 > button').length);
-    if (/문을 발견했다/.test(text) && grid === 0) return { ok: true, value: text };
-    return { ok: false, detail: `mg-text: ${text} grid: ${grid}` };
-  }, { timeoutMs: 30000, intervalMs: 100, describe: `${label} wall success` });
+  const successText = await breakWallMini0(ctx, label);
   ctx.record({ caseStep: `${label}:wall-success`, text: successText });
   await minigameConfirm(ctx, `${label}:result`);
   await awaitMinigameClose(ctx, label);
@@ -796,7 +732,7 @@ async function driveWallMini0(ctx, label) {
  * @param ctx Runner context `{ page, record, ... }` (same page/context).
  * @param runFreshEnding1 Caller-supplied current native fresh-ending1 prefix
  *   `async (ctx) => ({ mapsSeen, ... })`. Required; invoked exactly once.
- * @returns Diagnostics + strict ending-12 evidence metadata for the wrapper
+ * @returns Diagnostics + strict ending-16 evidence metadata for the wrapper
  *   to register (no registration here).
  */
 export async function runFreshEnding16(ctx, { runFreshEnding1 } = {}) {
@@ -813,8 +749,8 @@ export async function runFreshEnding16(ctx, { runFreshEnding1 } = {}) {
   assert.equal(ENDING16_NEW_STEPS[0].n, 1, 'ending16: new steps start at n=1');
   assert.equal(ENDING16_NEW_STEPS[ENDING16_NEW_STEPS.length - 1].n, 290, 'ending16: new steps end at n=290');
   {
-    // Static fold guard: n=210's stair click already transitions 29->27 with
-    // the flashlight consumed and useData cleared (native edge-wins).
+    // n=210 includes the stair's down-edge transition from 29 to 27, with
+    // the flashlight consumed and useData cleared.
     const s210 = ENDING16_NEW_STEPS.find((s) => s.n === 210);
     assert.equal(s210.after, 27, 'ending16: n=210 lands on map 27');
     assert.deepEqual([...s210.expInv], [42, 52], 'ending16: n=210 consumes the flashlight');
@@ -975,7 +911,7 @@ export async function runFreshEnding16(ctx, { runFreshEnding1 } = {}) {
       }
       if (id === 2) {
         await requireMinigamePanel(ctx, label);
-        assert.match(await minigameText(page), /흩어진 블럭을 순서대로 배열하라/, `${label}: slide instruction`);
+        assert.match(await minigameText(page), /흩어진 블[록럭]을 순서대로 배열하라/, `${label}: slide instruction`);
         await minigameConfirm(ctx, `${label}:instructions`);
         await driveMini2Slide(ctx, label, { cells: [...ENDING16_MINI2_CELLS] });
         const settled = await driveToIdle(ctx, { label: `${label}:settle` });
@@ -1003,7 +939,7 @@ export async function runFreshEnding16(ctx, { runFreshEnding1 } = {}) {
         const edits = id === 4 ? [...ENDING16_MINI4_EDITS] : [...ENDING16_MINI6_EDITS];
         const answer = id === 4 ? [...ENDING16_MINI4_ANSWER] : [...ENDING16_MINI6_ANSWER];
         await requireMinigamePanel(ctx, label);
-        assert.match(await minigameText(page), /세자리 숫자로 된 암호를 입력하라/, `${label}: lock instruction`);
+        assert.match(await minigameText(page), /세 ?자리 숫자로 된 암호를 입력하라/, `${label}: lock instruction`);
         await minigameConfirm(ctx, `${label}:instructions`);
         await driveLockDigits(ctx, label, { edits, answer });
         const settled = await driveToIdle(ctx, { label: `${label}:settle` });
@@ -1074,18 +1010,9 @@ export async function runFreshEnding16(ctx, { runFreshEnding1 } = {}) {
       } else {
         assert.deepEqual(snap.pendingRequest ?? null, step.pend ?? null, `${label}: pending before investigate`);
       }
-      if (step.mapId === 7 && step.eventId === 8 && step.wait !== 'select' && !(step.pend && step.pend.type === 'minigame')) {
-        // Far-right scrolling-map hotspot: the proven world point sits past
-        // the maximum camera-followed viewport interior (native x stays past
-        // the canvas edge, so no edge-pixel canvas click ever starts the
-        // action — first campaign artifact qa-ending16-01). The point itself
-        // is exact per product hitTest (door event 8 rect x323/y90/w16/h64).
-        // Deliver the identical input through the native cursor path instead:
-        // an optional normal arm first (protagonist actor 0), then real arrow
-        // keys put the session cursor within 4px of the proven point, then
-        // one real Numpad5 confirm dispatches `confirmAt` on it — the game's
-        // own "방향키로 조사" scheme, no pixel involved, no oracle weakened.
-        if (step.action.transferRow !== undefined) {
+      await ensureInteriorViewport(ctx, step.world, step.mapId, `${label}:view`);
+      if (step.action.transferRow !== undefined) {
+        const prepareTransfer = async () => {
           const entry = CHARACTERS[step.action.transferRow];
           assert.ok(entry, `${label}: known transfer row ${step.action.transferRow}`);
           const slot = inventoryTypes(snap).indexOf(step.action.use);
@@ -1094,50 +1021,19 @@ export async function runFreshEnding16(ctx, { runFreshEnding1 } = {}) {
           const done = await confirmTransferByRow(ctx, step.action.transferRow, `${label}:confirm`, [step.action.use, slot, entry.profile]);
           assert.deepEqual(tupleOf(done.snap), [step.action.use, slot, entry.profile], `${label}: inline transfer tuple`);
           ctx.record({ transferStep: label, row: step.action.transferRow, name: entry.name, tuple: tupleOf(done.snap) });
-        } else if (step.action.transferred === true) {
-          assert.ok(step.action.use !== undefined, `${label}: transferred leg requires use`);
-        } else if (step.action.use !== undefined) {
-          const slot = inventoryTypes(snap).indexOf(step.action.use);
-          assert.ok(slot >= 0, `${label}: use item ${step.action.use} present to arm`);
-          await armItemUse(ctx, ITEM_NAMES[step.action.use], `${label}:arm`, [step.action.use, slot, 0], slotIndexOf(step.inv, step.action.use));
+        };
+        if (step.n === 210) {
+          // The stair uses the down-edge event. Make contact before the
+          // transfer so the subsequent key confirmation keeps the item cursor.
+          const settled = await driveEdgeToMap(ctx, step.after, label, step.mapId, { prepareConfirm: prepareTransfer });
+          mergeMapsSeen(mapsSeen, settled.mapsSeen);
+          assert.deepEqual(tupleOf(settled.snap), [...step.expUse], `${label}: useData after stairs`);
+          assert.deepEqual(inventoryTypes(settled.snap), [...step.expInv], `${label}: inventory after stairs`);
+          assertStepPending(settled.snap, step, label);
+          assertStepBanks(settled.snap, step, label);
+          continue;
         }
-        await focusGame(ctx, `${label}:focus`);
-        const driven = await driveCursorToWorld(ctx, { ...step.world }, `${label}:cursor`);
-        assert.ok(
-          Math.abs(driven.cursor.x - step.world.x) <= 4 && Math.abs(driven.cursor.y - step.world.y) <= 4,
-          `${label}: cursor within 4px of the proven point (at ${driven.cursor.x},${driven.cursor.y})`,
-        );
-        const onTarget = await needSnapshot(page, `${label}:on-target`);
-        const targetKey = snapKey(onTarget);
-        await page.keyboard.press('Numpad5');
-        ctx.record({ cursorConfirm: label, key: 'Numpad5', world: { ...step.world } });
-        await poll(page, async () => {
-          const live = await needSnapshot(page, `${label}:confirm-start`);
-          if (snapKey(live) !== targetKey) return { ok: true, value: true };
-          if (!snapshotIdle(live)) return { ok: true, value: true };
-          if (Array.isArray(live.queue) && live.queue.length > 0) return { ok: true, value: true };
-          return { ok: false, detail: `no dispatched action yet at ${snapKey(live)}` };
-        }, { timeoutMs: 15000, intervalMs: 25, describe: `${label} cursor confirm dispatch` });
-        const settled = await driveToIdle(ctx, { label: `${label}:settle` });
-        mergeMapsSeen(mapsSeen, settled.mapsSeen);
-        assert.equal(settled.snap.mapId, step.after, `${label}: after map ${step.after}`);
-        assert.deepEqual(tupleOf(settled.snap), [...step.expUse], `${label}: useData after`);
-        assert.deepEqual(inventoryTypes(settled.snap), [...step.expInv], `${label}: strict inventory after`);
-        assert.deepEqual(settled.snap.pendingRequest ?? null, step.pend ?? null, `${label}: pending after`);
-        assertStepBanks(settled.snap, step, label);
-        ctx.record({ inspectStep: label, via: 'cursor-confirm', afterMap: settled.snap.mapId });
-        continue;
-      }
-      await ensureInteriorViewport(ctx, step.world, step.mapId, `${label}:view`);
-      if (step.action.transferRow !== undefined) {
-        const entry = CHARACTERS[step.action.transferRow];
-        assert.ok(entry, `${label}: known transfer row ${step.action.transferRow}`);
-        const slot = inventoryTypes(snap).indexOf(step.action.use);
-        assert.ok(slot >= 0, `${label}: use item ${step.action.use} present for inline transfer`);
-        await openTransfer(ctx, ITEM_NAMES[step.action.use], `${label}:open`, slotIndexOf(step.inv, step.action.use));
-        const done = await confirmTransferByRow(ctx, step.action.transferRow, `${label}:confirm`, [step.action.use, slot, entry.profile]);
-        assert.deepEqual(tupleOf(done.snap), [step.action.use, slot, entry.profile], `${label}: inline transfer tuple`);
-        ctx.record({ transferStep: label, row: step.action.transferRow, name: entry.name, tuple: tupleOf(done.snap) });
+        await prepareTransfer();
       } else if (step.action.transferred === true) {
         assert.ok(step.action.use !== undefined, `${label}: transferred leg requires use`);
       } else if (step.action.use !== undefined && !snapshotIdle(snap)) {
@@ -1232,13 +1128,7 @@ export async function runFreshEnding16(ctx, { runFreshEnding1 } = {}) {
   assert.ok(terminalResult, 'ending16: step-290 terminal drain must have produced the gameover-2 boundary');
   const terminal = terminalResult;
 
-  // Actual native canvas terminal for kind 2 (true-ending credits roll):
-  // actually visible canvas, hidden obsolete panel, zero manual buttons,
-  // map 33 / wait gameover with the exact pending gameover-2 request, plus
-  // one actual successful current paint receipt bound to the
-  // same-observation identity. The retired offer travels only as a canary;
-  // no heading/offer is ever required. Observed only — never clicked, never
-  // acknowledged past the boundary before evidence capture.
+  // Capture the current Kind 2 paint before the automatic credits transition.
   const terminalUi = await awaitTerminalGameoverKindUi(ctx, 'ending16-terminal', {
     expectId: 2, mapId: ENDING16_TERMINAL_MAP, offerButton: RETIRED_OFFER_CANARY,
   });
@@ -1250,19 +1140,41 @@ export async function runFreshEnding16(ctx, { runFreshEnding1 } = {}) {
     isEnding16TerminalReady(terminalUi),
     `ending16: native terminal receipt/identity not current (identity=${JSON.stringify(terminalUi.identity)} receipt=${JSON.stringify(terminalUi.receipt)})`,
   );
-  await checkpointShot(ctx, 'ending16-terminal-gameover2');
   const tTerminal = Date.now();
-  ctx.record({ traceStep: 'fresh-ending16-terminal-gameover2-ending16', t: tTerminal });
+  ctx.record({ traceStep: ENDING16_TERMINAL_STEPS[0], t: tTerminal, receipt: terminalUi.receipt });
+  await checkpointShot(ctx, 'ending16-terminal-gameover2');
   assert.ok(terminalUi.inspectorFull.includes('"mapId": 33'), 'ending16: inspector shows map 33');
   assert.ok(terminalUi.inspectorFull.includes('"wait": "gameover"'), 'ending16: inspector shows gameover wait');
 
-  // Read-only FULL profile proof at the terminal: exact v1 envelope, the
-  // actual observed options[5] preserved against the intermediate
-  // observation (actual vs actual, never forced defaults), and endings
-  // exactly [2,0,1] (ending-16 mask 1 in byte 2 newly set, ending 1 in byte
-  // 0 retained; any extra bit changes a byte value and fails the exact
-  // comparison). The runner's own context.storageState remains authoritative
-  // for the final evidence gate.
+  const recordTerminal = (step, seam) => {
+    const t = Date.now();
+    ctx.record({ traceStep: step, t, identity: seam.identity, receipt: latestReceipt(seam), canvasSample: seam.canvasSample ?? null });
+    return { step, t };
+  };
+  const roll = await awaitEnding16CreditsFrame(ctx, 'ending16 visible credits roll', terminalUi.receipt,
+    ({ phase, counter }) => phase === 0 && counter > 0, { requireVisibleText: true });
+  const rollStep = recordTerminal(ENDING16_TERMINAL_STEPS[1], roll);
+  await checkpointShot(ctx, 'ending16-credits-roll');
+  await focusGame(ctx, 'ending16 credits acknowledge');
+
+  const endCard = await awaitEnding16CreditsFrame(ctx, 'ending16 centered credits end card', terminalUi.receipt,
+    ({ phase, y, paintSerial }) => phase === 1 && y === SCREEN_CENTER_Y && paintSerial > roll.identity.paintSerial,
+    { requireVisibleText: true });
+  const endCardStep = recordTerminal(ENDING16_TERMINAL_STEPS[2], endCard);
+  await checkpointShot(ctx, 'ending16-credits-end-card');
+
+  const [fade] = await Promise.all([
+    awaitEnding16CreditsFrame(ctx, 'ending16 credits fade after Enter', terminalUi.receipt,
+      ({ phase, counter, paintSerial }) => phase === 2 && counter > 0 && counter < PHASE2_THRESHOLD
+        && paintSerial > endCard.identity.paintSerial, { timeoutMs: 10_000, intervalMs: 30 }),
+    page.keyboard.press('Enter'),
+  ]);
+  const fadeStep = recordTerminal(ENDING16_TERMINAL_STEPS[3], fade);
+  const completion = await awaitEnding16TitleDestination(ctx, 'ending16 credits return to MAIN', fade);
+  const completionStep = recordTerminal(ENDING16_TERMINAL_STEPS[4], completion);
+  await checkpointShot(ctx, 'ending16-credits-return-main');
+
+  // Read the independently persisted ending bank after the return to MAIN.
   const storeAfter = await readStoreKey(page, 'roomofprey.profile');
   assert.equal(storeAfter.present, true, 'ending16: profile persisted');
   assert.equal(storeAfter.parseError ?? null, null, 'ending16: end profile parses');
@@ -1274,31 +1186,27 @@ export async function runFreshEnding16(ctx, { runFreshEnding1 } = {}) {
   );
   assert.ok(
     isEnding16OptionsPreserved(storeMid.value?.options, storeAfter.value?.options),
-    'ending16: five options preserved from the intermediate observation to the terminal',
+    'ending16: five options preserved from the intermediate observation through the credits return',
   );
   const finalStatus = await statusText(page);
   ctx.record({
-    caseStep: 'ending16-terminal-gameover2-ending16',
+    caseStep: 'ending16-credits-complete',
     mapsSeen: [...mapsSeen],
     endings: storeAfter.value?.endings,
     options: [...storeAfter.value.options],
     status: finalStatus,
   });
 
-  // Runner-validatable readback: the gameover inspector line, verbatim in
-  // the captured terminal text (same line the unchanged runner re-reads at
-  // cleanup; asserted present above).
-  const readback = '"wait": "gameover"';
-  assert.ok(terminalUi.inspectorFull.includes(readback), 'ending16: inspector carries the evidence readback');
-
   const trace = [
     { step: 'fresh-ending16-auto-newcycle', t: tAutoNewcycle },
     ...ENDING16_CHOICE_SITES.map((site) => ({ step: traceStepFor(site), t: tChoices[site.key] })),
-    { step: 'fresh-ending16-terminal-gameover2-ending16', t: tTerminal },
+    { step: ENDING16_TERMINAL_STEPS[0], t: tTerminal },
+    rollStep, endCardStep, fadeStep, completionStep,
   ];
   const evidence = buildEnding16Evidence({
     trace,
-    readback,
+    completion,
+    fade,
     sighting: terminal.endingSightings.find((sg) => sg.includes(ENDING16_TEXT)) ?? null,
     beforeEndings: storeMid.value?.endings,
     afterEndings: storeAfter.value?.endings,
@@ -1310,6 +1218,7 @@ export async function runFreshEnding16(ctx, { runFreshEnding1 } = {}) {
     tTerminal,
     endingSightings: [...terminal.endingSightings],
     terminalMapsSeen: [...terminal.mapsSeen],
+    finalCreditsReceipt: latestReceipt(completion),
     intermediateStore: [2, 0, 0],
     intermediateOptions: [...storeMid.value.options],
     storeAfter: storeAfter.value?.endings,

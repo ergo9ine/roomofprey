@@ -16,8 +16,6 @@
  *   verbatim, never deduplicated or re-sorted.
  */
 
-const pad2 = (id) => String(id).padStart(2, '0');
-
 /**
  * Directory path of a page URL, always ending with '/'.
  * '/roomofprey/index.html' -> '/roomofprey/', '/index.html' -> '/'.

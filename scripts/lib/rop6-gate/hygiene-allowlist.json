@@ -2,21 +2,76 @@
   "schema": "rop6-gate-hygiene-allowlist/1",
   "note": "fffd: deliberate U+FFFD literals in tracked tests (audits and decoders that assert the replacement character is absent or produced). An entry matches a hit by file plus, when given, a snippet of the line (contains) or line numbers (lines); the snippet must not itself hold a U+FFFD. cr: files whose CR bytes are deliberate (files git marks -text are exempt without an entry).",
   "fffd": [
-    { "file": "tests/packs23-textaudit.test.js", "contains": "LOOSE.decode(body).includes(", "reason": "text audit: the loose decode must hold no replacement character" },
-    { "file": "tests/rop1-contentaudit.test.js", "contains": "LOOSE.decode(body).includes(", "reason": "text audit: the loose decode must hold no replacement character" },
-    { "file": "tests/rop1-contentaudit.test.js", "contains": "row[k].includes(", "reason": "text audit: table cells must hold no replacement character" },
-    { "file": "tests/rop1-contentaudit.test.js", "contains": "e.text.includes(", "reason": "text audit: rtgm text must hold no replacement character" },
-    { "file": "tests/rop4-textaudit.test.js", "contains": "decoded.includes(", "reason": "text audit: decoded strings must hold no replacement character" },
-    { "file": "tests/rop6-inven.test.js", "contains": "filter((c) => c === ", "reason": "counts replacement characters in decoded UI text" },
-    { "file": "tests/rop6-mainmenu.test.js", "contains": "const ffds = (s) =>", "reason": "counts replacement characters in decoded UI text" },
-    { "file": "tests/rop6-popup.test.js", "contains": "filter((c) => c === ", "reason": "asserts a popup body holds no replacement character" },
-    { "file": "tests/rop6-savearchive.test.js", "contains": "rop6ArchiveUtf8Text(new Uint8Array([0xff, 0xfe]))", "reason": "expected output of a lossy UTF-8 decode of invalid bytes" },
-    { "file": "tests/rop6-saveload.test.js", "contains": "UTF-8 clean", "reason": "asserts a save row string holds no replacement character" },
-    { "file": "tests/rop6-screenrate.test.js", "contains": "const countFFFD = (s) =>", "reason": "counts replacement characters in decoded UI text" },
-    { "file": "tests/rop6-shop.test.js", "contains": "filter((c) => c === ", "reason": "counts replacement characters in decoded UI text" },
-    { "file": "tests/rop6-talkextras.test.js", "contains": "const countFFFD = (s) =>", "reason": "counts replacement characters in decoded UI text" }
+    {
+      "file": "tests/unit/platform/platform-native.test.js",
+      "contains": "LOOSE.decode(body).includes(",
+      "reason": "text audit: the loose decode must hold no replacement character"
+    },
+    {
+      "file": "tests/unit/rop1/rop1-vm-host-p2.test.js",
+      "contains": "LOOSE.decode(body).includes(",
+      "reason": "text audit: the loose decode must hold no replacement character"
+    },
+    {
+      "file": "tests/unit/rop1/rop1-vm-host-p2.test.js",
+      "contains": "row[k].includes(",
+      "reason": "text audit: table cells must hold no replacement character"
+    },
+    {
+      "file": "tests/unit/rop1/rop1-vm-host-p2.test.js",
+      "contains": "e.text.includes(",
+      "reason": "text audit: rtgm text must hold no replacement character"
+    },
+    {
+      "file": "tests/unit/rop4/rop4-domain-p7.test.js",
+      "contains": "decoded.includes(",
+      "reason": "text audit: decoded strings must hold no replacement character"
+    },
+    {
+      "file": "tests/unit/rop6/rop6-core-fast-p2.test.js",
+      "contains": "filter((c) => c === ",
+      "reason": "counts replacement characters in decoded UI text"
+    },
+    {
+      "file": "tests/unit/rop6/rop6-core-fast-p2.test.js",
+      "contains": "const ffds = (s) =>",
+      "reason": "counts replacement characters in decoded UI text"
+    },
+    {
+      "file": "tests/unit/rop6/rop6-core-p4.test.js",
+      "contains": "filter((c) => c === ",
+      "reason": "asserts a popup body holds no replacement character"
+    },
+    {
+      "file": "tests/unit/rop6/rop6-core-p6.test.js",
+      "contains": "rop6ArchiveUtf8Text(new Uint8Array([0xff, 0xfe]))",
+      "reason": "expected output of a lossy UTF-8 decode of invalid bytes"
+    },
+    {
+      "file": "tests/unit/rop6/rop6-core-p7.test.js",
+      "contains": "UTF-8 clean",
+      "reason": "asserts a save row string holds no replacement character"
+    },
+    {
+      "file": "tests/unit/rop6/rop6-core-p7.test.js",
+      "contains": "const countFFFD = (s) =>",
+      "reason": "counts replacement characters in decoded UI text"
+    },
+    {
+      "file": "tests/unit/rop6/rop6-core-fast-p3.test.js",
+      "contains": "filter((c) => c === ",
+      "reason": "counts replacement characters in decoded UI text"
+    },
+    {
+      "file": "tests/unit/rop6/rop6-core-p8.test.js",
+      "contains": "const countFFFD = (s) =>",
+      "reason": "counts replacement characters in decoded UI text"
+    }
   ],
   "cr": [
-    { "file": ".openai/hosting.json", "reason": "written by the hosting tool with CRLF line ends; tracked as-is, not project source" }
+    {
+      "file": ".openai/hosting.json",
+      "reason": "written by the hosting tool with CRLF line ends; tracked as-is, not project source"
+    }
   ]
 }

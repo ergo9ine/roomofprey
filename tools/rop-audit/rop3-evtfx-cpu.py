@@ -16,6 +16,7 @@ import json
 import os
 import random
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(__file__))
 from rop3_world_guest import Guest, ROOT, BIN  # noqa: E402
@@ -71,12 +72,16 @@ def main():
         dig = hashlib.sha256(json.dumps(trace, separators=(',', ':')).encode()).hexdigest()[:16]
         out.append({**c, 'digest': dig})
         if os.environ.get('EVTFX_DUMP') and i < int(os.environ['EVTFX_DUMP']):
-            json.dump(trace, open(f'/tmp/evtfx-{i}.json', 'w'))
-    json.dump({
-        'source': {'binary': '.analysis/rop3/native/guest3.arm32', 'sha256': hashlib.sha256(open(BIN, 'rb').read()).hexdigest(),
-                   'generator': 'tools/rop-audit/rop3-evtfx-cpu.py'},
-        'cases': out,
-    }, open(OUT, 'w'), separators=(',', ':'))
+            with open(os.path.join(tempfile.gettempdir(), f'evtfx-{i}.json'), 'w') as _f:
+                json.dump(trace, _f)
+    with open(BIN, 'rb') as _f:
+        bin_sha = hashlib.sha256(_f.read()).hexdigest()
+    with open(OUT, 'w') as _f:
+        json.dump({
+            'source': {'binary': '.analysis/rop3/native/guest3.arm32', 'sha256': bin_sha,
+                       'generator': 'tools/rop-audit/rop3-evtfx-cpu.py'},
+            'cases': out,
+        }, _f, separators=(',', ':'))
     print(f'{len(out)} cases -> {OUT}')
 
 

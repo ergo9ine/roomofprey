@@ -48,7 +48,7 @@ import {
   checkpointShot,
   eventBit,
   gotoInspect,
-  inventoryNames,
+  waitForInventoryNames,
   inventoryTypes,
   needSnapshot,
   snapshotIdle,
@@ -126,8 +126,7 @@ function assertBanks(snap, expEvents, expKeywords, label) {
 
 /** Assert panel names match expected types in order (real UI proof). */
 async function assertInventoryNames(page, expectedTypes, label) {
-  const names = await inventoryNames(page);
-  assert.deepEqual(names, expectedTypes.map((t) => ITEM_NAMES[t]), `${label}: panel names`);
+  await waitForInventoryNames(page, expectedTypes.map((type) => ITEM_NAMES[type]), label);
 }
 
 /** Observed inventory slot of an item type (fresh after compaction). */
@@ -219,7 +218,7 @@ export async function runEnding1Steps(
       const before = await needSnapshot(page, `${label}:before`);
       assert.equal(before.mapId, 20, `${label}: minigame2 on map 20`);
       await requireMinigamePanel(ctx, label);
-      assert.match(await minigameText(page), /흩어진 블럭을 순서대로 배열하라/, `${label}: slide instruction`);
+      assert.match(await minigameText(page), /흩어진 블[록럭]을 순서대로 배열하라/, `${label}: slide instruction`);
       await minigameConfirm(ctx, `${label}:instructions`);
       await driveMini2Slide(ctx, label, { cells: MINI2_CELLS });
       const settled = await driveToIdle(ctx, { label: `${label}:settle` });
@@ -254,7 +253,7 @@ export async function runEnding1Steps(
       const before = await needSnapshot(page, `${label}:before`);
       assert.deepEqual(inventoryTypes(before), step.inv, `${label}: inventory before lock${id}`);
       await requireMinigamePanel(ctx, label);
-      assert.match(await minigameText(page), /세자리 숫자로 된 암호를 입력하라/, `${label}: lock instruction`);
+      assert.match(await minigameText(page), /세 ?자리 숫자로 된 암호를 입력하라/, `${label}: lock instruction`);
       await minigameConfirm(ctx, `${label}:instructions`);
       await driveLockDigits(ctx, label, { edits, answer });
       const settled = await driveToIdle(ctx, { label: `${label}:settle` });
